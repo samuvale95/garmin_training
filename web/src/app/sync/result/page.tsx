@@ -26,9 +26,9 @@ function ResultScreenInner() {
   useScreenReady(!!status);
   if (!status) {
     return (
-      <div style={{ padding: 22 }}>
-        <PageHeader />
-        <p style={{ marginTop: 14 }}>Nessun risultato da mostrare.</p>
+      <div className="detail stack">
+        <div className="detail-head"><div className="detail-head-start"><PageHeader /></div></div>
+        <div className="notice" data-tone="info"><p>Nessun risultato da mostrare.</p></div>
       </div>
     );
   }
@@ -61,19 +61,18 @@ function ResultScreenInner() {
   }
 
   return (
-    <div style={{ padding: "24px 22px 32px" }}>
-      <PageHeader />
+    <div className="detail stack">
+      <div className="detail-head"><div className="detail-head-start"><PageHeader /></div></div>
       <div
+        className="card"
         style={{
-          marginTop: 14,
           background: "var(--verde)",
           color: "var(--verde-testo)",
           borderRadius: "var(--radius-card-lg)",
           padding: 20,
-          minHeight: 200,
+          minHeight: 190,
           position: "relative",
           overflow: "hidden",
-          boxSizing: "border-box",
           display: "flex",
           justifyContent: "space-between",
           alignItems: "center",
@@ -95,29 +94,33 @@ function ResultScreenInner() {
       </div>
 
       {failed.length > 0 && (
-        <div style={{ background: "var(--crema-card)", borderRadius: "var(--radius-card-lg)", padding: 18, marginTop: 14, display: "flex", flexDirection: "column", gap: 14 }}>
-          <p style={{ fontWeight: 600, margin: 0 }}>
-            {failed.length === 1 ? "Una è rimasta indietro" : `${capitalize(numberToItalianWords(failed.length))} sono rimaste indietro`}
-          </p>
-          {failed.map((item, i) => (
-            <div key={i} style={{ borderLeft: "3px solid var(--corallo)", paddingLeft: 10 }}>
-              <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between" }}>
-                <p style={{ fontSize: 13, fontWeight: 600, margin: "0 0 2px" }}>{item.title}</p>
-                <span className="font-mono" style={{ fontSize: 12, color: "var(--inchiostro-50)" }}>{formatShortDate(item.date)}</span>
-              </div>
-              <p style={{ fontSize: 12, color: "var(--inchiostro-70)", margin: 0 }}>{item.error ?? "Motivo non specificato."}</p>
-            </div>
-          ))}
-        </div>
+        <section className="section" style={{ marginTop: 0 }}>
+          <div className="section-head">
+            <h2 className="section-title">
+              {failed.length === 1 ? "Una è rimasta indietro" : `${capitalize(numberToItalianWords(failed.length))} sono rimaste indietro`}
+            </h2>
+          </div>
+          <ul className="list">
+            {failed.map((item, i) => (
+              <li key={i} className="row" style={{ flexDirection: "column", alignItems: "stretch", gap: 4 }}>
+                <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 10 }}>
+                  <span className="row-title">{item.title}</span>
+                  <span className="font-mono" style={{ fontSize: 12, color: "var(--ink-2)" }}>{formatShortDate(item.date)}</span>
+                </div>
+                <span className="row-meta" style={{ color: "var(--danger)", marginTop: 0 }}>{item.error ?? "Motivo non specificato."}</span>
+              </li>
+            ))}
+          </ul>
+        </section>
       )}
 
-      <div style={{ display: "flex", gap: 9, marginTop: 14 }}>
+      <div className="stats" style={{ gridTemplateColumns: durationMs != null ? "repeat(3, minmax(0, 1fr))" : "repeat(2, minmax(0, 1fr))" }}>
         {durationMs != null && <Metric label="durata" value={formatDuration(durationMs)} />}
         <Metric label="cancellate" value={replaced} />
         <Metric label="create" value={created} />
       </div>
 
-      <div style={{ marginTop: 20, display: "flex", flexDirection: "column", gap: 10 }}>
+      <div className="stack" style={{ marginTop: 8 }}>
         {failed.length > 0 && (
           <PrimaryButton data-track="sync.result.retryfailed" state={startSync.isPending ? "loading" : "idle"} onClick={retryFailed}>
             <SyncIcon className="action-symbol" aria-hidden="true" />Riprova solo queste {numberToItalianWords(failed.length)}
@@ -126,8 +129,9 @@ function ResultScreenInner() {
         <button data-track="sync.result.router-push"
           type="button"
           onClick={() => router.push("/week")}
-          className="tap-target"
-          style={{ background: "none", border: "none", color: "var(--inchiostro-50)", fontSize: 14, fontWeight: 600, cursor: "pointer" }}
+          className="btn"
+          data-variant="quiet"
+          data-block
         >
           Guarda la settimana
         </button>
@@ -138,9 +142,9 @@ function ResultScreenInner() {
 
 function Metric({ label, value }: { label: string; value: number | string }) {
   return (
-    <div style={{ flex: 1, background: "var(--sabbia-chip)", borderRadius: "var(--radius-chip)", padding: "10px 12px" }}>
-      <p className="font-mono" style={{ fontSize: 16, fontWeight: 500, margin: "0 0 2px" }}>{value}</p>
-      <p style={{ fontSize: 12, color: "var(--inchiostro-50)", margin: 0 }}>{label}</p>
+    <div className="card stat" style={{ padding: "12px 14px" }}>
+      <span className="stat-value font-mono" style={{ fontSize: 18 }}>{value}</span>
+      <span className="stat-label">{label}</span>
     </div>
   );
 }

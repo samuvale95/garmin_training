@@ -117,29 +117,37 @@ function LegacyRaceGoalSettingsPage() {
   }
 
   return (
-    <div style={{ padding: "22px 20px 40px" }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-        <PageHeader backHref="/settings" />
-        <h1 style={{ font: "600 20px/1 var(--font-sans)", letterSpacing: "-.02em", margin: 0, flex: 1 }}><ScreenSymbol className="heading-symbol" aria-hidden="true" />Obiettivo</h1>
+    <div className="detail stack">
+      <div className="detail-head">
+        <div className="detail-head-start">
+          <PageHeader backHref="/settings" />
+          <h1 style={{ font: "600 20px/1.1 var(--font-sans)", letterSpacing: "-.02em", margin: 0 }}>
+            <ScreenSymbol className="heading-symbol" aria-hidden="true" />Obiettivo
+          </h1>
+        </div>
       </div>
 
       {stillDeciding ? (
-        <p style={{ marginTop: 20, color: "var(--inchiostro-50)" }}>Carico…</p>
+        <p className="card-text">Carico…</p>
       ) : !hasTrainingContext ? (
-        <SlideUp active={animate} delayMs={100} style={{ background: "var(--crema-card)", borderRadius: "var(--radius-card-lg)", padding: 20, marginTop: 18 }}>
-          <p style={{ font: "600 17px/1.2 var(--font-sans)", margin: 0 }}>Prima serve un allenamento</p>
-          <p className="font-serif-italic" style={{ fontSize: 15, color: "var(--inchiostro-70)", margin: "10px 0 0", lineHeight: 1.35 }}>
-            La gara si legge contro sedute che esistono già: importa un piano, o collega Garmin
-            e torna qui.
-          </p>
-          <button data-track="settings.goal.router-push"
-            type="button"
-            onClick={() => router.push("/import")}
-            className="press-soft"
-            style={{ background: "var(--inchiostro)", color: "var(--crema)", border: "none", borderRadius: "var(--radius-pill)", padding: "12px 18px", marginTop: 16, fontSize: 14, fontWeight: 600, cursor: "pointer" }}
-          >
-            Importa un piano
-          </button>
+        <SlideUp active={animate} delayMs={100} className="card stack">
+          <div>
+            <p className="card-title">Prima serve un allenamento</p>
+            <p className="card-text font-serif-italic">
+              La gara si legge contro sedute che esistono già: importa un piano, o collega Garmin
+              e torna qui.
+            </p>
+          </div>
+          <div>
+            <button data-track="settings.goal.router-push"
+              type="button"
+              onClick={() => router.push("/import")}
+              className="btn"
+              data-variant="primary"
+            >
+              Importa un piano
+            </button>
+          </div>
         </SlideUp>
       ) : editing ? (
         <GoalForm
@@ -161,50 +169,52 @@ function LegacyRaceGoalSettingsPage() {
         <>
           <GoalSummary goal={goal} animate={animate} onEdit={startEdit} />
           {predictionQuery.data && (
-            <div style={{ marginTop: 22 }}>
-              <GoalPredictionCard prediction={predictionQuery.data} narrative={predictionNarrative.data?.text} animate={animate} delayMs={180} />
-            </div>
+            <GoalPredictionCard prediction={predictionQuery.data} narrative={predictionNarrative.data?.text} animate={animate} delayMs={180} />
           )}
           {fitQuery.data ? (
-            <>
-              <p style={{ fontSize: 12, fontWeight: 700, color: "var(--inchiostro-50)", margin: "24px 0 0" }}>
-                Il piano che hai già
-              </p>
+            <section className="section">
+              <div className="section-head">
+                <h2 className="section-title">Il piano che hai già</h2>
+              </div>
               <GoalFitBlock fit={fitQuery.data} narrative={fitNarrative.data?.text} animate={animate} delayMs={240} />
-            </>
+            </section>
           ) : fitQuery.isLoading ? (
-            <p style={{ fontSize: 13, color: "var(--inchiostro-50)", marginTop: 20 }}>Sto rileggendo il piano…</p>
+            <p className="card-text">Sto rileggendo il piano…</p>
           ) : null}
         </>
       ) : (
-        <SlideUp active={animate} delayMs={100} style={{ background: "var(--crema-card)", borderRadius: "var(--radius-card-lg)", padding: 20, marginTop: 18 }}>
-          <p style={{ font: "600 17px/1.2 var(--font-sans)", margin: 0 }}>{plan ? "Nessuna gara nel piano" : "Nessuna gara impostata"}</p>
-          <p className="font-serif-italic" style={{ fontSize: 15, color: "var(--inchiostro-70)", margin: "10px 0 0", lineHeight: 1.35 }}>
-            Si allena meglio sapendo per cosa. Dimmi che gara stai preparando e quando:
-            serve a capire in che punto della preparazione sei, e cosa proporti quando una
-            giornata storta consiglia di cambiare la seduta.
-          </p>
-          {/* The same promise the card on Oggi makes, kept where it gets fulfilled:
-              nothing is re-imported, the sessions already there get read again. */}
-          {upcomingSessions > 0 && (
-            <p className="font-serif-italic" style={{ fontSize: 15, color: "var(--inchiostro-70)", margin: "10px 0 0", lineHeight: 1.35 }}>
-              Le <span className="font-mono" style={{ fontSize: 14, fontStyle: "normal" }}>{upcomingSessions}</span> sedute che
-              hai già in calendario restano dove sono: le rileggo per dirti se ti portano lì.
+        <SlideUp active={animate} delayMs={100} className="card stack">
+          <div>
+            <p className="card-title">{plan ? "Nessuna gara nel piano" : "Nessuna gara impostata"}</p>
+            <p className="card-text font-serif-italic">
+              Si allena meglio sapendo per cosa. Dimmi che gara stai preparando e quando:
+              serve a capire in che punto della preparazione sei, e cosa proporti quando una
+              giornata storta consiglia di cambiare la seduta.
             </p>
-          )}
-          <button data-track="settings.goal.startedit"
-            type="button"
-            onClick={startEdit}
-            className="press-soft"
-            style={{ background: "var(--inchiostro)", color: "var(--crema)", border: "none", borderRadius: "var(--radius-pill)", padding: "13px 20px", marginTop: 16, fontSize: 14.5, fontWeight: 600, cursor: "pointer" }}
-          >
-            Aggiungi la gara
-          </button>
+            {/* The same promise the card on Oggi makes, kept where it gets fulfilled:
+                nothing is re-imported, the sessions already there get read again. */}
+            {upcomingSessions > 0 && (
+              <p className="card-text font-serif-italic">
+                Le <span className="font-mono" style={{ fontSize: 14, fontStyle: "normal" }}>{upcomingSessions}</span> sedute che
+                hai già in calendario restano dove sono: le rileggo per dirti se ti portano lì.
+              </p>
+            )}
+          </div>
+          <div>
+            <button data-track="settings.goal.startedit"
+              type="button"
+              onClick={startEdit}
+              className="btn"
+              data-variant="primary"
+            >
+              Aggiungi la gara
+            </button>
+          </div>
         </SlideUp>
       )}
 
       {plan && (
-        <p style={{ fontSize: 12.5, color: "var(--inchiostro-50)", margin: "16px 0 0", lineHeight: 1.4 }}>
+        <p className="field-hint" style={{ fontSize: 12.5, color: "var(--ink-2)", margin: 0, lineHeight: 1.4 }}>
           Puoi anche scriverla nel file, come blocco <span className="font-mono">goal:</span> sopra{" "}
           <span className="font-mono">sessions:</span> — e quello che imposti qui torna nel file quando lo scarichi.
         </p>
@@ -226,14 +236,14 @@ function GoalSummary({ goal, animate, onEdit }: { goal: RaceGoal; animate: boole
   const pace = targetPaceSecPerKm(goal);
 
   return (
-    <>
-      <SlideUp active={animate} delayMs={100} style={{ position: "relative", overflow: "hidden", background: "var(--inchiostro)", color: "var(--crema)", borderRadius: "var(--radius-card-lg)", padding: 22, marginTop: 18 }}>
+    <div className="stack">
+      <SlideUp active={animate} delayMs={100} className="card" style={{ position: "relative", overflow: "hidden", background: "var(--inchiostro)", color: "var(--crema)", padding: 22 }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
           <span className="font-mono" style={{ fontSize: 12, color: "var(--inchiostro-su-scuro)" }}>
             {goal.phase === "gara passata" ? "gara corsa" : "obiettivo"}
           </span>
           {goal.phase && goal.phase !== "gara passata" && (
-            <span style={{ background: "rgba(246,238,218,.12)", borderRadius: "var(--radius-pill)", padding: "4px 11px", fontSize: 12, fontWeight: 600 }}>{goal.phase}</span>
+            <span className="badge" style={{ background: "rgba(246,238,218,.14)", color: "var(--crema)" }}>{goal.phase}</span>
           )}
         </div>
 
@@ -263,39 +273,19 @@ function GoalSummary({ goal, animate, onEdit }: { goal: RaceGoal; animate: boole
         </div>
       </SlideUp>
 
-      <SlideUp active={animate} delayMs={200} style={{ marginTop: 12 }}>
+      <SlideUp active={animate} delayMs={200}>
         <button data-track="settings.goal.onedit"
           type="button"
           onClick={onEdit}
-          className="press-soft"
-          style={{ width: "100%", background: "var(--sabbia)", border: "none", borderRadius: "var(--radius-pill)", padding: "15px 22px", fontSize: 15, fontWeight: 600, cursor: "pointer", color: "var(--inchiostro)" }}
+          className="btn"
+          data-block
         >
           Modifica
         </button>
       </SlideUp>
-    </>
-  );
-}
-
-function Field({ label, children }: { label: string; children: React.ReactNode }) {
-  return (
-    <div style={{ background: "var(--crema-card)", borderRadius: "var(--radius-card)", padding: 14, marginTop: 10 }}>
-      <p style={{ fontSize: 12, color: "var(--inchiostro-50)", margin: "0 0 4px" }}>{label}</p>
-      {children}
     </div>
   );
 }
-
-const INPUT_STYLE: React.CSSProperties = {
-  width: "100%",
-  border: "none",
-  background: "none",
-  padding: 0,
-  fontSize: 17,
-  fontWeight: 600,
-  color: "var(--inchiostro)",
-  fontFamily: "inherit",
-};
 
 function GoalForm({
   name,
@@ -327,17 +317,20 @@ function GoalForm({
   animate: boolean;
 }) {
   return (
-    <SlideUp active={animate} delayMs={80} style={{ marginTop: 18 }}>
-      <Field label="che gara è">
-        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Maratona di Firenze" style={INPUT_STYLE} />
-      </Field>
+    <SlideUp active={animate} delayMs={80} className="card stack" style={{ gap: 16 }}>
+      <label className="field">
+        <span>Che gara è</span>
+        <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Maratona di Firenze" />
+      </label>
 
-      <Field label="quando">
-        <input type="date" value={raceDate} onChange={(e) => setRaceDate(e.target.value)} className="font-mono" style={INPUT_STYLE} />
-      </Field>
+      <label className="field">
+        <span>Quando</span>
+        <input type="date" value={raceDate} onChange={(e) => setRaceDate(e.target.value)} className="font-mono" />
+      </label>
 
-      <Field label="distanza">
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 10 }}>
+      <div className="stack" style={{ gap: 8 }}>
+        <span style={{ fontSize: 13, fontWeight: 600, color: "var(--ink)" }}>Distanza</span>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
           {PRESET_DISTANCES.map((preset) => {
             const selected = Math.abs(Number(distanceKm.replace(",", ".")) - preset.km) < 0.001;
             return (
@@ -345,72 +338,65 @@ function GoalForm({
                 key={preset.label}
                 type="button"
                 onClick={() => setDistanceKm(String(preset.km))}
-                className="press-soft"
-                style={{
-                  background: selected ? "var(--inchiostro)" : "var(--sabbia)",
-                  color: selected ? "var(--crema)" : "var(--inchiostro-70)",
-                  border: "none",
-                  borderRadius: "var(--radius-pill)",
-                  padding: "8px 14px",
-                  fontSize: 13,
-                  fontWeight: 600,
-                  cursor: "pointer",
-                }}
+                className="btn"
+                data-size="sm"
+                data-variant={selected ? "primary" : undefined}
               >
                 {preset.label}
               </button>
             );
           })}
         </div>
-        <div style={{ display: "flex", alignItems: "baseline", gap: 6 }}>
-          <input
-            inputMode="decimal"
-            value={distanceKm}
-            onChange={(e) => setDistanceKm(e.target.value.replace(/[^\d.,]/g, ""))}
-            placeholder="21,0975"
-            className="font-mono"
-            style={INPUT_STYLE}
-          />
-          <span style={{ fontSize: 13, color: "var(--inchiostro-50)" }}>km</span>
-        </div>
-      </Field>
+        <label className="field">
+          <span className="sr-only">Distanza in chilometri</span>
+          <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <input
+              inputMode="decimal"
+              value={distanceKm}
+              onChange={(e) => setDistanceKm(e.target.value.replace(/[^\d.,]/g, ""))}
+              placeholder="21,0975"
+              className="font-mono"
+              style={{ flex: 1 }}
+            />
+            <span style={{ fontSize: 13, color: "var(--ink-2)", fontWeight: 600 }}>km</span>
+          </div>
+        </label>
+      </div>
 
-      <Field label="tempo obiettivo (facoltativo)">
+      <label className="field">
+        <span>Tempo obiettivo (facoltativo)</span>
         <input
           value={targetTime}
           onChange={(e) => setTargetTime(e.target.value)}
           placeholder="3:15:00"
           inputMode="numeric"
           className="font-mono"
-          style={INPUT_STYLE}
         />
-      </Field>
-
-      <p style={{ fontSize: 12.5, color: "var(--inchiostro-50)", margin: "10px 0 0", lineHeight: 1.4 }}>
-        Senza tempo obiettivo va benissimo: &quot;arrivare in fondo&quot; è un obiettivo, e non lo
-        trasformo in un ritmo.
-      </p>
+        <span className="field-hint">
+          Senza tempo obiettivo va benissimo: &quot;arrivare in fondo&quot; è un obiettivo, e non lo trasformo in un ritmo.
+        </span>
+      </label>
 
       {error && (
-        <p style={{ background: "var(--rosa-avviso)", color: "var(--rosso-testo)", borderRadius: "var(--radius-card)", padding: "12px 14px", fontSize: 13.5, fontWeight: 600, margin: "12px 0 0" }}>
-          {error}
-        </p>
+        <div className="notice" data-tone="danger" role="alert">
+          <p>{error}</p>
+        </div>
       )}
 
-      <div style={{ display: "flex", gap: 10, marginTop: 18 }}>
+      <div style={{ display: "flex", gap: 10 }}>
         <button data-track="settings.goal.oncancel"
           type="button"
           onClick={onCancel}
-          className="press-soft"
-          style={{ background: "var(--sabbia)", border: "none", borderRadius: "var(--radius-pill)", padding: "16px 22px", fontSize: 15, fontWeight: 600, cursor: "pointer", color: "var(--inchiostro)" }}
+          className="btn"
         >
           Annulla
         </button>
         <button data-track="settings.goal.onsave"
           type="button"
           onClick={onSave}
-          className="press-soft"
-          style={{ flex: 1, background: "var(--inchiostro)", color: "var(--crema)", border: "none", borderRadius: "var(--radius-pill)", padding: "16px 22px", fontSize: 15, fontWeight: 600, cursor: "pointer" }}
+          className="btn"
+          data-variant="primary"
+          style={{ flex: 1 }}
         >
           Salva
         </button>
@@ -420,8 +406,9 @@ function GoalForm({
         <button data-track="settings.goal.onclear"
           type="button"
           onClick={onClear}
-          className="press-soft"
-          style={{ width: "100%", background: "none", border: "none", color: "var(--rosso-avviso)", padding: "14px 0 0", fontSize: 14, fontWeight: 600, cursor: "pointer" }}
+          className="btn"
+          data-variant="danger"
+          data-block
         >
           Togli la gara
         </button>

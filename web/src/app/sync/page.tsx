@@ -42,9 +42,11 @@ function SyncScreenInner() {
 
   if (!jobId) {
     return (
-      <div style={{ minHeight: "100dvh", background: "var(--inchiostro)", color: "var(--crema)", padding: 22 }}>
-        <PageHeader color="var(--crema)" />
-        <p style={{ marginTop: 14 }}>Nessuna scrittura in corso.</p>
+      <div style={{ minHeight: "100dvh", background: "var(--inchiostro)", color: "var(--crema)" }}>
+        <div className="detail stack" style={{ paddingTop: 22 }}>
+          <PageHeader color="var(--crema)" />
+          <p>Nessuna scrittura in corso.</p>
+        </div>
       </div>
     );
   }
@@ -58,62 +60,64 @@ function SyncScreenInner() {
   const lastThree = status?.items.slice(Math.max(0, completed - 3), completed + 1).slice(-3) ?? [];
 
   return (
-    <div style={{ minHeight: "100dvh", background: "var(--inchiostro)", color: "var(--crema)", padding: "24px 22px", display: "flex", flexDirection: "column" }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <PageHeader color="var(--crema)" />
-          <BrandMark height={26} color="var(--crema)" />
+    <div style={{ minHeight: "100dvh", background: "var(--inchiostro)", color: "var(--crema)" }}>
+      <div className="detail stack" style={{ minHeight: "100dvh", paddingTop: 24, paddingBottom: 24 }}>
+        <div className="detail-head">
+          <div className="detail-head-start" style={{ gap: 10 }}>
+            <PageHeader color="var(--crema)" />
+            <BrandMark height={26} color="var(--crema)" />
+          </div>
+          <span className="detail-caption" style={{ color: "var(--inchiostro-su-scuro)" }}>scrivo su Garmin</span>
         </div>
-        <span style={{ fontSize: 12, color: "var(--inchiostro-su-scuro)", fontWeight: 500 }}>scrivo su Garmin</span>
-      </div>
 
-      <div style={{ display: "flex", alignItems: "baseline", gap: 10, marginTop: 24 }}>
-        <WordIn style={{ font: "600 72px/1 var(--font-sans)", letterSpacing: "-.05em" }}>{completed}</WordIn>
-        <span style={{ fontSize: 16, color: "var(--inchiostro-su-scuro)" }}>di {total} sessioni</span>
-      </div>
+        <div style={{ display: "flex", alignItems: "baseline", gap: 10, marginTop: 8 }}>
+          <WordIn style={{ font: "600 72px/1 var(--font-sans)", letterSpacing: "-.05em" }}>{completed}</WordIn>
+          <span style={{ fontSize: 16, color: "var(--inchiostro-su-scuro)" }}>di {total} sessioni</span>
+        </div>
 
-      <div style={{ marginTop: 16 }}>
         <BarGrow value={progress} height={8} trackColor="rgba(246,238,218,.14)" />
-      </div>
 
-      <div style={{ display: "flex", gap: 16, marginTop: 18 }}>
-        <Count icon={<CheckIcon aria-hidden="true" />} value={done} label="fatte" color="var(--verde-tratto)" />
-        <Count icon={<AlertTriangleIcon aria-hidden="true" />} value={failed} label="rifiutata" color="var(--corallo-chiaro)" />
-        <Count icon={<ClockIcon aria-hidden="true" />} value={queued} label="in coda" color="var(--inchiostro-su-scuro)" />
-      </div>
-
-      <div style={{ flex: 1, position: "relative", minHeight: 150, marginTop: 20, background: "rgba(246,238,218,.05)", borderRadius: "var(--radius-card-lg)", padding: 18, boxSizing: "border-box", overflow: "hidden" }}>
-        <div style={{ maxWidth: 160, position: "relative", zIndex: 2 }}>
-          <p style={{ fontWeight: 700, fontSize: 15, margin: "0 0 4px" }}>Puoi chiudere</p>
-          <p className="font-serif-italic" style={{ fontSize: 14.5, color: "var(--inchiostro-su-scuro)", margin: 0, lineHeight: 1.35 }}>
-            Continuo io. Ti trovo il riepilogo quando torni.
-          </p>
+        <div className="stats" style={{ gridTemplateColumns: "repeat(3, minmax(0, 1fr))" }}>
+          <Count icon={<CheckIcon aria-hidden="true" />} value={done} label="fatte" color="var(--verde-tratto)" />
+          <Count icon={<AlertTriangleIcon aria-hidden="true" />} value={failed} label="rifiutata" color="var(--corallo-chiaro)" />
+          <Count icon={<ClockIcon aria-hidden="true" />} value={queued} label="in coda" color="var(--inchiostro-su-scuro)" />
         </div>
-        <Illustration name="attesa" width={120} height={130} right={10} bottom={0} />
-      </div>
 
-      <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 16 }}>
-        {lastThree.map((item, i) => {
-          const statusLabel = item.status === "ok" ? "ok" : item.status === "failed" ? item.error ?? "errore" : "invio";
-          return (
-            <div key={i} style={{ display: "flex", alignItems: "center", gap: 10 }}>
-              <StatusDot kind={item.status === "ok" ? "success" : item.status === "failed" ? "error" : "in_progress"} />
-              <span style={{ fontSize: 13, flex: 1 }}>{item.title}</span>
-              <span className="font-mono" style={{ fontSize: 12, color: item.status === "failed" ? "var(--corallo-chiaro)" : "var(--inchiostro-su-scuro)" }}>{statusLabel}</span>
-            </div>
-          );
-        })}
-      </div>
+        <div className="card" style={{ flex: 1, position: "relative", minHeight: 150, background: "rgba(246,238,218,.08)", color: "var(--crema)", overflow: "hidden" }}>
+          <div style={{ maxWidth: 180, position: "relative", zIndex: 2 }}>
+            <p className="card-title" style={{ color: "var(--crema)" }}>Puoi chiudere</p>
+            <p className="font-serif-italic" style={{ fontSize: 14.5, color: "var(--inchiostro-su-scuro)", margin: "4px 0 0", lineHeight: 1.35 }}>
+              Continuo io. Ti trovo il riepilogo quando torni.
+            </p>
+          </div>
+          <Illustration name="attesa" width={120} height={130} right={10} bottom={0} />
+        </div>
 
-      <button data-track="sync.jobid"
-        type="button"
-        onClick={() => jobId && cancelSync.mutate(jobId)}
-        {...dis(cancelSync.isPending || status?.cancel_requested, "annullamento_richiesto")}
-        className="tap-target"
-        style={{ background: "none", border: "none", color: "var(--inchiostro-su-scuro)", fontSize: 12, marginTop: 16, cursor: "pointer" }}
-      >
-        {status?.cancel_requested ? "Mi fermo dopo questa sessione…" : "Interrompi dopo questa"}
-      </button>
+        <div className="stack" style={{ gap: 10 }}>
+          {lastThree.map((item, i) => {
+            const statusLabel = item.status === "ok" ? "ok" : item.status === "failed" ? item.error ?? "errore" : "invio";
+            return (
+              <div key={i} style={{ display: "flex", alignItems: "center", gap: 10 }}>
+                <StatusDot kind={item.status === "ok" ? "success" : item.status === "failed" ? "error" : "in_progress"} />
+                <span style={{ fontSize: 13, flex: 1 }}>{item.title}</span>
+                <span className="font-mono" style={{ fontSize: 12, color: item.status === "failed" ? "var(--corallo-chiaro)" : "var(--inchiostro-su-scuro)" }}>{statusLabel}</span>
+              </div>
+            );
+          })}
+        </div>
+
+        <button data-track="sync.jobid"
+          type="button"
+          onClick={() => jobId && cancelSync.mutate(jobId)}
+          {...dis(cancelSync.isPending || status?.cancel_requested, "annullamento_richiesto")}
+          className="btn"
+          data-size="sm"
+          data-block
+          style={{ background: "rgba(246,238,218,.12)", borderColor: "rgba(246,238,218,.24)", color: "var(--crema)" }}
+        >
+          {status?.cancel_requested ? "Mi fermo dopo questa sessione…" : "Interrompi dopo questa"}
+        </button>
+      </div>
     </div>
   );
 }

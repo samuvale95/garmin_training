@@ -7,7 +7,7 @@ import { useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { PageHeader } from "@/components/PageHeader";
-import { PlanNavigation, WorkspaceHeading } from "@/components/Workspace";
+import { PlanNavigation } from "@/components/Workspace";
 import { Skeleton } from "@/components/motion/primitives";
 import { useProgramDraft, useDraftMutation, useDeleteProgramDraft, useTrainingGoals, draftMessage, type ProgramDraft } from "@/lib/programDrafts";
 import { usePlanListQuery } from "@/lib/queries";
@@ -20,7 +20,17 @@ const SPORTS: Record<string,string> = { running:"Corsa", cycling:"Bici", swimmin
 const STATUS = { draft:"Bozza da completare", generating:"Generazione in corso", ready:"Bozza pronta per la revisione", failed:"Elaborazione non riuscita", active:"Programma attivato" };
 export default function ProgramDraftPage() {
   const params=useParams<{id:string}>(); const query=useProgramDraft(params.id); useScreenReady(!query.isPending);
-  return <div className="workspace-page"><PageHeader backHref="/week/programs"/><WorkspaceHeading title="Piano" description="Controlla la proposta prima di aggiungerla al calendario."/><PlanNavigation/>{query.isPending?<Skeleton height={220}/>:query.isError?<div className="ux-error" role="alert"><p>La bozza non è disponibile. Riprova senza creare un secondo programma.</p><button className="ux-button" data-track="draft.retry-read" {...dis(query.isFetching,"in_caricamento")} onClick={()=>query.refetch()}><ActionSync className="action-symbol" aria-hidden="true" />Riprova</button></div>:query.data?<DraftReview draft={query.data} refresh={()=>query.refetch()}/>:<p>Bozza non trovata.</p>}</div>;
+  return <div className="page stack" data-width="reading">
+    <PageHeader backHref="/week/programs" />
+    <div className="page-head" style={{ marginTop: 4, marginBottom: 6 }}>
+      <div>
+        <h1 className="page-title">{query.data ? query.data.name : "Revisione bozza"}</h1>
+        <p className="page-sub">Controlla le sedute proposte prima di aggiungerle al calendario.</p>
+      </div>
+    </div>
+    <PlanNavigation />
+    {query.isPending ? <Skeleton height={220} /> : query.isError ? <div className="notice" data-tone="danger" role="alert"><p>La bozza non è disponibile. Riprova senza creare un secondo programma.</p><button className="btn" data-size="sm" data-track="draft.retry-read" {...dis(query.isFetching, "in_caricamento")} onClick={() => query.refetch()}><ActionSync className="action-symbol" aria-hidden="true" />Riprova</button></div> : query.data ? <DraftReview draft={query.data} refresh={() => query.refetch()} /> : <div className="notice" data-tone="info"><p>Bozza non trovata.</p></div>}
+  </div>;
 }
 function DraftReview({draft,refresh}:{draft:ProgramDraft;refresh:()=>unknown}) {
  const router=useRouter();

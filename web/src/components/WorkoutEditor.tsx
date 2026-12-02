@@ -40,6 +40,69 @@ const EXERCISE_OPTIONS = [
 // week screen already treats as a rest-like day when there is no session at all.
 const STEP_TYPES: StepType[] = ["warmup", "interval", "recovery", "rest", "cooldown"];
 
+const QUICK_PRESETS: Array<{
+  id: string;
+  label: string;
+  sport: Sport;
+  priority: "key" | "normal" | "optional";
+  title: string;
+  buildSteps: () => EditableItem[];
+}> = [
+  {
+    id: "easy_run",
+    label: "Corsa facile",
+    sport: "running",
+    priority: "normal",
+    title: "Corsa facile 40 min",
+    buildSteps: () => [
+      { _id: newStepId(), type: "warmup", duration_type: "time", duration_value: 5 },
+      { _id: newStepId(), type: "interval", duration_type: "time", duration_value: 30, target_pace: { slower_sec_per_km: 375, faster_sec_per_km: 335 } },
+      { _id: newStepId(), type: "cooldown", duration_type: "time", duration_value: 5 },
+    ],
+  },
+  {
+    id: "intervals",
+    label: "Ripetute",
+    sport: "running",
+    priority: "key",
+    title: "Ripetute 6×800m",
+    buildSteps: () => [
+      { _id: newStepId(), type: "warmup", duration_type: "time", duration_value: 15 },
+      {
+        _id: newStepId(),
+        reps: 6,
+        steps: [
+          { _id: newStepId(), type: "interval", duration_type: "distance", duration_value: 0.8, target_pace: { slower_sec_per_km: 270, faster_sec_per_km: 250 } },
+          { _id: newStepId(), type: "recovery", duration_type: "time", duration_value: 2, target_pace: { slower_sec_per_km: 420, faster_sec_per_km: 360 } },
+        ],
+      },
+      { _id: newStepId(), type: "cooldown", duration_type: "time", duration_value: 10 },
+    ],
+  },
+  {
+    id: "long_run",
+    label: "Lungo",
+    sport: "running",
+    priority: "key",
+    title: "Lungo 16 km",
+    buildSteps: () => [
+      { _id: newStepId(), type: "interval", duration_type: "distance", duration_value: 16, target_pace: { slower_sec_per_km: 365, faster_sec_per_km: 330 } },
+    ],
+  },
+  {
+    id: "strength",
+    label: "Forza",
+    sport: "strength_training",
+    priority: "normal",
+    title: "Forza e mobilità 35 min",
+    buildSteps: () => [
+      { _id: newStepId(), type: "warmup", duration_type: "time", duration_value: 8 },
+      { _id: newStepId(), type: "interval", duration_type: "reps", duration_value: 12, exercise: "Squat a corpo libero", note: "3 serie controllate" },
+      { _id: newStepId(), type: "interval", duration_type: "time", duration_value: 20, note: "Core e stabilità anca" },
+    ],
+  },
+];
+
 // Garmin's own bounds on a repeat group; the file format enforces the same range
 // (training_plan.models.MIN_REPETITIONS/MAX_REPETITIONS).
 const MIN_REPS = 2;
@@ -470,26 +533,13 @@ export function WorkoutEditor(props: WorkoutEditorProps) {
   }
 
   return (
-    <div style={{ minHeight: "100dvh", background: "var(--crema)", padding: "22px 20px 40px" }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+    <div className="detail stack">
+      <div className="detail-head">
         <button data-track="workout-editor.chiudi"
           type="button"
           onClick={leaveEditor}
-          className="tap-target"
+          className="icon-btn"
           aria-label="Chiudi"
-          style={{
-            width: 36,
-            height: 36,
-            borderRadius: "50%",
-            background: "var(--sabbia-chip)",
-            border: "1px solid var(--border-airbnb)",
-            display: "flex",
-            alignItems: "center",
-            justifyContent: "center",
-            color: "var(--inchiostro)",
-            cursor: "pointer",
-            boxShadow: "0 1px 3px rgba(0,0,0,0.04)",
-          }}
         >
           <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
             <line x1="18" y1="6" x2="6" y2="18" />
@@ -500,21 +550,9 @@ export function WorkoutEditor(props: WorkoutEditorProps) {
           <button data-track="workout-editor.elimina-allenamento"
             type="button"
             onClick={handleDelete}
-            className="tap-target"
+            className="icon-btn"
             aria-label="Elimina allenamento"
-            style={{
-              width: 36,
-              height: 36,
-              borderRadius: "50%",
-              background: "var(--sabbia-chip)",
-              border: "1px solid var(--border-airbnb)",
-              display: "flex",
-              alignItems: "center",
-              justifyContent: "center",
-              color: "var(--rosso-forte)",
-              cursor: "pointer",
-              boxShadow: "0 1px 3px rgba(0,0,0,0.04)",
-            }}
+            style={{ color: "var(--danger)" }}
           >
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
               <polyline points="3 6 5 6 21 6" />
@@ -524,12 +562,12 @@ export function WorkoutEditor(props: WorkoutEditorProps) {
             </svg>
           </button>
         ) : (
-          <span style={{ width: 36 }} />
+          <span style={{ width: 44 }} />
         )}
       </div>
 
       {confirmLeave && (
-        <div className="confirm-strip" role="alertdialog" aria-label="Uscire senza salvare le modifiche?" style={{ marginTop: 14 }}>
+        <div className="confirm-strip" role="alertdialog" aria-label="Uscire senza salvare le modifiche?">
           <p>Hai modifiche non salvate. Vuoi uscire senza salvare?</p>
           <button
             type="button"
@@ -557,27 +595,28 @@ export function WorkoutEditor(props: WorkoutEditorProps) {
       )}
 
       {confirmDelete && (
-        <div style={{ background: "var(--rosa-avviso)", border: "1px solid rgba(224, 75, 59, 0.25)", borderRadius: "var(--radius-card)", padding: 14, marginTop: 14, display: "flex", alignItems: "center", gap: 10 }}>
-          <p style={{ fontSize: 13, color: "var(--rosso-testo)", fontWeight: 500, margin: 0, flex: 1 }}>
+        <div className="confirm-strip" role="alertdialog" aria-label="Elimina allenamento">
+          <p>
             {mode === "garmin"
               ? "Eliminare questo allenamento dal calendario Garmin?"
               : "Eliminare questo allenamento dal piano e dal calendario Garmin?"}
           </p>
-          <button data-track="workout-editor.handledelete" type="button" onClick={handleDelete} className="tap-target" style={{ background: "var(--rosso-forte)", color: "#fff", border: "none", borderRadius: "var(--radius-pill)", padding: "8px 14px", fontSize: 12, fontWeight: 600, cursor: "pointer" }}>
+          <button data-track="workout-editor.handledelete" type="button" onClick={handleDelete} className="btn" data-size="sm" data-variant="danger">
             Elimina
           </button>
-          <button data-track="workout-editor.setconfirmdelete" type="button" onClick={() => setConfirmDelete(false)} className="tap-target" style={{ background: "none", border: "none", fontSize: 12, color: "var(--inchiostro-50)", cursor: "pointer" }}>
+          <button data-track="workout-editor.setconfirmdelete" type="button" onClick={() => setConfirmDelete(false)} className="btn" data-size="sm" data-variant="quiet">
             Annulla
           </button>
         </div>
       )}
 
-      {restored && <p className="ux-notice" role="status">Modifiche non salvate recuperate da questo dispositivo. Controllale prima di salvare.</p>}
-      <h1 style={{ fontSize: 28, fontWeight: 700, color: "var(--inchiostro)", letterSpacing: "-0.03em", marginTop: 18, marginBottom: 0 }}><ScreenSymbol className="heading-symbol" aria-hidden="true" />
+      {restored && <div className="notice" data-tone="info" role="status"><p>Modifiche non salvate recuperate da questo dispositivo. Controllale prima di salvare.</p></div>}
+      <h1 className="page-title" style={{ fontSize: 28, marginTop: 4 }}>
+        <ScreenSymbol className="heading-symbol" aria-hidden="true" />
         {mode === "create" ? "Crea allenamento" : "Modifica allenamento"}
       </h1>
 
-      <div style={{ display: "flex", gap: 8, marginTop: 16, flexWrap: "wrap" }}>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
         {SPORT_CHIPS.map((chip) => {
           const selected = sport === chip.value;
           return (
@@ -585,23 +624,40 @@ export function WorkoutEditor(props: WorkoutEditorProps) {
               key={chip.value}
               type="button"
               onClick={() => setSport(chip.value)}
-              className="tap-target"
-              style={{
-                border: "none",
-                borderRadius: "var(--radius-pill)",
-                padding: "9px 16px",
-                fontSize: 13,
-                fontWeight: 600,
-                cursor: "pointer",
-                background: selected ? "var(--corallo)" : "var(--sabbia-chip)",
-                color: selected ? "var(--corallo-testo)" : "var(--inchiostro-70)",
-              }}
+              className="btn"
+              data-size="sm"
+              data-variant={selected ? "primary" : undefined}
             >
               {chip.label}
             </button>
           );
         })}
       </div>
+
+      {mode === "create" && (
+        <div className="card stack" style={{ padding: 14, gap: 8 }}>
+          <span className="stat-label" style={{ fontWeight: 600 }}>Modelli rapidi</span>
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+            {QUICK_PRESETS.map((preset) => (
+              <button
+                key={preset.id}
+                type="button"
+                className="btn"
+                data-size="sm"
+                data-track={`workout-editor.preset-${preset.id}`}
+                onClick={() => {
+                  setSport(preset.sport);
+                  setPriority(preset.priority);
+                  setTitle(preset.title);
+                  setSteps(preset.buildSteps());
+                }}
+              >
+                {preset.label}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
 
       <DayField
         value={date}
@@ -614,22 +670,22 @@ export function WorkoutEditor(props: WorkoutEditorProps) {
         onlyOnGarmin={mode === "garmin"}
       />
 
-      <div style={{ background: "var(--crema-card)", borderRadius: "var(--radius-card)", padding: 16, marginTop: 14 }}>
-        <span style={{ display: "block", fontSize: 13, fontWeight: 600, color: "var(--inchiostro-70)", marginBottom: 8 }}>
-          Titolo
-        </span>
-        <input
-          value={title}
-          onChange={(e) => setTitle(e.target.value)}
-          placeholder="Nome dell'allenamento"
-          style={{ width: "100%", border: "none", borderBottom: "1.5px solid var(--sabbia-bordo)", background: "transparent", fontSize: 17, fontWeight: 600, padding: "4px 0 8px" }}
-        />
+      <div className="card stack" style={{ gap: 14 }}>
+        <label className="field">
+          <span>Titolo</span>
+          <input
+            value={title}
+            onChange={(e) => setTitle(e.target.value)}
+            placeholder="Nome dell'allenamento"
+            style={{ fontSize: 16, fontWeight: 600 }}
+          />
+        </label>
 
-        <div style={{ marginTop: 14 }}>
-          <span style={{ display: "block", fontSize: 13, fontWeight: 600, color: "var(--inchiostro-70)", marginBottom: 6 }}>
+        <div>
+          <span style={{ display: "block", fontSize: 13, fontWeight: 600, color: "var(--ink-2)", marginBottom: 8 }}>
             Priorità sessione
           </span>
-          <div style={{ display: "flex", gap: 6 }}>
+          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
             {[
               { id: "normal", label: "Normale" },
               { id: "key", label: "★ Chiave / Fondamentale" },
@@ -641,16 +697,9 @@ export function WorkoutEditor(props: WorkoutEditorProps) {
                   key={pr.id}
                   type="button"
                   onClick={() => setPriority(pr.id as "key" | "normal" | "optional")}
-                  style={{
-                    fontSize: 12,
-                    padding: "5px 10px",
-                    borderRadius: "var(--radius-pill)",
-                    border: active ? "1.5px solid var(--inchiostro)" : "1px solid var(--sabbia-bordo)",
-                    background: active ? "var(--inchiostro)" : "var(--crema)",
-                    color: active ? "var(--crema)" : "var(--inchiostro-70)",
-                    fontWeight: active ? 700 : 500,
-                    cursor: "pointer",
-                  }}
+                  className="btn"
+                  data-size="sm"
+                  data-variant={active ? "primary" : undefined}
                 >
                   {pr.label}
                 </button>
@@ -753,71 +802,58 @@ export function WorkoutEditor(props: WorkoutEditorProps) {
         )}
       </Reorder.Group>
 
-      <div style={{ marginTop: 20 }}>
-        <span style={{ display: "block", fontSize: 13, fontWeight: 600, color: "var(--inchiostro-70)", marginBottom: 8 }}>
-          Note libere
-        </span>
-        <textarea
-          value={description ?? ""}
-          onChange={(e) => setDescription(e.target.value)}
-          placeholder="Note per questa seduta..."
-          rows={3}
-          className="font-serif-italic"
-          style={{ width: "100%", border: "none", background: "var(--crema-card)", borderRadius: "var(--radius-card)", padding: 14, fontSize: 14, resize: "vertical", boxSizing: "border-box" }}
-        />
+      <div className="card" style={{ marginTop: 8 }}>
+        <label className="field">
+          <span>Note libere</span>
+          <textarea
+            value={description ?? ""}
+            onChange={(e) => setDescription(e.target.value)}
+            placeholder="Note per questa seduta..."
+            rows={3}
+            className="font-serif-italic"
+          />
+        </label>
       </div>
 
       {displayError && (
-        <p style={{ color: "var(--rosso-forte)", fontSize: 13, marginTop: 16 }} role="alert">
-          {displayError}
-        </p>
+        <div className="notice" data-tone="danger" role="alert">
+          <p>{displayError}</p>
+        </div>
       )}
 
       {scheduleWarning && (
-        <div
-          style={{
-            background: "rgba(232, 93, 78, 0.12)",
-            border: "1.5px solid var(--corallo, #E85D4E)",
-            borderRadius: "var(--radius-card)",
-            padding: "14px 16px",
-            marginTop: 16,
-          }}
-          role="alert"
-        >
-          <div style={{ display: "flex", alignItems: "center", gap: 6, color: "var(--corallo-testo, #C0392B)", fontWeight: 700, fontSize: 14, marginBottom: 6 }}>
-            <span>⚠️ Attenzione programmazione e recupero</span>
-          </div>
-          <p style={{ margin: "0 0 12px", fontSize: 13, lineHeight: 1.45, color: "var(--inchiostro)" }}>
-            {scheduleWarning.message}
-          </p>
-          <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
-            <button
-              type="button"
-              className="btn"
-              data-size="sm"
-              data-variant="primary"
-              onClick={() => {
-                setScheduleWarning(null);
-                handleSave(true);
-              }}
-            >
-              Conferma e Salva comunque
-            </button>
-            <button
-              type="button"
-              className="btn"
-              data-size="sm"
-              data-variant="secondary"
-              onClick={() => setScheduleWarning(null)}
-            >
-              Modifica data o sport
-            </button>
+        <div className="notice" data-tone="warn" role="alert">
+          <div className="stack" style={{ width: "100%", gap: 10 }}>
+            <strong>⚠️ Attenzione programmazione e recupero</strong>
+            <p style={{ margin: 0 }}>{scheduleWarning.message}</p>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <button
+                type="button"
+                className="btn"
+                data-size="sm"
+                data-variant="primary"
+                onClick={() => {
+                  setScheduleWarning(null);
+                  handleSave(true);
+                }}
+              >
+                Conferma e Salva comunque
+              </button>
+              <button
+                type="button"
+                className="btn"
+                data-size="sm"
+                onClick={() => setScheduleWarning(null)}
+              >
+                Modifica data o sport
+              </button>
+            </div>
           </div>
         </div>
       )}
 
       <div className="editor-save-bar"><p className="ux-muted">{sessionDurationMinutes({ date, sport, title, description, steps: plainSteps() }) != null ? `${Math.round(sessionDurationMinutes({ date, sport, title, description, steps: plainSteps() })!)} min previsti` : "Durata non determinabile"} · {mode === "draft" ? "Salva solo nella bozza; esegui una nuova verifica prima di attivarla." : mode === "garmin" ? "Il salvataggio modifica il calendario Garmin Connect. L’orologio si sincronizza separatamente." : "Salva in Passo; l’invio a Garmin Connect parte automaticamente. L’orologio si sincronizza separatamente."}</p>
-      <div style={{ marginTop: 14, display: "flex", flexDirection: "column", gap: 10 }}>
+      <div className="stack" style={{ marginTop: 14, gap: 10 }}>
         <PrimaryButton data-track="workout-editor.handlesave"
           state={
             !dayIsValid || !poolIsValid ? "disabled" : calendarLookupFailed ? "idle" : isSaving || isCheckingSchedule || !calendarIdentityKnown ? "loading" : "idle"
@@ -836,8 +872,9 @@ export function WorkoutEditor(props: WorkoutEditorProps) {
         <button data-track="workout-editor.router-push"
           type="button"
           onClick={leaveEditor}
-          className="tap-target"
-          style={{ background: "none", border: "none", color: "var(--inchiostro-50)", fontSize: 13, cursor: "pointer" }}
+          className="btn"
+          data-variant="quiet"
+          data-block
         >
           Annulla
         </button>

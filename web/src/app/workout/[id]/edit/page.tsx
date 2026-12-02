@@ -36,11 +36,15 @@ function WorkoutEditContent() {
   const failed = sessionQuery.isError;
   if (notFound || failed) {
     return (
-      <div style={{ minHeight: "100dvh", background: "var(--crema)", padding: 22 }}>
-        <PageHeader backHref="/week" />
-        <p role="alert" style={{ marginTop: 16 }}>
-          {notFound ? "Allenamento non trovato." : "Non sono riuscito a leggere questo allenamento."}
-        </p>
+      <div className="detail stack">
+        <div className="detail-head">
+          <div className="detail-head-start">
+            <PageHeader backHref="/week" />
+          </div>
+        </div>
+        <div className="notice" data-tone="danger" role="alert">
+          <p>{notFound ? "Allenamento non trovato." : "Non sono riuscito a leggere questo allenamento."}</p>
+        </div>
       </div>
     );
   }

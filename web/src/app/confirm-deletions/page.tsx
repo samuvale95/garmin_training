@@ -35,70 +35,75 @@ export default function ConfirmDeletionsPage() {
   }
 
   return (
-    <div style={{ minHeight: "100dvh", background: "var(--rosa-avviso)", padding: "24px 22px", display: "flex", flexDirection: "column" }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <PageHeader backHref="/diff" color="var(--rosso-forte)" />
-          <BrandMark height={22} color="var(--rosso-forte)" forceStatic stillZone />
+    <div style={{ minHeight: "100dvh", background: "var(--rosa-avviso)" }}>
+      <div className="detail stack" style={{ minHeight: "100dvh", paddingTop: 24, paddingBottom: 24 }}>
+        <div className="detail-head" style={{ justifyContent: "space-between" }}>
+          <div className="detail-head-start" style={{ gap: 10 }}>
+            <PageHeader backHref="/diff" color="var(--rosso-forte)" />
+            <BrandMark height={22} color="var(--rosso-forte)" forceStatic stillZone />
+          </div>
+          <span className="badge" data-tone="danger">fermo · azione irreversibile</span>
         </div>
-        <span style={{ fontSize: 12, color: "var(--rosso-testo)", fontWeight: 600 }}>fermo · azione irreversibile</span>
-      </div>
 
-      <h1 style={{ font: "600 28px/1.1 var(--font-sans)", color: "var(--rosso-testo)", letterSpacing: "-.03em", margin: "20px 0 8px" }}><ScreenSymbol className="heading-symbol" aria-hidden="true" />
-        {changed.length > 0
-          ? `${capitalize(numberToItalianWords(changed.length))} ${changed.length === 1 ? "sessione va" : "sessioni vanno"} cancellate`
-          : "Nessuna sessione da cancellare"}
-      </h1>
+        <h1 className="page-title" style={{ color: "var(--rosso-testo)", fontSize: 28 }}>
+          <ScreenSymbol className="heading-symbol" aria-hidden="true" />
+          {changed.length > 0
+            ? `${capitalize(numberToItalianWords(changed.length))} ${changed.length === 1 ? "sessione va" : "sessioni vanno"} cancellate`
+            : "Nessuna sessione da cancellare"}
+        </h1>
 
-      {changed.length === 0 ? (
-        <p style={{ color: "var(--rosso-testo)", fontSize: 14 }}>Nessuna sessione da confermare.</p>
-      ) : (
-        <>
-          <div style={{ background: "var(--crema-card)", borderRadius: "var(--radius-card)", padding: 16, marginTop: 8, display: "flex", flexDirection: "column", gap: 10 }}>
-            {changed.map((change, i) => (
-              <div key={i} style={{ borderBottom: i < changed.length - 1 ? "1px solid var(--sabbia-bordo)" : "none", paddingBottom: 10 }}>
-                <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between" }}>
-                  <p style={{ fontSize: 14, fontWeight: 600, margin: 0 }}>{change.session.title}</p>
-                  <span className="font-mono" style={{ fontSize: 12, color: "var(--inchiostro-50)" }}>{formatShortDate(change.session.date)}</span>
-                </div>
-                <p style={{ fontSize: 12, color: "var(--inchiostro-50)", margin: "2px 0 0" }}>mai eseguita</p>
-              </div>
-            ))}
+        {changed.length === 0 ? (
+          <div className="notice" data-tone="danger">
+            <p>Nessuna sessione da confermare.</p>
           </div>
+        ) : (
+          <>
+            <ul className="list">
+              {changed.map((change, i) => (
+                <li key={i} className="row" style={{ flexDirection: "column", alignItems: "stretch", gap: 4 }}>
+                  <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 10 }}>
+                    <span className="row-title">{change.session.title}</span>
+                    <span className="font-mono" style={{ fontSize: 12, color: "var(--ink-2)" }}>{formatShortDate(change.session.date)}</span>
+                  </div>
+                  <span className="row-meta" style={{ marginTop: 0 }}>mai eseguita</span>
+                </li>
+              ))}
+            </ul>
 
-          <div style={{ background: "var(--corallo-chiaro)", borderRadius: "var(--radius-card)", padding: 16, marginTop: 12 }}>
-            <p style={{ fontSize: 13, color: "var(--corallo-testo)", margin: 0, lineHeight: 1.5 }}>
-              Nessuna delle {numberToItalianWords(changed.length)} è stata svolta, quindi non perdi nessun dato di attività. Le attività già registrate non le tocco mai.
+            <div className="notice" data-tone="warn">
+              <p>
+                Nessuna delle {numberToItalianWords(changed.length)} è stata svolta, quindi non perdi nessun dato di attività. Le attività già registrate non le tocco mai.
+              </p>
+            </div>
+
+            <p className="font-serif-italic" style={{ fontSize: 15, color: "var(--rosso-testo)", margin: 0 }}>
+              Garmin non sa modificare un allenamento: per cambiarlo devo cancellarlo e ricrearlo. Se qualcosa va storto a metà, resti senza.
             </p>
-          </div>
 
-          <p className="font-serif-italic" style={{ fontSize: 15, color: "var(--rosso-testo)", marginTop: 16 }}>
-            Garmin non sa modificare un allenamento: per cambiarlo devo cancellarlo e ricrearlo. Se qualcosa va storto a metà, resti senza.
-          </p>
+            <div style={{ flex: 1 }} />
 
-          <div style={{ flex: 1 }} />
-
-          <div style={{ display: "flex", flexDirection: "column", gap: 10, paddingTop: 16 }}>
-            <PrimaryButton data-track="confirm-deletions.confirmrewrite"
-              state={startSync.isPending ? "loading" : "idle"}
-              onClick={confirmRewrite}
-              background="var(--rosso-forte)"
-              textColor="var(--crema)"
-              fillColor="var(--rosso-forte)"
-            >
-              <TrashIcon className="action-symbol" aria-hidden="true" />Cancella e ricrea
-            </PrimaryButton>
-            <button data-track="confirm-deletions.router-push"
-              type="button"
-              onClick={() => router.push("/diff")}
-              className="tap-target"
-              style={{ background: "var(--crema-card)", border: "none", borderRadius: "var(--radius-pill)", padding: "14px 22px", fontSize: 15, fontWeight: 600, cursor: "pointer" }}
-            >
-              <CalendarIcon className="action-symbol" aria-hidden="true" />Lasciale come sono
-            </button>
-          </div>
-        </>
-      )}
+            <div className="stack" style={{ paddingTop: 12 }}>
+              <PrimaryButton data-track="confirm-deletions.confirmrewrite"
+                state={startSync.isPending ? "loading" : "idle"}
+                onClick={confirmRewrite}
+                background="var(--rosso-forte)"
+                textColor="var(--crema)"
+                fillColor="var(--rosso-forte)"
+              >
+                <TrashIcon className="action-symbol" aria-hidden="true" />Cancella e ricrea
+              </PrimaryButton>
+              <button data-track="confirm-deletions.router-push"
+                type="button"
+                onClick={() => router.push("/diff")}
+                className="btn"
+                data-block
+              >
+                <CalendarIcon className="action-symbol" aria-hidden="true" />Lasciale come sono
+              </button>
+            </div>
+          </>
+        )}
+      </div>
     </div>
   );
 }

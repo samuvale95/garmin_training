@@ -3,13 +3,14 @@
 import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { PageHeader } from "@/components/PageHeader";
 import { SessionDetailBody } from "@/components/SessionDetailBody";
 import { DeleteConfirmStrip, DeleteIconButton, DetailScaffold } from "@/components/DetailScaffold";
 import { SkeletonDetailBody } from "@/components/skeletons";
 import { useMountOnce } from "@/lib/motion";
+import { dis } from "@/lib/disabled";
 import {
   useApplyDeletion,
+  useRescheduleWorkout,
   useStravaActivityMatch,
   useStravaStatus,
   useWorkoutSession,
@@ -48,6 +49,7 @@ function WorkoutDetailContent() {
   const hasStravaMatch = !!stravaStatus.data?.connected && !!matchQuery.data?.matched;
 
   const applyDeletion = useApplyDeletion();
+  const reschedule = useRescheduleWorkout();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
   const [deleteError, setDeleteError] = useState<string | null>(null);
@@ -80,10 +82,13 @@ function WorkoutDetailContent() {
       );
     }
     return (
-      <div style={{ padding: 22 }}>
-        <PageHeader backHref="/week" />
-        <p>Allenamento non trovato.</p>
-      </div>
+      <DetailScaffold backHref="/week">
+        <div className="empty" style={{ marginTop: 16 }}>
+          <h2>Allenamento non trovato</h2>
+          <p>Potrebbe essere stato spostato o eliminato dal calendario Garmin.</p>
+          <div className="actions"><Link className="btn" href="/week" data-track="workout.id.week">Apri il calendario</Link></div>
+        </div>
+      </DetailScaffold>
     );
   }
 
@@ -99,23 +104,10 @@ function WorkoutDetailContent() {
           {session && (
             <Link data-track="workout.id.modifica-allenamento"
               href={`/workout/${params.id}/edit?date=${date}`}
-              className="tap-target"
+              className="icon-btn"
               aria-label="Modifica allenamento"
-              style={{
-                width: 44,
-                height: 44,
-                borderRadius: "50%",
-                background: "var(--sabbia-chip)",
-                border: "1px solid var(--border-airbnb)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                color: "var(--inchiostro)",
-                textDecoration: "none",
-                boxShadow: "0 1px 3px rgba(0,0,0,0.04)",
-              }}
             >
-              <svg aria-hidden="true" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
                 <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
                 <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
               </svg>
@@ -134,30 +126,33 @@ function WorkoutDetailContent() {
           />
         )
       }
-      footer={
-        <div style={{ marginTop: 28, textAlign: "center" }}>
-          <Link data-track="workout.id.week"
-            href="/week"
-            className="tap-target"
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 8,
-              background: "var(--sabbia-chip)",
-              border: "1px solid var(--border-airbnb)",
-              borderRadius: "var(--radius-pill)",
-              padding: "10px 20px",
-              color: "var(--inchiostro)",
-              fontSize: 13,
-              fontWeight: 600,
-              textDecoration: "none",
-              boxShadow: "0 1px 3px rgba(0,0,0,0.04)",
-              transition: "all 0.15s ease",
+      stickyBottom={
+        <>
+          {session && (
+            <Link
+              href={`/workout/${params.id}/edit?date=${date}`}
+              className="btn"
+              data-variant="primary"
+              style={{ flex: 1 }}
+              data-track="workout.id.edit-sticky"
+            >
+              Modifica
+            </Link>
+          )}
+          <MoveControl
+            date={workout.date}
+            busy={reschedule.isPending}
+            onMove={async (newDate) => {
+              setDeleteError(null);
+              try {
+                await reschedule.mutateAsync({ workout, newDate });
+                router.push(`/week?date=${newDate}`);
+              } catch (err) {
+                setDeleteError(err instanceof ApiError ? err.message : "Non sono riuscito a spostare l'allenamento.");
+              }
             }}
-          >
-            Torna alla settimana
-          </Link>
-        </div>
+          />
+        </>
       }
     >
       {session ? (
@@ -174,6 +169,39 @@ function WorkoutDetailContent() {
         <SkeletonDetailBody />
       )}
     </DetailScaffold>
+  );
+}
+
+function MoveControl({ date, busy, onMove }: { date: string; busy: boolean; onMove: (date: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const [target, setTarget] = useState(date);
+  if (!open) {
+    return (
+      <button type="button" className="btn" style={{ flex: 1 }} data-track="workout.move-open" onClick={() => setOpen(true)}>
+        Sposta
+      </button>
+    );
+  }
+  return (
+    <form
+      style={{ flex: 2, display: "flex", gap: 8, alignItems: "flex-end" }}
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (busy || !target || target === date) return;
+        onMove(target);
+      }}
+    >
+      <label className="field" style={{ flex: 1 }}>
+        <span className="sr-only">Nuovo giorno</span>
+        <input type="date" value={target} required onChange={(e) => setTarget(e.target.value)} data-track="workout.move-date" />
+      </label>
+      <button type="submit" className="btn" data-variant="accent" data-track="workout.move-confirm" {...dis(busy || target === date, busy ? "in_caricamento" : "scegli_un_altro_giorno")}>
+        {busy ? "Sposto…" : "Sposta"}
+      </button>
+      <button type="button" className="btn" data-variant="quiet" aria-label="Annulla spostamento" data-track="workout.move-cancel" onClick={() => setOpen(false)}>
+        ✕
+      </button>
+    </form>
   );
 }
 

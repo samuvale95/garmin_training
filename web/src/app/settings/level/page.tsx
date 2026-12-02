@@ -24,34 +24,38 @@ export default function LevelSettingsPage() {
   useScreenReady(!isPending);
 
   return (
-    <div style={{ padding: "24px 22px 40px" }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-        <PageHeader backHref="/settings" />
-        <span style={{ fontSize: 13, color: "var(--inchiostro-50)" }}>impostazioni</span>
+    <div className="detail stack">
+      <div className="detail-head">
+        <div className="detail-head-start">
+          <PageHeader backHref="/settings" />
+          <span className="detail-caption">impostazioni</span>
+        </div>
       </div>
 
-      <WordIn active={animate} as="h1" style={{ font: "600 30px/1.06 var(--font-sans)", letterSpacing: "-.03em", margin: "16px 0 16px" }}><ScreenSymbol className="heading-symbol" aria-hidden="true" />
+      <WordIn active={animate} as="h1" className="page-title" style={{ fontSize: 30 }}>
+        <ScreenSymbol className="heading-symbol" aria-hidden="true" />
         Il tuo livello
       </WordIn>
 
       {isPending ? (
-        <Skeleton height={160} radius={27} />
+        <Skeleton height={160} radius={20} />
       ) : isError || !data ? (
-        <p role="alert" className="font-serif-italic" style={{ fontSize: 14.5, color: "var(--inchiostro-70)" }}>
-          Non sono riuscito a calcolare il tuo livello. Riprova fra un momento.
-        </p>
+        <div className="notice" data-tone="danger" role="alert">
+          <p>Non sono riuscito a calcolare il tuo livello. Riprova fra un momento.</p>
+        </div>
       ) : (
         <>
           <SlideUp
             active={animate}
             delayMs={80}
-            style={{ background: "var(--inchiostro)", color: "var(--crema)", borderRadius: "var(--radius-card-lg)", padding: 22 }}
+            className="card"
+            style={{ background: "var(--inchiostro)", color: "var(--crema)", padding: 22 }}
           >
             <p className="font-mono" style={{ fontSize: 12, color: "var(--inchiostro-su-scuro)", margin: 0 }}>
               livello {data.level} di 3
             </p>
             <p style={{ font: "600 34px/1 var(--font-sans)", letterSpacing: "-.03em", margin: "12px 0 0" }}>{data.level_name}</p>
-            <p className="font-serif-italic" style={{ fontSize: 15, lineHeight: 1.35, margin: "12px 0 0", color: "var(--crema)", opacity: 0.95 }}>
+            <p className="font-serif-italic" style={{ fontSize: 15, lineHeight: 1.35, margin: "12px 0 0", color: "var(--crema)" }}>
               {data.level_meaning}
             </p>
           </SlideUp>
@@ -66,7 +70,7 @@ export default function LevelSettingsPage() {
 
           <AdaptationModeSwitch level={data} />
 
-          <p style={{ fontSize: 12.5, color: "var(--inchiostro-35)", marginTop: 16, lineHeight: 1.4 }}>
+          <p className="field-hint" style={{ fontSize: 12.5, color: "var(--ink-2)", margin: 0, lineHeight: 1.4 }}>
             Il livello si calcola dai tuoi allenamenti e non scende: dopo una pausa resti dove sei arrivato.
           </p>
         </>
@@ -82,9 +86,9 @@ function StateNote({ level }: { level: AthleteLevel }) {
       : "Stai riprendendo dopo una pausa.";
   const lower = level.effective_level < level.level;
   return (
-    <div style={{ background: "var(--sabbia)", borderRadius: "var(--radius-card)", padding: 16, marginTop: 12 }}>
-      <p style={{ fontWeight: 600, fontSize: 14.5, margin: 0 }}>{level.state === "pausa" ? "In pausa" : "In ripresa"}</p>
-      <p className="font-serif-italic" style={{ fontSize: 14, color: "var(--inchiostro-70)", margin: "6px 0 0", lineHeight: 1.4 }}>
+    <div className="card" style={{ background: "var(--surface-sunk)" }}>
+      <p className="card-title">{level.state === "pausa" ? "In pausa" : "In ripresa"}</p>
+      <p className="card-text font-serif-italic">
         {text}
         {lower && ` Per qualche settimana carichi e avvisi sono quelli del livello ${level.effective_level}; il tuo livello resta ${level.level}.`}
       </p>
@@ -94,27 +98,32 @@ function StateNote({ level }: { level: AthleteLevel }) {
 
 function CriteriaList({ animate, title, criteria }: { animate: boolean; title: string; criteria: LevelCriterion[] }) {
   return (
-    <div style={{ marginTop: 22 }}>
-      <span style={{ fontSize: 12, fontWeight: 700, color: "var(--inchiostro-50)" }}>
-        {title}
-      </span>
-      {criteria.map((criterion, i) => (
-        <SlideUp
-          key={criterion.key}
-          active={animate}
-          delayMs={140 + i * 50}
-          style={{ display: "flex", alignItems: "center", gap: 12, background: "var(--crema-card)", borderRadius: "var(--radius-card)", padding: "14px 16px", marginTop: 8 }}
-        >
-          <span aria-hidden="true" style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 18, height: 18, borderRadius: "50%", background: criterion.met ? "rgba(5, 150, 105, 0.12)" : "rgba(34, 34, 34, 0.05)", color: criterion.met ? "var(--verde-testo)" : "var(--inchiostro-35)" }}>
-            {criterion.met ? <CheckIcon size={12} strokeWidth={2.6} /> : <span style={{ width: 6, height: 6, borderRadius: "50%", background: "currentColor" }} />}
-          </span>
-          <span style={{ flex: 1, fontSize: 14, lineHeight: 1.35 }}>{criterion.label}</span>
-          <span className="font-mono" style={{ fontSize: 13, color: criterion.met ? "var(--inchiostro)" : "var(--inchiostro-50)", whiteSpace: "nowrap" }}>
-            {formatCriterion(criterion)}
-          </span>
-        </SlideUp>
-      ))}
-    </div>
+    <section className="section">
+      <div className="section-head">
+        <h2 className="section-title">{title}</h2>
+      </div>
+      <ul className="list">
+        {criteria.map((criterion, i) => (
+          <SlideUp
+            key={criterion.key}
+            active={animate}
+            delayMs={140 + i * 50}
+            as="li"
+            className="row"
+          >
+            <span aria-hidden="true" style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 20, height: 20, borderRadius: "50%", background: criterion.met ? "rgba(5, 150, 105, 0.14)" : "var(--surface-sunk)", color: criterion.met ? "var(--verde-testo)" : "var(--ink-3)", flex: "none" }}>
+              {criterion.met ? <CheckIcon size={12} strokeWidth={2.6} /> : <span style={{ width: 6, height: 6, borderRadius: "50%", background: "currentColor" }} />}
+            </span>
+            <span className="row-main">
+              <span className="row-title" style={{ fontSize: 14, fontWeight: 500 }}>{criterion.label}</span>
+            </span>
+            <span className="row-end font-mono" style={{ color: criterion.met ? "var(--ink)" : "var(--ink-2)" }}>
+              {formatCriterion(criterion)}
+            </span>
+          </SlideUp>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -134,12 +143,14 @@ function AdaptationModeSwitch({ level }: { level: AthleteLevel }) {
     ["proposta", "Proposta", "decidi tu ogni volta"],
   ];
   return (
-    <div style={{ background: "var(--crema-card)", borderRadius: "var(--radius-card)", padding: 14, marginTop: 16 }}>
-      <p style={{ fontWeight: 600, fontSize: 14.5, margin: 0 }}><CalendarIcon className="action-symbol" aria-hidden="true" />Quando il piano si adatta</p>
-      <p style={{ fontSize: 12.5, color: "var(--inchiostro-50)", margin: "4px 0 10px", lineHeight: 1.4 }}>
-        Dopo un dolore, una seduta saltata o una notte storta. Le sedute che hai modificato tu non le tocco mai.
-      </p>
-      <div role="radiogroup" aria-label="Modalità di adattamento" style={{ display: "flex", flexDirection: "column", gap: 6 }}>
+    <div className="card stack">
+      <div>
+        <p className="card-title"><CalendarIcon className="action-symbol" aria-hidden="true" />Quando il piano si adatta</p>
+        <p className="card-text" style={{ marginTop: 4 }}>
+          Dopo un dolore, una seduta saltata o una notte storta. Le sedute che hai modificato tu non le tocco mai.
+        </p>
+      </div>
+      <div role="radiogroup" aria-label="Modalità di adattamento" className="stack" style={{ gap: 8 }}>
         {options.map(([value, label, hint]) => {
           const selected = current === value;
           return (
@@ -148,25 +159,18 @@ function AdaptationModeSwitch({ level }: { level: AthleteLevel }) {
               type="button"
               role="radio"
               aria-checked={selected}
-              className="press-soft"
+              className="btn"
+              data-variant={selected ? "primary" : undefined}
               {...dis(setMode.isPending, "in_caricamento")}
               onClick={() => setMode.mutate(value)}
               style={{
-                display: "flex",
                 justifyContent: "space-between",
-                alignItems: "center",
-                background: selected ? "var(--inchiostro)" : "var(--sabbia-chip)",
-                color: selected ? "var(--crema)" : "var(--inchiostro)",
-                border: "none",
-                borderRadius: 12,
-                padding: "10px 12px",
-                fontSize: 13.5,
-                fontWeight: 600,
-                cursor: "pointer",
+                width: "100%",
+                padding: "10px 14px",
               }}
             >
               <span>{label}</span>
-              <span style={{ fontSize: 12, fontWeight: 400, opacity: 0.75 }}>{hint}</span>
+              <span style={{ fontSize: 12, fontWeight: 400, opacity: 0.8 }}>{hint}</span>
             </button>
           );
         })}

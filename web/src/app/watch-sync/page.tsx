@@ -82,67 +82,78 @@ export default function WatchSyncPage() {
   const note = missingDataNote(watch.missing);
 
   return (
-    <div style={{ minHeight: "100dvh", display: "flex", flexDirection: "column", background: "var(--crema)", padding: "18px 20px 0" }}>
-      <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <span
-            aria-hidden="true"
-            className={reduced ? undefined : "anim-dot-pulse"}
-            style={{ width: 8, height: 8, borderRadius: "50%", background: "var(--azzurro-tratto)", flex: "none" }}
-          />
-          <span
-            style={{ font: "500 11.5px var(--font-sans)", color: "var(--inchiostro-50)" }}
-            aria-live="polite"
-          >
-            {rechecking ? "controllo in corso" : "in attesa dell'orologio"}
-          </span>
-        </div>
-
-        {/* Two forced lines, not a wrapped paragraph: the break is part of the setting. */}
-        <h1 style={{ margin: 0 }}><ScreenSymbol className="heading-symbol" aria-hidden="true" />
-          <WordIn active={animate} style={{ font: "600 32px/1.05 var(--font-sans)", letterSpacing: "-.035em" }}>
-            L&apos;orologio non
-          </WordIn>
-          <WordIn active={animate} delayMs={80} style={{ font: "600 32px/1.05 var(--font-sans)", letterSpacing: "-.035em" }}>
-            ha ancora parlato
-          </WordIn>
-        </h1>
-
-        <SlideUp
-          active={animate}
-          delayMs={100}
-          as="p"
-          className="font-serif-italic"
-          style={{ font: "italic 400 17.5px/1.4 var(--font-sans)", color: "var(--inchiostro-70)", maxWidth: 290, margin: 0 }}
+    <div className="detail stack" style={{ minHeight: "100dvh", paddingTop: 18, paddingBottom: 24 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+        <span
+          aria-hidden="true"
+          className={reduced ? undefined : "anim-dot-pulse"}
+          style={{ width: 8, height: 8, borderRadius: "50%", background: "var(--azzurro-tratto)", flex: "none" }}
+        />
+        <span
+          style={{ font: "600 12px var(--font-sans)", color: "var(--ink-2)" }}
+          aria-live="polite"
         >
-          Apri Garmin Connect con l&apos;orologio al polso: venti secondi e torno a dirti come stai.
-        </SlideUp>
-
-        <SlideUp
-          active={animate}
-          delayMs={180}
-          style={{ position: "relative", height: 398, borderRadius: 28, background: "var(--azzurro)", color: "var(--azzurro-testo)", padding: 20, overflow: "hidden" }}
-        >
-          {/* Fixed 144: keeps the copy clear of the figure, which is anchored to the
-              right edge and bleeds past it on wider screens rather than moving. */}
-          <div style={{ position: "relative", zIndex: 1, width: 144 }}>
-            <p style={{ font: "500 12px var(--font-sans)", opacity: 0.6, margin: 0 }}>
-              ultimo sync
-            </p>
-            <p style={{ font: "600 22px/1.1 var(--font-sans)", letterSpacing: "-.02em", margin: "4px 0 0" }}>
-              {watch.ready ? lastSyncLabel(watch.lastSyncedAt) : "—"}
-            </p>
-            {note && (
-              <p style={{ font: "500 12px/1.55 var(--font-sans)", opacity: 0.8, margin: "10px 0 0" }}>{note}</p>
-            )}
-          </div>
-          <Illustration name="sync" width={220} height={220} right={8} bottom={12} active={animate} delayMs={600} />
-        </SlideUp>
+          {rechecking ? "controllo in corso" : "in attesa dell'orologio"}
+        </span>
       </div>
+
+      {/* Two forced lines, not a wrapped paragraph: the break is part of the setting. */}
+      <h1 className="page-title" style={{ margin: 0, fontSize: 32, lineHeight: 1.06 }}>
+        <ScreenSymbol className="heading-symbol" aria-hidden="true" />
+        <WordIn active={animate}>
+          L&apos;orologio non
+        </WordIn>
+        <WordIn active={animate} delayMs={80}>
+          ha ancora parlato
+        </WordIn>
+      </h1>
+
+      <SlideUp
+        active={animate}
+        delayMs={100}
+        as="p"
+        className="page-sub font-serif-italic"
+        style={{ maxWidth: "36ch", margin: 0 }}
+      >
+        Apri Garmin Connect con l&apos;orologio al polso: venti secondi e torno a dirti come stai.
+      </SlideUp>
+
+      <SlideUp
+        active={animate}
+        delayMs={180}
+        className="card"
+        style={{
+          background: "var(--azzurro)",
+          color: "var(--azzurro-testo)",
+          borderRadius: "var(--radius-card-lg)",
+          padding: 20,
+          display: "flex",
+          flexWrap: "wrap",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: 16,
+          overflow: "hidden",
+        }}
+      >
+        <div style={{ flex: "1 1 180px", minWidth: 0 }}>
+          <p style={{ font: "600 12px var(--font-sans)", color: "var(--azzurro-testo)", margin: 0 }}>
+            ultimo sync
+          </p>
+          <p style={{ font: "600 22px/1.1 var(--font-sans)", letterSpacing: "-.02em", margin: "4px 0 0" }}>
+            {watch.ready ? lastSyncLabel(watch.lastSyncedAt) : "—"}
+          </p>
+          {note && (
+            <p style={{ font: "500 13px/1.5 var(--font-sans)", color: "var(--azzurro-testo)", margin: "10px 0 0" }}>{note}</p>
+          )}
+        </div>
+        <div style={{ flex: "0 0 auto", marginLeft: "auto" }}>
+          <Illustration name="sync" width={168} height={168} position="relative" active={animate} delayMs={600} />
+        </div>
+      </SlideUp>
 
       <div style={{ flex: 1 }} />
 
-      <div style={{ display: "flex", flexDirection: "column", gap: 11, paddingBottom: 20 }}>
+      <div className="stack" style={{ paddingTop: 8 }}>
         <SlideUp active={animate} delayMs={400}>
           <PrimaryButton data-track="watch-sync.opengarminconnect"
             onClick={openGarminConnect}
@@ -159,17 +170,9 @@ export default function WatchSyncPage() {
           type="button"
           onClick={() => recheck()}
           {...dis(rechecking, "in_caricamento")}
-          className="tap-target"
-          style={{
-            background: "none",
-            border: "none",
-            width: "100%",
-            font: "500 13px var(--font-sans)",
-            color: "var(--inchiostro-50)",
-            cursor: rechecking ? "default" : "pointer",
-            opacity: rechecking ? 0.5 : 1,
-            padding: 0,
-          }}
+          className="btn"
+          data-variant="quiet"
+          data-block
         >
           Ho già sincronizzato, ricontrolla
         </button>

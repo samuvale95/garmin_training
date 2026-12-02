@@ -82,36 +82,39 @@ export default function BodySettingsPage() {
   };
 
   return (
-    <div style={{ padding: "24px 22px 40px" }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-        <PageHeader backHref="/settings" />
-        <span style={{ fontSize: 13, color: "var(--inchiostro-50)" }}>impostazioni</span>
+    <div className="detail stack">
+      <div className="detail-head">
+        <div className="detail-head-start">
+          <PageHeader backHref="/settings" />
+          <span className="detail-caption">impostazioni</span>
+        </div>
       </div>
 
-      <WordIn active={animate} as="h1" style={{ font: "600 30px/1.06 var(--font-sans)", letterSpacing: "-.03em", margin: "16px 0 16px" }}><ScreenSymbol className="heading-symbol" aria-hidden="true" />
+      <WordIn active={animate} as="h1" className="page-title" style={{ fontSize: 30 }}>
+        <ScreenSymbol className="heading-symbol" aria-hidden="true" />
         Il tuo corpo
       </WordIn>
 
       {isLoading ? (
-        <p>Carico i dati…</p>
+        <p className="card-text">Carico i dati…</p>
       ) : effective ? (
-        <SlideUp active={animate} delayMs={100} style={{ background: "var(--crema-card)", borderRadius: "var(--radius-card-lg)", padding: 20 }}>
-          <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between" }}>
-            <p style={{ fontSize: 13, color: "var(--inchiostro-50)", margin: 0 }}>peso</p>
+        <SlideUp active={animate} delayMs={100} className="card stack">
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
+            <span className="stat-label" style={{ fontWeight: 600 }}>Peso</span>
             {!editing && (
               <button data-track="settings.body.startedit"
                 type="button"
                 onClick={startEdit}
-                className="tap-target"
-                style={{ display: "flex", alignItems: "center", gap: 6, background: "var(--sabbia-chip)", border: "none", borderRadius: "var(--radius-pill)", padding: "8px 14px", fontSize: 13, fontWeight: 600, cursor: "pointer" }}
+                className="btn"
+                data-size="sm"
               >
-                <PencilIcon size={13} style={{ color: "var(--inchiostro)" }} /> modifica
+                <PencilIcon size={13} aria-hidden="true" /> Modifica
               </button>
             )}
           </div>
 
           {editing ? (
-            <div style={{ display: "flex", alignItems: "center", gap: 10, marginTop: 10 }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
               <input
                 autoFocus
                 inputMode="decimal"
@@ -120,57 +123,59 @@ export default function BodySettingsPage() {
                 onKeyDown={(e) => e.key === "Enter" && save()}
                 placeholder="68,0"
                 className="font-mono"
-                style={{ ...weightInputStyle, fontSize: 32 }}
+                style={{ ...weightInputStyle, fontSize: 30 }}
               />
               <button data-track="settings.body.save"
                 type="button"
                 onClick={save}
-                className="tap-target"
-                style={{ background: "var(--inchiostro)", color: "var(--crema)", border: "none", borderRadius: "var(--radius-pill)", padding: "14px 22px", fontSize: 15, fontWeight: 600, cursor: "pointer" }}
+                className="btn"
+                data-variant="primary"
               >
                 <CheckIcon className="action-symbol" aria-hidden="true" />Salva
               </button>
             </div>
           ) : (
-            <button data-track="settings.body.startedit-2" type="button" onClick={startEdit} style={{ display: "block", background: "none", border: "none", padding: 0, marginTop: 4, textAlign: "left", cursor: "pointer" }}>
-              <span className="font-mono" style={{ fontSize: 40, fontWeight: 500, color: "var(--inchiostro)" }}>
+            <button data-track="settings.body.startedit-2" type="button" onClick={startEdit} style={{ display: "block", background: "none", border: "none", padding: 0, textAlign: "left", cursor: "pointer" }}>
+              <span className="font-mono" style={{ fontSize: 40, fontWeight: 500, color: "var(--ink)" }}>
                 {formatWeight(effective.weightKg)}
               </span>
-              <span style={{ fontSize: 15, marginLeft: 6, color: "var(--inchiostro-50)" }}>kg</span>
+              <span style={{ fontSize: 15, marginLeft: 6, color: "var(--ink-2)" }}>kg</span>
             </button>
           )}
 
-          <p style={{ fontSize: 12.5, color: "var(--inchiostro-35)", marginTop: 8 }}>{effective.label}</p>
+          <p className="field-hint" style={{ fontSize: 12.5, color: "var(--ink-2)", margin: 0 }}>{effective.label}</p>
 
           {hasProfileDetail && (
             <>
-              <div style={{ height: 1, background: "var(--sabbia-bordo)", margin: "16px 0" }} />
-              <div style={{ display: "flex", alignItems: "flex-end", gap: 24 }}>
+              <div style={{ height: 1, background: "var(--line)" }} />
+              <div style={{ display: "flex", alignItems: "flex-end", gap: 24, flexWrap: "wrap" }}>
                 {metrics?.height_cm != null && (
-                  <div>
-                    <p style={{ fontSize: 12, color: "var(--inchiostro-50)", margin: "0 0 2px" }}>altezza</p>
-                    <p className="font-mono" style={{ fontSize: 17, margin: 0 }}>
-                      {metrics.height_cm} <span style={{ fontSize: 12 }}>cm</span>
-                    </p>
+                  <div className="stat">
+                    <span className="stat-label">altezza</span>
+                    <span className="stat-value font-mono" style={{ fontSize: 18 }}>
+                      {metrics.height_cm} <small>cm</small>
+                    </span>
                   </div>
                 )}
                 {age != null && (
-                  <div>
-                    <p style={{ fontSize: 12, color: "var(--inchiostro-50)", margin: "0 0 2px" }}>età</p>
-                    <p className="font-mono" style={{ fontSize: 17, margin: 0 }}>{age}</p>
+                  <div className="stat">
+                    <span className="stat-label">età</span>
+                    <span className="stat-value font-mono" style={{ fontSize: 18 }}>{age}</span>
                   </div>
                 )}
-                <span style={{ marginLeft: "auto", fontSize: 12, color: "var(--inchiostro-50)" }}>dal profilo Garmin</span>
+                <span style={{ marginLeft: "auto", fontSize: 12, color: "var(--ink-2)" }}>dal profilo Garmin</span>
               </div>
             </>
           )}
         </SlideUp>
       ) : (
-        <SlideUp active={animate} delayMs={100} style={{ background: "var(--crema-card)", borderRadius: "var(--radius-card-lg)", padding: 20 }}>
-          <p style={{ fontWeight: 700, fontSize: 17, margin: "0 0 6px" }}>Non ho il tuo peso</p>
-          <p style={{ fontSize: 13.5, color: "var(--inchiostro-50)", margin: "0 0 16px" }}>
-            Garmin non me lo passa. Serve per calcolare quanti carboidrati ti servono: senza, uso 70 kg di riferimento.
-          </p>
+        <SlideUp active={animate} delayMs={100} className="card stack">
+          <div>
+            <p className="card-title">Non ho il tuo peso</p>
+            <p className="card-text">
+              Garmin non me lo passa. Serve per calcolare quanti carboidrati ti servono: senza, uso 70 kg di riferimento.
+            </p>
+          </div>
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
             <input
               inputMode="decimal"
@@ -179,14 +184,14 @@ export default function BodySettingsPage() {
               onKeyDown={(e) => e.key === "Enter" && save()}
               placeholder="68,0"
               className="font-mono"
-              style={{ ...weightInputStyle, color: draft ? "var(--inchiostro)" : "var(--inchiostro-35)" }}
+              style={weightInputStyle}
             />
             <button data-track="settings.body.save-2"
               type="button"
               onClick={save}
               {...dis(!draft, "dati_non_caricati")}
-              className="tap-target"
-              style={{ background: "var(--inchiostro)", color: "var(--crema)", border: "none", borderRadius: "var(--radius-pill)", padding: "16px 24px", fontSize: 15, fontWeight: 600, cursor: draft ? "pointer" : "default", opacity: draft ? 1 : 0.5 }}
+              className="btn"
+              data-variant="primary"
             >
               <CheckIcon className="action-symbol" aria-hidden="true" />Salva
             </button>
@@ -195,46 +200,48 @@ export default function BodySettingsPage() {
       )}
 
       {!effective && (
-        <SlideUp active={animate} delayMs={180} style={{ background: "var(--sabbia)", borderRadius: "var(--radius-card)", padding: 18, marginTop: 12 }}>
-          <p className="font-serif-italic" style={{ fontSize: 14.5, color: "var(--inchiostro-70)", margin: 0 }}>
+        <SlideUp active={animate} delayMs={180} className="card" style={{ background: "var(--surface-sunk)" }}>
+          <p className="font-serif-italic" style={{ fontSize: 14.5, color: "var(--ink-2)", margin: 0 }}>
             Puoi anche non dirmelo. Continuo a lavorare con dei range di riferimento, te lo scrivo ogni volta che lo faccio.
           </p>
         </SlideUp>
       )}
 
       {!effective && hasProfileDetail && (
-        <SlideUp active={animate} delayMs={260} style={{ background: "var(--crema-card)", borderRadius: "var(--radius-card)", padding: 18, marginTop: 12, display: "flex", alignItems: "flex-end", gap: 24 }}>
+        <SlideUp active={animate} delayMs={260} className="card" style={{ display: "flex", alignItems: "flex-end", gap: 24, flexWrap: "wrap" }}>
           {metrics?.height_cm != null && (
-            <div>
-              <p style={{ fontSize: 12, color: "var(--inchiostro-50)", margin: "0 0 2px" }}>altezza</p>
-              <p className="font-mono" style={{ fontSize: 17, margin: 0 }}>
-                {metrics.height_cm} <span style={{ fontSize: 12 }}>cm</span>
-              </p>
+            <div className="stat">
+              <span className="stat-label">altezza</span>
+              <span className="stat-value font-mono" style={{ fontSize: 18 }}>
+                {metrics.height_cm} <small>cm</small>
+              </span>
             </div>
           )}
           {age != null && (
-            <div>
-              <p style={{ fontSize: 12, color: "var(--inchiostro-50)", margin: "0 0 2px" }}>età</p>
-              <p className="font-mono" style={{ fontSize: 17, margin: 0 }}>{age}</p>
+            <div className="stat">
+              <span className="stat-label">età</span>
+              <span className="stat-value font-mono" style={{ fontSize: 18 }}>{age}</span>
             </div>
           )}
-          <span style={{ marginLeft: "auto", fontSize: 12, color: "var(--inchiostro-50)" }}>dal profilo Garmin</span>
+          <span style={{ marginLeft: "auto", fontSize: 12, color: "var(--ink-2)" }}>dal profilo Garmin</span>
         </SlideUp>
       )}
 
       {effective && (
-        <SlideUp active={animate} delayMs={220} style={{ background: "var(--azzurro)", color: "var(--azzurro-testo)", borderRadius: "var(--radius-card)", padding: 18, marginTop: 12 }}>
-          <p style={{ fontWeight: 700, margin: "0 0 8px" }}><ScreenSymbol className="action-symbol" aria-hidden="true" />A cosa serve il peso</p>
-          <p className="font-serif-italic" style={{ fontSize: 14.5, margin: 0 }}>
-            Solo a calcolare quanti carboidrati ti servono nei giorni duri. Non lo confronto con niente e non lo metto in un grafico.
-          </p>
+        <SlideUp active={animate} delayMs={220} className="notice" data-tone="info">
+          <div>
+            <strong style={{ display: "block", marginBottom: 4 }}><ScreenSymbol className="action-symbol" aria-hidden="true" />A cosa serve il peso</strong>
+            <p className="font-serif-italic" style={{ margin: 0 }}>
+              Solo a calcolare quanti carboidrati ti servono nei giorni duri. Non lo confronto con niente e non lo metto in un grafico.
+            </p>
+          </div>
         </SlideUp>
       )}
 
       {effective && (
-        <SlideUp active={animate} delayMs={280} style={{ background: "var(--crema-card)", borderRadius: "var(--radius-card)", padding: 18, marginTop: 12 }}>
-          <p style={{ fontWeight: 700, fontSize: 15, margin: "0 0 4px" }}>Il valore che scrivi tu vince</p>
-          <p style={{ fontSize: 13, color: "var(--inchiostro-50)", margin: 0 }}>finché non lo cancelli, ignoro quello di Garmin</p>
+        <SlideUp active={animate} delayMs={280} className="card">
+          <p className="card-title">Il valore che scrivi tu vince</p>
+          <p className="card-text">finché non lo cancelli, ignoro quello di Garmin</p>
         </SlideUp>
       )}
 
@@ -242,8 +249,9 @@ export default function BodySettingsPage() {
         <button data-track="settings.body.setmanualweight"
           type="button"
           onClick={() => setManualWeight(null)}
-          className="tap-target"
-          style={{ display: "block", margin: "20px auto 0", background: "none", border: "none", color: "var(--inchiostro-50)", fontSize: 13, fontWeight: 600, cursor: "pointer" }}
+          className="btn"
+          data-variant="quiet"
+          data-block
         >
           Torna a usare il peso di Garmin
         </button>
