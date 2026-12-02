@@ -194,7 +194,7 @@ function ChipRow<T extends string>({
 }) {
   return (
     <div style={{ marginTop: 12 }}>
-      <p style={{ font: "500 11.5px var(--font-sans)", color: "var(--inchiostro-50)", margin: "0 0 6px" }}>{label}</p>
+      <p style={{ font: "500 12px var(--font-sans)", color: "var(--inchiostro-50)", margin: "0 0 6px" }}>{label}</p>
       <div role="radiogroup" aria-label={label} style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
         {options.map(([key, text]) => {
           const selected = value === key;
