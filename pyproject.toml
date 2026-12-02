@@ -30,7 +30,7 @@ dev = [
 garmin-training-import = "training_plan.cli:main"
 
 [tool.setuptools]
-packages = ["training_plan"]
+packages = ["training_plan", "training_plan.api", "training_plan.agents"]
 
 [tool.setuptools.package-data]
 training_plan = ["data/*.json"]

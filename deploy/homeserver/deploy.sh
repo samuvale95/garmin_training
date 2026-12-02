@@ -63,6 +63,7 @@ rm -rf "$REL"
 mv "$REL.tmp" "$REL"
 
 # Backend: its own venv at the final path, verified before touching current.
+cd "$REL"
 "$UV" venv -q --python 3.13 "$REL/.venv"
 VIRTUAL_ENV="$REL/.venv" "$UV" pip install -q "$REL"
 "$REL/.venv/bin/uvicorn" --version >/dev/null
