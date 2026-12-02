@@ -269,9 +269,6 @@ function BodyTodaySections({
             {data.readiness_message && (
               <p style={{ fontSize: 13.5, color: "var(--inchiostro-70)", margin: "4px 0 0", lineHeight: 1.3 }}>{data.readiness_message}</p>
             )}
-            <Link data-track="body.prontezza" href="/body/prontezza?from=%2Fbody" className="section-link">
-              Da cosa nasce
-            </Link>
           </div>
         </div>
 

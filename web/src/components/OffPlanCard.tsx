@@ -1,5 +1,6 @@
 "use client";
 
+import { useState } from "react";
 import { useDeleteManualActivity } from "@/lib/queries";
 import type { StoredActivity } from "@/lib/types";
 
@@ -15,6 +16,7 @@ const SOURCE_LABELS: Record<StoredActivity["source"], string> = {
  * describes the week that took place, not only the one that was planned. */
 export function OffPlanCard({ activity }: { activity: StoredActivity; animate?: boolean; delayMs?: number }) {
   const deleteMutation = useDeleteManualActivity();
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const details = [
     `${Math.round(activity.minutes)} min`,
     activity.distance_km ? `${activity.distance_km.toLocaleString("it-IT", { maximumFractionDigits: 1 })} km` : null,
@@ -30,27 +32,21 @@ export function OffPlanCard({ activity }: { activity: StoredActivity; animate?: 
             </span>
             <span className="sport-tag" style={{ color: "var(--ink-2)" }}>{activity.label}</span>
           </span>
-          {activity.source === "manual" && (
+          {activity.source === "manual" && !confirmDelete && (
             <button
               type="button"
-              className="press-soft"
+              className="btn"
+              data-variant="quiet"
+              data-size="sm"
               title="Elimina attività manuale"
+              aria-label="Elimina attività manuale"
               disabled={deleteMutation.isPending}
               onClick={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
-                if (window.confirm("Vuoi eliminare questa attività inserita manualmente?")) {
-                  deleteMutation.mutate(activity.activity_id);
-                }
+                setConfirmDelete(true);
               }}
-              style={{
-                background: "transparent",
-                border: "none",
-                cursor: "pointer",
-                fontSize: 12,
-                color: "var(--inchiostro-50, #999)",
-                padding: "2px 6px",
-              }}
+              style={{ minHeight: 32, padding: "4px 8px" }}
             >
               ✕
             </button>
@@ -58,6 +54,38 @@ export function OffPlanCard({ activity }: { activity: StoredActivity; animate?: 
         </span>
         <span className="session-card-title">{activity.title || activity.label}</span>
         <span className="session-card-meta">{details.join(" · ")}</span>
+        {confirmDelete && (
+          <div className="confirm-strip" role="alertdialog" aria-label="Conferma eliminazione attività manuale">
+            <span>Eliminare questa attività inserita manualmente?</span>
+            <button
+              type="button"
+              className="btn"
+              data-size="sm"
+              data-variant="danger"
+              disabled={deleteMutation.isPending}
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                deleteMutation.mutate(activity.activity_id, { onSettled: () => setConfirmDelete(false) });
+              }}
+            >
+              {deleteMutation.isPending ? "Elimino…" : "Elimina"}
+            </button>
+            <button
+              type="button"
+              className="btn"
+              data-size="sm"
+              data-variant="quiet"
+              onClick={(e) => {
+                e.preventDefault();
+                e.stopPropagation();
+                setConfirmDelete(false);
+              }}
+            >
+              Annulla
+            </button>
+          </div>
+        )}
       </span>
     </div>
   );

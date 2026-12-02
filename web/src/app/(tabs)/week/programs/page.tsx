@@ -18,7 +18,7 @@ import { goalTitle } from "@/lib/raceGoal";
 const SPORTS:Record<string,string>={running:"Corsa",cycling:"Bici",swimming:"Nuoto",strength_training:"Forza",calisthenics:"Calisthenics"};
 export default function ProgramsPage(){
  const { reduced } = useMotionEnabled();
- const query=usePlanListQuery(),drafts=useProgramDrafts(),delDraft=useDeleteProgramDraft(),deletePlan=useDeletePlanById(),goals=useTrainingGoals(),constraints=useProgramConstraints();const toggle=useTogglePlanActive();const review=useProgramActivationReview();const[reviewing,setReviewing]=useState<string|null>(null),[activationReview,setActivationReview]=useState<DraftValidation|null>(null),[acknowledge,setAcknowledge]=useState(false),[linking,setLinking]=useState<string|null>(null),[confirmDeletePlan,setConfirmDeletePlan]=useState<string|null>(null);useScreenReady(!query.isPending&&!drafts.isPending);
+ const query=usePlanListQuery(),drafts=useProgramDrafts(),delDraft=useDeleteProgramDraft(),deletePlan=useDeletePlanById(),goals=useTrainingGoals(),constraints=useProgramConstraints();const toggle=useTogglePlanActive();const review=useProgramActivationReview();const[reviewing,setReviewing]=useState<string|null>(null),[activationReview,setActivationReview]=useState<DraftValidation|null>(null),[acknowledge,setAcknowledge]=useState(false),[linking,setLinking]=useState<string|null>(null),[confirmDeletePlan,setConfirmDeletePlan]=useState<string|null>(null),[confirmDeleteDraft,setConfirmDeleteDraft]=useState<string|null>(null);useScreenReady(!query.isPending&&!drafts.isPending);
  const plans=query.data?.plans??[];
  const activeCount=plans.filter(p=>p.is_active).length;
  const startReactivation=(id:string)=>{if(toggle.isPending||review.isPending)return;setReviewing(id);setActivationReview(null);setAcknowledge(false);review.mutate(id,{onSuccess:setActivationReview});};
@@ -75,8 +75,13 @@ export default function ProgramsPage(){
          <div className="actions">
           <Link className="btn" data-size="sm" data-variant="primary" href={`/week/programs/new?source=ai&target=${plan.id}`} data-track="programs.adapt">Adatta le prossime settimane</Link>
           <button className="btn" data-size="sm" data-track="programs.link-goals" aria-expanded={linking===plan.id} onClick={()=>setLinking(linking===plan.id?null:plan.id)}><TargetIcon aria-hidden="true" />Collega obiettivi</button>
-          <button className="btn" data-size="sm" data-variant="quiet" data-track="programs.toggle" {...dis(toggle.isPending,"in_caricamento")} onClick={()=>{if(plan.is_active){if(!toggle.isPending)toggle.mutate({planId:plan.id,isActive:false});}else startReactivation(plan.id);}}>{plan.is_active?"Disattiva":"Riattiva"}</button>
-          <button className="btn" data-size="sm" data-variant="quiet" style={{color:"var(--rosso-avviso)"}} data-track="programs.delete" {...dis(deletePlan.isPending,"in_caricamento")} onClick={()=>setConfirmDeletePlan(plan.id)}><TrashIcon size={14} aria-hidden="true" />Elimina</button>
+          <details className="menu">
+           <summary className="btn" data-size="sm" data-variant="quiet" data-track="programs.more">Altro</summary>
+           <div className="menu-panel">
+            <button type="button" className="btn" data-size="sm" data-variant="quiet" data-track="programs.toggle" {...dis(toggle.isPending,"in_caricamento")} onClick={()=>{if(plan.is_active){if(!toggle.isPending)toggle.mutate({planId:plan.id,isActive:false});}else startReactivation(plan.id);}}>{plan.is_active?"Disattiva":"Riattiva"}</button>
+            <button type="button" className="btn" data-size="sm" data-variant="quiet" style={{color:"var(--rosso-avviso)"}} data-track="programs.delete" {...dis(deletePlan.isPending,"in_caricamento")} onClick={()=>setConfirmDeletePlan(plan.id)}><TrashIcon size={14} aria-hidden="true" />Elimina</button>
+           </div>
+          </details>
          </div>
          {confirmDeletePlan===plan.id&&<div className="ux-notice" role="dialog" aria-modal="false" style={{marginTop:12}}>
           <strong>Eliminare definitivamente “{plan.name}”?</strong>
@@ -155,22 +160,52 @@ export default function ProgramsPage(){
             }
            />
           </div>
-          <button
-           className="btn"
-           data-variant="quiet"
-           data-size="sm"
-           style={{ color: "var(--rosso-avviso)", padding: "6px 8px" }}
-           title="Elimina bozza"
-           aria-label={`Elimina bozza ${d.name}`}
-           onClick={(e) => {
-            e.preventDefault();
-            if (window.confirm(`Eliminare la bozza “${d.name}”?`)) {
-             delDraft.mutate(d.id);
-            }
-           }}
-          >
-           <TrashIcon size={15} aria-hidden="true" />
-          </button>
+          {confirmDeleteDraft === d.id ? (
+           <div className="confirm-strip" role="alertdialog" aria-label={`Elimina bozza ${d.name}`}>
+            <span>Eliminare “{d.name}”?</span>
+            <button
+             type="button"
+             className="btn"
+             data-size="sm"
+             data-variant="danger"
+             {...dis(delDraft.isPending, "in_caricamento")}
+             onClick={(e) => {
+              e.preventDefault();
+              delDraft.mutate(d.id);
+              setConfirmDeleteDraft(null);
+             }}
+            >
+             {delDraft.isPending ? "Elimino…" : "Elimina"}
+            </button>
+            <button
+             type="button"
+             className="btn"
+             data-size="sm"
+             data-variant="quiet"
+             onClick={(e) => {
+              e.preventDefault();
+              setConfirmDeleteDraft(null);
+             }}
+            >
+             Annulla
+            </button>
+           </div>
+          ) : (
+           <button
+            className="btn"
+            data-variant="quiet"
+            data-size="sm"
+            style={{ color: "var(--rosso-avviso)", padding: "6px 8px" }}
+            title="Elimina bozza"
+            aria-label={`Elimina bozza ${d.name}`}
+            onClick={(e) => {
+             e.preventDefault();
+             setConfirmDeleteDraft(d.id);
+            }}
+           >
+            <TrashIcon size={15} aria-hidden="true" />
+           </button>
+          )}
          </motion.li>
         ))}
        </AnimatePresence>

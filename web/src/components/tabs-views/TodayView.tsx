@@ -243,7 +243,6 @@ export function TodayView() {
                   className="btn"
                   data-size="sm"
                   onClick={() => setShowManualModal(true)}
-                  style={{ fontSize: 12, borderRadius: "var(--radius-pill)", background: "var(--crema, #FFF)", border: "1px solid var(--sabbia-bordo, #DDD)" }}
                 >
                   + Calcetto / Altro senza orologio
                 </button>

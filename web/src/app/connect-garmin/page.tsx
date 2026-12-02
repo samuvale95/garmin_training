@@ -101,91 +101,100 @@ function ConnectGarminContent() {
         Leggi calendario e attività Garmin. Se attivi un piano, le sedute vengono inviate a Garmin Connect fino a 28 giorni; l&apos;orologio si sincronizza separatamente.
       </SlideUp>
 
-      <SlideUp
-        active={animate}
-        delayMs={300}
-        style={{ background: "var(--crema-card)", borderRadius: "var(--radius-card-lg)", padding: 20, marginTop: 20, display: "flex", flexDirection: "column", gap: 16 }}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (mfaStep) void handleVerifyMfa();
+          else void handleConnect();
+        }}
+        style={{ display: "flex", flexDirection: "column", flex: 1 }}
       >
-        {mfaStep ? (
-          <>
-            <Field
-              label="Codice di verifica"
-              value={mfaCode}
-              onChange={setMfaCode}
-              type="text"
-              inputMode="numeric"
-              autoComplete="one-time-code"
-              placeholder="123456"
-            />
-            <p style={{ fontSize: 12, color: "var(--inchiostro-50)", margin: 0, lineHeight: 1.4 }}>
-              Inserisci il codice a 6 cifre inviato da Garmin (via email, SMS o app di autenticazione).
-            </p>
-          </>
-        ) : (
-          <>
-            <Field label="Email Garmin" value={email} onChange={setEmail} type="email" placeholder="luca@example.com" />
-            <Field label="Password" value={password} onChange={setPassword} type="password" />
-            <p style={{ fontSize: 12, color: "var(--inchiostro-50)", margin: 0, display: "flex", alignItems: "center", gap: 5 }}>
-              <LockIcon aria-hidden="true" size={13} strokeWidth={2} style={{ color: "var(--inchiostro-50)" }} />
-              <span>Invio le credenziali al server per accedere a Garmin. Non salvo la password; conservo i token cifrati.</span>
-            </p>
-          </>
-        )}
-      </SlideUp>
-
-      {!mfaStep && (
-        <SlideUp active={animate} delayMs={400} style={{ marginTop: 16 }}>
-          <WarningCard title="Verifica in due passaggi">
-            Se il tuo account ha la verifica in due passaggi attiva, dopo aver premuto Collega ti chiederemo il codice inviato da Garmin.
-          </WarningCard>
+        <SlideUp
+          active={animate}
+          delayMs={300}
+          style={{ background: "var(--crema-card)", borderRadius: "var(--radius-card-lg)", padding: 20, marginTop: 20, display: "flex", flexDirection: "column", gap: 16 }}
+        >
+          {mfaStep ? (
+            <>
+              <Field
+                label="Codice di verifica"
+                value={mfaCode}
+                onChange={setMfaCode}
+                type="text"
+                inputMode="numeric"
+                autoComplete="one-time-code"
+                placeholder="123456"
+              />
+              <p style={{ fontSize: 12, color: "var(--inchiostro-50)", margin: 0, lineHeight: 1.4 }}>
+                Inserisci il codice a 6 cifre inviato da Garmin (via email, SMS o app di autenticazione).
+              </p>
+            </>
+          ) : (
+            <>
+              <Field label="Email Garmin" value={email} onChange={setEmail} type="email" placeholder="luca@example.com" />
+              <Field label="Password" value={password} onChange={setPassword} type="password" />
+              <p style={{ fontSize: 12, color: "var(--inchiostro-50)", margin: 0, display: "flex", alignItems: "center", gap: 5 }}>
+                <LockIcon aria-hidden="true" size={13} strokeWidth={2} style={{ color: "var(--inchiostro-50)" }} />
+                <span>Invio le credenziali al server per accedere a Garmin. Non salvo la password; conservo i token cifrati.</span>
+              </p>
+            </>
+          )}
         </SlideUp>
-      )}
 
-      {error && (
-        <p style={{ color: "var(--rosso-forte)", fontSize: 13, marginTop: 16 }} role="alert">
-          {error}
-        </p>
-      )}
-
-      <div style={{ flex: 1 }} />
-
-      <SlideUp active={animate} delayMs={500} style={{ paddingBottom: 20, display: "flex", flexDirection: "column", gap: 12 }}>
-        {mfaStep ? (
-          <>
-            <PrimaryButton data-track="connect-garmin.verify-mfa"
-              state={completeMfa.isPending ? "loading" : !mfaCode.trim() ? "disabled" : "idle"}
-              onClick={handleVerifyMfa}
-            >
-              Verifica codice
-            </PrimaryButton>
-            <button data-track="connect-garmin.back-to-credentials"
-              type="button"
-              onClick={handleBackToCredentials}
-              className="tap-target"
-              style={{ background: "none", border: "none", color: "var(--inchiostro-50)", fontSize: 13, cursor: "pointer" }}
-            >
-              Torna indietro
-            </button>
-          </>
-        ) : (
-          <>
-            <PrimaryButton data-track="connect-garmin.handleconnect"
-              state={connect.isPending ? "loading" : "idle"}
-              onClick={handleConnect}
-            >
-              Collega
-            </PrimaryButton>
-            <button data-track="connect-garmin.router-push"
-              type="button"
-              onClick={() => router.push(returnHref)}
-              className="tap-target"
-              style={{ background: "none", border: "none", color: "var(--inchiostro-50)", fontSize: 13, cursor: "pointer" }}
-            >
-              Continua senza Garmin
-            </button>
-          </>
+        {!mfaStep && (
+          <SlideUp active={animate} delayMs={400} style={{ marginTop: 16 }}>
+            <WarningCard title="Verifica in due passaggi">
+              Se il tuo account ha la verifica in due passaggi attiva, dopo aver premuto Collega ti chiederemo il codice inviato da Garmin.
+            </WarningCard>
+          </SlideUp>
         )}
-      </SlideUp>
+
+        {error && (
+          <p style={{ color: "var(--rosso-forte)", fontSize: 13, marginTop: 16 }} role="alert">
+            {error}
+          </p>
+        )}
+
+        <div style={{ flex: 1 }} />
+
+        <SlideUp active={animate} delayMs={500} style={{ paddingBottom: 20, display: "flex", flexDirection: "column", gap: 12 }}>
+          {mfaStep ? (
+            <>
+              <PrimaryButton data-track="connect-garmin.verify-mfa"
+                type="submit"
+                state={completeMfa.isPending ? "loading" : !mfaCode.trim() ? "disabled" : "idle"}
+              >
+                Verifica codice
+              </PrimaryButton>
+              <button data-track="connect-garmin.back-to-credentials"
+                type="button"
+                onClick={handleBackToCredentials}
+                className="tap-target"
+                style={{ background: "none", border: "none", color: "var(--inchiostro-50)", fontSize: 13, cursor: "pointer" }}
+              >
+                Torna indietro
+              </button>
+            </>
+          ) : (
+            <>
+              <PrimaryButton data-track="connect-garmin.handleconnect"
+                type="submit"
+                state={connect.isPending ? "loading" : "idle"}
+              >
+                Collega
+              </PrimaryButton>
+              <button data-track="connect-garmin.router-push"
+                type="button"
+                onClick={() => router.push(returnHref)}
+                className="tap-target"
+                style={{ background: "none", border: "none", color: "var(--inchiostro-50)", fontSize: 13, cursor: "pointer" }}
+              >
+                Continua senza Garmin
+              </button>
+            </>
+          )}
+        </SlideUp>
+      </form>
     </div>
   );
 }

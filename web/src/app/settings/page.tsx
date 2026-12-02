@@ -10,7 +10,7 @@ import { isTrackingEnabled, setTrackingEnabled } from "@/lib/tracker";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { GarminSportProbe } from "@/components/GarminSportProbe";
-import { WatchIcon, RunnerIcon, TargetIcon, ShoeIcon, DownloadIcon, UploadIcon } from "@/components/Icons";
+import { WatchIcon, RunnerIcon, TargetIcon, ShoeIcon, DownloadIcon, UploadIcon, HeartIcon, TrendUpIcon, SparklesIcon } from "@/components/Icons";
 import { Avatar } from "@/components/Avatar";
 import { RefreshButton } from "@/components/RefreshButton";
 import { WorkspaceHeading } from "@/components/Workspace";
@@ -176,11 +176,11 @@ export default function SettingsPage() {
 
         <Section icon={<RunnerIcon size={18} />} title="Atleta e attrezzatura" id="profile-athlete">
           <ul className="list">
-            <li><RowLink href="/settings/body" track="settings.settings-body" title="Il tuo corpo" meta="Peso, altezza ed età, usati per le indicazioni" /></li>
-            <li><RowLink href="/settings/level" track="settings.settings-level" title="Livello" meta={athleteLevel ? `Livello ${athleteLevel.level}${athleteLevel.level_name ? ` · ${athleteLevel.level_name}` : ""}` : "Da abitudine ad atleta"} /></li>
+            <li><RowLink href="/settings/body" track="settings.settings-body" lead={<span className="row-lead"><HeartIcon size={20} aria-hidden="true" /></span>} title="Il tuo corpo" meta="Peso, altezza ed età, usati per le indicazioni" /></li>
+            <li><RowLink href="/settings/level" track="settings.settings-level" lead={<span className="row-lead"><TrendUpIcon size={20} aria-hidden="true" /></span>} title="Livello" meta={athleteLevel ? `Livello ${athleteLevel.level}${athleteLevel.level_name ? ` · ${athleteLevel.level_name}` : ""}` : "Da abitudine ad atleta"} /></li>
             <li><RowLink href="/week/goals" track="settings.settings-goal" lead={<span className="row-lead"><TargetIcon size={20} aria-hidden="true" /></span>} title="Obiettivi" meta={plan?.goal ? `${goalTitle(plan.goal)} · ${countdownLabel(plan.goal)}` : "Gara, prestazione, forza o costanza"} /></li>
             <li><RowLink href="/shoes?from=/settings" track="settings.shoes-from-settings" lead={<span className="row-lead"><ShoeIcon size={20} aria-hidden="true" /></span>} title="Scarpe" meta="Chilometri e usura, da Strava" /></li>
-            {isAdmin?.is_admin && <li><RowLink href="/settings/agents" track="settings.settings-agents" title="Agenti" meta="Proposte, esecuzioni e budget" /></li>}
+            {isAdmin?.is_admin && <li><RowLink href="/settings/agents" track="settings.settings-agents" lead={<span className="row-lead"><SparklesIcon size={20} aria-hidden="true" /></span>} title="Agenti" meta="Proposte, esecuzioni e budget" /></li>}
           </ul>
           {isAdmin?.is_admin && <div className="card" style={{ marginTop: 10 }}><GarminSportProbe /></div>}
         </Section>

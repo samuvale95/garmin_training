@@ -139,9 +139,10 @@ function History({ setParam, here }: { setParam: (key: string, value: string, de
             {[...groups.entries()].map(([month, items]) => (
               <Section key={month} title={<span style={{ textTransform: "capitalize" }}>{month}</span>}>
                 <ul className="list">
-                  {items.map((activity) => (
-                    <li key={`${activity.source}-${activity.activity_id}`}>
-                      <div className="row activity-row">
+                  {items.map((activity) => {
+                    const readable = (activity.family === "run" || activity.family === "ride" || activity.family === "swim") && activity.source !== "manual";
+                    const content = (
+                      <>
                         <DateLead date={activity.day} />
                         <SportMark accent={FAMILY_COLOR[activity.family]} session={{ date: activity.day, sport: activity.family, title: activity.title }} />
                         <span className="row-main">
@@ -159,9 +160,24 @@ function History({ setParam, here }: { setParam: (key: string, value: string, de
                             <span style={{ color: "var(--ink-2)" }}>{activity.distance_km.toLocaleString("it-IT", { maximumFractionDigits: 1 })} km</span>
                           )}
                         </span>
-                      </div>
-                    </li>
-                  ))}
+                      </>
+                    );
+                    return (
+                      <li key={`${activity.source}-${activity.activity_id}`}>
+                        {readable ? (
+                          <Link
+                            href={`/coach?activity=${encodeURIComponent(String(activity.activity_id))}&from=${encodeURIComponent(here)}`}
+                            className="row activity-row"
+                            data-track="activities.open-activity"
+                          >
+                            {content}
+                          </Link>
+                        ) : (
+                          <div className="row activity-row">{content}</div>
+                        )}
+                      </li>
+                    );
+                  })}
                 </ul>
               </Section>
             ))}

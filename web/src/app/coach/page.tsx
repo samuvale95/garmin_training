@@ -111,7 +111,7 @@ export default function CoachPage() {
                 style={{ display: "flex", alignItems: "center", gap: 12, background: "var(--crema-card)", border: "1px solid var(--border-airbnb)", boxShadow: "var(--shadow-airbnb-subtle)", color: "inherit", borderRadius: "var(--radius-card)", padding: "16px 18px", textDecoration: "none" }}
               >
                 <div style={{ flex: 1 }}>
-                  <p style={{ font: "600 15.5px/1.2 var(--font-sans)", margin: 0 }}>Come ti alleni</p>
+                  <p style={{ font: "600 15.5px/1.2 var(--font-sans)", margin: 0 }}>Distribuzione e prescrizioni (12 mesi)</p>
                   <p className="font-serif-italic" style={{ fontSize: 14, color: "var(--inchiostro-70)", margin: "6px 0 0", lineHeight: 1.35 }}>
                     Un anno di corse contro il riferimento della ricerca, e le sedute che
                     cambierebbero il quadro.
@@ -129,7 +129,7 @@ export default function CoachPage() {
                 style={{ display: "flex", alignItems: "center", gap: 12, background: "var(--sabbia)", borderRadius: "var(--radius-card)", padding: "15px 18px", textDecoration: "none", color: "inherit" }}
               >
                 <div style={{ flex: 1 }}>
-                  <p style={{ font: "600 15.5px/1.2 var(--font-sans)", margin: 0 }}>Come ti alleni davvero</p>
+                  <p style={{ font: "600 15.5px/1.2 var(--font-sans)", margin: 0 }}>Aderenza al piano (8 settimane)</p>
                   <p className="font-serif-italic" style={{ fontSize: 14, color: "var(--inchiostro-70)", margin: "6px 0 0", lineHeight: 1.35 }}>
                     Otto settimane di sedute lette secondo per secondo, contro quello che il piano
                     chiedeva e contro il riferimento della ricerca.
@@ -145,7 +145,7 @@ export default function CoachPage() {
   return (
     <div style={{ padding: "22px 20px 40px" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-        <PageHeader backHref="/body" />
+        <PageHeader backHref="/activities?view=trend" />
         <h1 style={{ font: "600 20px/1 var(--font-sans)", letterSpacing: "-.02em", margin: 0, flex: 1 }}><ScreenSymbol className="heading-symbol" aria-hidden="true" />Tecnica</h1>
       </div>
 

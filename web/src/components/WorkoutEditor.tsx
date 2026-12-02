@@ -170,6 +170,8 @@ export function WorkoutEditor(props: WorkoutEditorProps) {
   const [steps, setSteps] = useState<EditableItem[]>(() => restored?.steps ?? toEditable(existing?.steps ?? []));
   const [editingStep, setEditingStep] = useState<EditableStep | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  const [pendingLeaveHref, setPendingLeaveHref] = useState<string | null>(null);
   const [saveError, setSaveError] = useState<string | null>(null);
   const [scheduleWarning, setScheduleWarning] = useState<MoveWarning | null>(null);
   const [isCheckingSchedule, setIsCheckingSchedule] = useState(false);
@@ -251,11 +253,38 @@ export function WorkoutEditor(props: WorkoutEditorProps) {
   useEffect(() => {
     if (!dirty) return;
     const beforeUnload = (event: BeforeUnloadEvent) => { if (!leavingAfterSave.current) { event.preventDefault(); event.returnValue = ""; } };
-    const onLink = (event: MouseEvent) => { const anchor = (event.target as HTMLElement).closest("a[href]"); if (anchor && !leavingAfterSave.current && !window.confirm("Uscire senza salvare le modifiche?")) { event.preventDefault(); event.stopPropagation(); } };
+    const onLink = (event: MouseEvent) => {
+      const anchor = (event.target as HTMLElement).closest("a[href]") as HTMLAnchorElement | null;
+      if (anchor && !leavingAfterSave.current) {
+        const href = anchor.getAttribute("href");
+        if (!href) return;
+        event.preventDefault();
+        event.stopPropagation();
+        setPendingLeaveHref(href);
+        setConfirmLeave(true);
+      }
+    };
     window.addEventListener("beforeunload", beforeUnload); document.addEventListener("click", onLink, true);
     return () => { window.removeEventListener("beforeunload", beforeUnload); document.removeEventListener("click", onLink, true); };
   }, [dirty]);
-  function leaveEditor() { if (!dirty || window.confirm("Uscire senza salvare le modifiche?")) { leavingAfterSave.current = true; clearEditorDraft(); if (props.mode === "draft") props.onCancel(); else router.push(originHref); } }
+  function confirmLeaveNow() {
+    leavingAfterSave.current = true;
+    clearEditorDraft();
+    setConfirmLeave(false);
+    const targetHref = pendingLeaveHref;
+    setPendingLeaveHref(null);
+    if (targetHref) router.push(targetHref);
+    else if (props.mode === "draft") props.onCancel();
+    else router.push(originHref);
+  }
+  function leaveEditor() {
+    if (!dirty) {
+      confirmLeaveNow();
+      return;
+    }
+    setPendingLeaveHref(null);
+    setConfirmLeave(true);
+  }
 
   if (mode === "edit" && (!plan || !existing)) {
     return (
@@ -498,6 +527,34 @@ export function WorkoutEditor(props: WorkoutEditorProps) {
           <span style={{ width: 36 }} />
         )}
       </div>
+
+      {confirmLeave && (
+        <div className="confirm-strip" role="alertdialog" aria-label="Uscire senza salvare le modifiche?" style={{ marginTop: 14 }}>
+          <span>Hai modifiche non salvate. Vuoi uscire senza salvare?</span>
+          <button
+            type="button"
+            className="btn"
+            data-size="sm"
+            data-variant="danger"
+            data-track="workout-editor.confirm-leave"
+            onClick={confirmLeaveNow}
+          >
+            Esci senza salvare
+          </button>
+          <button
+            type="button"
+            className="btn"
+            data-size="sm"
+            data-variant="quiet"
+            onClick={() => {
+              setConfirmLeave(false);
+              setPendingLeaveHref(null);
+            }}
+          >
+            Resta
+          </button>
+        </div>
+      )}
 
       {confirmDelete && (
         <div style={{ background: "var(--rosa-avviso)", border: "1px solid rgba(224, 75, 59, 0.25)", borderRadius: "var(--radius-card)", padding: 14, marginTop: 14, display: "flex", alignItems: "center", gap: 10 }}>

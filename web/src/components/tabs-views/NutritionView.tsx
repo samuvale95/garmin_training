@@ -23,20 +23,22 @@ import {
   useDeleteEntry,
   useDescribeMeal,
   useFoodDay,
+  useFoodHistory,
   useAthleteLevel,
   useDayEnergy,
   useFuelNarrative,
   useFuelStatus,
   useFuelTargets,
+  useFuelTargetsForDates,
   useLogPhoto,
   useRefreshServerData,
   useUpdateEntry,
   useWorkouts,
 } from "@/lib/queries";
 import { usePassoStore } from "@/lib/store";
-import { shiftDateKey, toDateKey, workoutsToSessions } from "@/lib/sessionVisuals";
+import { isoWeekNumber, shiftDateKey, toDateKey, weekBounds, workoutsToSessions } from "@/lib/sessionVisuals";
 import { PullToRefresh } from "@/components/PullToRefresh";
-import type { FoodEntry } from "@/lib/types";
+import type { FoodEntry, TrainingSession } from "@/lib/types";
 import { useScreenReady } from "@/lib/useScreenReady";
 
 type Preview = { kind: "photo"; url: string } | { kind: "text"; text: string };
@@ -95,7 +97,7 @@ export function NutritionView() {
   const router = useRouter();
   const requestedDate = params.get("date");
   const today = requestedDate && /^\d{4}-\d{2}-\d{2}$/.test(requestedDate) && !Number.isNaN(new Date(`${requestedDate}T12:00:00`).getTime()) ? requestedDate : calendarToday;
-  const view = params.get("view") === "diary" ? "diary" : "plan";
+  const view = params.get("view") === "diary" ? "diary" : params.get("view") === "week" ? "week" : "plan";
   const from = safeReturnHref(params.get("from"), "");
   const openRequested = params.get("log") === "1";
   const [logOpen, setLogOpen] = useState(openRequested);
@@ -112,7 +114,7 @@ export function NutritionView() {
   // otherwise for today. Targets wait for it, or they would be asked for twice.
   const training = useTrainingSlot(today, access.ready);
   const fuelQuery = useFuelTargets(today, sessions, manualWeight?.weightKg, sessionsReady && training.ready, training.slot);
-  useScreenReady(sessionsReady && (fuelQuery.isError || !!fuelQuery.data), "/nutrition");
+  useScreenReady(sessionsReady && (view !== "plan" || fuelQuery.isError || !!fuelQuery.data), "/nutrition");
   const statusQuery = useFuelStatus(today, manualWeight?.weightKg, sessionsReady);
   const level = useAthleteLevel();
   const showEnergy = (level.data?.level ?? 2) > 1;
@@ -326,6 +328,7 @@ export function NutritionView() {
         <nav className="subnav" aria-label="Sezioni nutrizione">
           <a href={`/nutrition?date=${today}&view=plan`} aria-current={view === "plan" ? "page" : undefined} onClick={(e) => { e.preventDefault(); setView("plan"); }} data-track="nutrition.plan">Piano del giorno</a>
           <a href={`/nutrition?date=${today}&view=diary`} aria-current={view === "diary" ? "page" : undefined} onClick={(e) => { e.preventDefault(); setView("diary"); }} data-track="nutrition.diary">Diario</a>
+          <a href={`/nutrition?date=${today}&view=week`} aria-current={view === "week" ? "page" : undefined} onClick={(e) => { e.preventDefault(); setView("week"); }} data-track="nutrition.week">Settimana</a>
         </nav>
 
         {mealError && <p className="ux-error" role="alert">{mealError.message || "La registrazione non è riuscita. I dati inseriti restano disponibili: riprova."}</p>}
@@ -360,6 +363,15 @@ export function NutritionView() {
               <FuelDayPlan fuel={fuel} status={statusQuery.data} narrative={narrative} training={training} animate={animate} />
             </section>
           )
+        ) : view === "week" ? (
+          <NutritionWeekSection
+            today={today}
+            calendarToday={calendarToday}
+            sessions={sessions}
+            weightKg={manualWeight?.weightKg}
+            enabled={sessionsReady}
+            onOpenDiary={(date) => { router.replace(`/nutrition?date=${date}&view=diary`, { scroll: false }); }}
+          />
         ) : (
           <section aria-labelledby="diary-title" className="split">
             <div className="stack">
@@ -386,7 +398,7 @@ export function NutritionView() {
               {showEnergy && dayEnergy.data && <DayEnergyCard energy={dayEnergy.data} numbers={true} animate={animate} delayMs={0} />}
               <ul className="list">
                 <li>
-                  <RowLink href={`/body/fuel/diario?from=${encodeURIComponent(`/nutrition?date=${today}&view=diary`)}`} track="nutrition.diary-history" title="Storico delle registrazioni" meta="Tutti i giorni registrati, con totali e correzioni" />
+                  <RowLink href={`/nutrition?date=${today}&view=week`} track="nutrition.diary-week" title="Andamento settimanale" meta="Sette giorni di carboidrati rispetto al target" />
                 </li>
               </ul>
             </aside>
@@ -396,5 +408,171 @@ export function NutritionView() {
         {correcting && <FuelCorrectionSheet entry={correcting} onClose={() => setCorrecting(null)} />}
       </div>
     </PullToRefresh>
+  );
+}
+
+const WEEK_DOW_LABELS = ["lun", "mar", "mer", "gio", "ven", "sab", "dom"];
+
+function weekDateKeysFrom(anchorDate: string): string[] {
+  const anchor = new Date(`${anchorDate}T12:00:00`);
+  const { start } = weekBounds(Number.isNaN(anchor.getTime()) ? new Date() : anchor);
+  return Array.from({ length: 7 }, (_, i) => {
+    const d = new Date(start);
+    d.setDate(start.getDate() + i);
+    return toDateKey(d);
+  });
+}
+
+function NutritionWeekSection({
+  today,
+  calendarToday,
+  sessions,
+  weightKg,
+  enabled,
+  onOpenDiary,
+}: {
+  today: string;
+  calendarToday: string;
+  sessions: TrainingSession[];
+  weightKg?: number;
+  enabled: boolean;
+  onOpenDiary: (date: string) => void;
+}) {
+  const dates = weekDateKeysFrom(today);
+  const historyQuery = useFoodHistory(7, dates[6]);
+  const targetQueries = useFuelTargetsForDates(dates, sessions, weightKg, enabled);
+  const isLoading = !enabled || historyQuery.isLoading || targetQueries.some((q) => q.isLoading);
+
+  const historyByDate = new Map((historyQuery.data?.days ?? []).map((d) => [d.date, d]));
+  const days = dates.map((date, i) => {
+    const totals = historyByDate.get(date);
+    const consumed = totals?.carb_g ?? 0;
+    const target = targetQueries[i]?.data?.today.carb_g ?? null;
+    const inTarget = target != null && consumed >= target[0];
+    const pct = target && target[0] > 0 ? Math.min(1.15, consumed / target[0]) : 0;
+    return {
+      date,
+      label: WEEK_DOW_LABELS[i],
+      entries: totals?.entries ?? 0,
+      consumed,
+      target,
+      inTarget,
+      pct,
+      isToday: date === calendarToday,
+    };
+  });
+
+  const withTarget = days.filter((d) => d.target);
+  const fullDays = withTarget.filter((d) => d.inTarget).length;
+  const avgPct = withTarget.length ? Math.round((withTarget.reduce((sum, d) => sum + d.pct, 0) / withTarget.length) * 100) : 0;
+  const belowCount = withTarget.length - fullDays;
+  const insightText =
+    belowCount === 0
+      ? "Tutta la settimana in target: bel ritmo."
+      : `${belowCount} ${belowCount === 1 ? "giorno sotto target" : "giorni sotto target"} questa settimana. Capita nei giorni più leggeri, ed è normale.`;
+  const totalEntries = (historyQuery.data?.days ?? []).reduce((sum, d) => sum + d.entries, 0);
+  const weekNum = isoWeekNumber(new Date(`${dates[0]}T12:00:00`));
+
+  if (isLoading) return <Skeleton height={220} radius={16} />;
+
+  return (
+    <section aria-labelledby="nutrition-week-title" className="split">
+      <div className="stack">
+        <div className="card">
+          <div className="section-head">
+            <h2 className="section-title" id="nutrition-week-title">
+              <span className="section-icon" aria-hidden="true"><UtensilsIcon size={18} /></span>
+              Settimana {weekNum}
+            </h2>
+            <div style={{ display: "flex", gap: 12, fontSize: 12, color: "var(--ink-2)" }}>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+                <span style={{ width: 8, height: 8, borderRadius: 2, background: "var(--ok)" }} aria-hidden="true" />
+                In target
+              </span>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: 5 }}>
+                <span style={{ width: 8, height: 8, borderRadius: 2, background: "var(--surface-sunk)", border: "1px solid var(--line)" }} aria-hidden="true" />
+                Sotto target
+              </span>
+            </div>
+          </div>
+
+          <p className="card-meta" style={{ marginTop: 4 }}>Carboidrati registrati rispetto al target del giorno</p>
+
+          <div style={{ display: "flex", alignItems: "flex-end", gap: 8, height: 140, marginTop: 18 }}>
+            {days.map((day) => {
+              const barPct = Math.round(day.pct * 100);
+              return (
+                <button
+                  key={day.date}
+                  type="button"
+                  onClick={() => onOpenDiary(day.date)}
+                  title={`${day.label}: ${Math.round(day.consumed)} g carboidrati (${barPct}%)`}
+                  aria-label={`${day.label}: ${Math.round(day.consumed)} grammi, ${barPct}% del target`}
+                  style={{
+                    flex: 1,
+                    height: "100%",
+                    display: "flex",
+                    flexDirection: "column",
+                    justifyContent: "flex-end",
+                    alignItems: "center",
+                    gap: 4,
+                    background: "none",
+                    border: "none",
+                    padding: 0,
+                    cursor: "pointer",
+                  }}
+                >
+                  <span style={{ fontSize: 12, color: "var(--ink-2)", fontVariantNumeric: "tabular-nums" }}>
+                    {day.target ? `${barPct}%` : "—"}
+                  </span>
+                  <span
+                    style={{
+                      width: "100%",
+                      height: `${Math.max(6, Math.round(day.pct * 100))}%`,
+                      background: day.inTarget ? "var(--ok)" : "var(--surface-sunk)",
+                      border: day.inTarget ? "none" : "1px solid var(--line)",
+                      borderRadius: "8px 8px 0 0",
+                      display: "block",
+                    }}
+                  />
+                </button>
+              );
+            })}
+          </div>
+          <div style={{ display: "flex", gap: 8, marginTop: 8 }}>
+            {days.map((day) => (
+              <span
+                key={day.date}
+                className="font-mono"
+                style={{
+                  flex: 1,
+                  textAlign: "center",
+                  fontSize: 12,
+                  color: day.isToday ? "var(--ink)" : "var(--ink-2)",
+                  fontWeight: day.isToday ? 700 : 400,
+                }}
+              >
+                {day.label}
+              </span>
+            ))}
+          </div>
+
+          <p className="card-meta" style={{ marginTop: 14 }}>
+            {fullDays} {fullDays === 1 ? "giorno" : "giorni"} su sette {fullDays === 1 ? "pieno" : "pieni"} · media {avgPct}% del target · {totalEntries} {totalEntries === 1 ? "voce registrata" : "voci registrate"}
+          </p>
+        </div>
+      </div>
+
+      <aside className="stack">
+        <div className="card" data-tone="inset">
+          <p className="card-text" style={{ margin: 0 }}>{insightText}</p>
+        </div>
+        <div className="card">
+          <p className="card-meta" style={{ margin: 0 }}>
+            Tocca una giornata nel grafico per aprire il diario corrispondente. Orientamento sportivo generale, non un consiglio clinico.
+          </p>
+        </div>
+      </aside>
+    </section>
   );
 }
