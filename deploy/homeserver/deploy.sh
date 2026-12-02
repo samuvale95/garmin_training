@@ -32,14 +32,19 @@ if [ "$CURRENT" = "$REL" ]; then
   exit 0
 fi
 
+SWITCHED=0
+cleanup() {
+  rm -rf "$REL.tmp"
+  if [ "$SWITCHED" -eq 0 ] && [ "${REL:-}" != "${CURRENT:-}" ]; then
+    rm -rf "$REL"
+  fi
+}
+trap cleanup EXIT
+
 echo "Building ${SHA:0:8} ($(git log -1 --format=%s "$SHA"))"
 rm -rf "$REL.tmp"
 mkdir -p "$REL.tmp"
 git archive "$SHA" | tar -x -C "$REL.tmp"
-
-# Backend: its own venv, so the running API never sees half-installed packages.
-"$UV" venv -q --python 3.13 "$REL.tmp/.venv"
-VIRTUAL_ENV="$REL.tmp/.venv" "$UV" pip install -q "$REL.tmp"
 
 # Frontend: reuse the live node_modules when the lockfile has not changed.
 cd "$REL.tmp/web"
@@ -51,11 +56,23 @@ fi
 set -a; . "$BASE/web.env"; set +a
 GIT_COMMIT="$SHA" npm run build
 
+# Move the release tree to its final path before creating .venv, because pip/uv writes
+# absolute interpreter shebangs into .venv/bin/* (e.g. uvicorn -> .../.venv/bin/python).
+cd "$BASE"
+rm -rf "$REL"
 mv "$REL.tmp" "$REL"
+
+# Backend: its own venv at the final path, verified before touching current.
+"$UV" venv -q --python 3.13 "$REL/.venv"
+VIRTUAL_ENV="$REL/.venv" "$UV" pip install -q "$REL"
+"$REL/.venv/bin/uvicorn" --version >/dev/null
+"$REL/.venv/bin/python" -c "import training_plan.api"
+
 ln -sfn "$REL" "$BASE/current.new" && mv -T "$BASE/current.new" "$BASE/current"
+SWITCHED=1
 sudo /usr/bin/systemctl restart passo-api passo-web
 
-# Wait for both to answer before calling it done.
+# Wait for both to answer before calling it done; roll back automatically on failure.
 for i in $(seq 1 30); do
   if curl -sf -o /dev/null http://127.0.0.1:8000/health && curl -sf -o /dev/null http://127.0.0.1:3000/login; then
     echo "$SHA" > "$BASE/deployed-sha"
@@ -64,7 +81,15 @@ for i in $(seq 1 30); do
   fi
   sleep 2
 done
-[ -f "$BASE/deployed-sha" ] && [ "$(cat "$BASE/deployed-sha")" = "$SHA" ] || { echo "Health check failed for ${SHA:0:8}"; exit 1; }
+if ! [ -f "$BASE/deployed-sha" ] || [ "$(cat "$BASE/deployed-sha")" != "$SHA" ]; then
+  echo "Health check failed for ${SHA:0:8}"
+  if [ -n "$CURRENT" ] && [ -d "$CURRENT" ]; then
+    echo "Rolling back to ${CURRENT##*/}"
+    ln -sfn "$CURRENT" "$BASE/current.new" && mv -T "$BASE/current.new" "$BASE/current"
+    sudo /usr/bin/systemctl restart passo-api passo-web || true
+  fi
+  exit 1
+fi
 
 # Keep the last few releases for a quick manual rollback (ln -sfn + restart).
 cd "$BASE/releases"
