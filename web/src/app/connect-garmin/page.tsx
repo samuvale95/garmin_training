@@ -231,7 +231,6 @@ function Field({
           fontFamily: "var(--font-dm-mono)",
           fontSize: 16,
           padding: "4px 0 9px",
-          outline: "none",
         }}
       />
     </label>

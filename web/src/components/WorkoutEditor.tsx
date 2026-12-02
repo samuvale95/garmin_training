@@ -565,7 +565,7 @@ export function WorkoutEditor(props: WorkoutEditorProps) {
           value={title}
           onChange={(e) => setTitle(e.target.value)}
           placeholder="Nome dell'allenamento"
-          style={{ width: "100%", border: "none", borderBottom: "1.5px solid var(--sabbia-bordo)", background: "transparent", fontSize: 17, fontWeight: 600, padding: "4px 0 8px", outline: "none" }}
+          style={{ width: "100%", border: "none", borderBottom: "1.5px solid var(--sabbia-bordo)", background: "transparent", fontSize: 17, fontWeight: 600, padding: "4px 0 8px" }}
         />
 
         <div style={{ marginTop: 14 }}>
@@ -706,7 +706,7 @@ export function WorkoutEditor(props: WorkoutEditorProps) {
           placeholder="Note per questa seduta..."
           rows={3}
           className="font-serif-italic"
-          style={{ width: "100%", border: "none", background: "var(--crema-card)", borderRadius: "var(--radius-card)", padding: 14, fontSize: 14, resize: "vertical", outline: "none", boxSizing: "border-box" }}
+          style={{ width: "100%", border: "none", background: "var(--crema-card)", borderRadius: "var(--radius-card)", padding: 14, fontSize: 14, resize: "vertical", boxSizing: "border-box" }}
         />
       </div>
 
@@ -1260,7 +1260,6 @@ const selectStyle: React.CSSProperties = {
   background: "var(--crema-card)",
   fontSize: 14,
   padding: "8px 10px",
-  outline: "none",
   boxSizing: "border-box",
 };
 

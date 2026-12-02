@@ -52,7 +52,7 @@ export function ReviewMacroField({ label, value, onChange }: { label: string; va
           onChange={(e) => onChange(e.target.value.replace(/\D/g, ""))}
           placeholder="—"
           className="font-mono"
-          style={{ width: "100%", border: "none", background: "none", fontSize: 24, fontWeight: 500, outline: "none", padding: 0, color: "var(--inchiostro)" }}
+          style={{ width: "100%", border: "none", background: "none", fontSize: 24, fontWeight: 500, padding: 0, color: "var(--inchiostro)" }}
         />
         <span style={{ fontSize: 13, color: "var(--inchiostro-50)" }}>g</span>
       </div>
@@ -133,7 +133,6 @@ export function ComposeScreen({
                 width: "100%",
                 border: "none",
                 background: "none",
-                outline: "none",
                 resize: "none",
                 padding: 0,
                 fontSize: 17,
@@ -165,7 +164,7 @@ export function ComposeScreen({
               onChange={(e) => change({ description: e.target.value })}
               autoFocus
               placeholder="Cos'era?"
-              style={{ width: "100%", border: "none", background: "none", padding: 0, fontSize: 17, fontWeight: 600, outline: "none", color: "var(--inchiostro)" }}
+              style={{ width: "100%", border: "none", background: "none", padding: 0, fontSize: 17, fontWeight: 600, color: "var(--inchiostro)" }}
             />
           </div>
 
@@ -184,7 +183,7 @@ export function ComposeScreen({
                 onChange={(e) => change({ kcal: e.target.value.replace(/\D/g, "") })}
                 placeholder="—"
                 className="font-mono"
-                style={{ width: 70, textAlign: "right", border: "none", background: "none", fontSize: 20, fontWeight: 600, outline: "none", color: "var(--inchiostro)" }}
+                style={{ width: 70, textAlign: "right", border: "none", background: "none", fontSize: 20, fontWeight: 600, color: "var(--inchiostro)" }}
               />
               <span className="font-mono" style={{ fontSize: 14, color: "var(--inchiostro-50)" }}>kcal</span>
             </div>
@@ -371,7 +370,7 @@ export function ReviewScreen({ entry, preview, onDiscard, onSaved }: { entry: Fo
         <input
           value={description}
           onChange={(e) => setDescription(e.target.value)}
-          style={{ width: "100%", border: "none", background: "none", padding: 0, fontSize: 17, fontWeight: 600, outline: "none", color: "var(--inchiostro)" }}
+          style={{ width: "100%", border: "none", background: "none", padding: 0, fontSize: 17, fontWeight: 600, color: "var(--inchiostro)" }}
         />
       </div>
 
@@ -393,7 +392,7 @@ export function ReviewScreen({ entry, preview, onDiscard, onSaved }: { entry: Fo
             value={kcal}
             onChange={(e) => edit(setKcal)(e.target.value.replace(/\D/g, ""))}
             className="font-mono"
-            style={{ width: 70, textAlign: "right", border: "none", background: "none", fontSize: 20, fontWeight: 600, outline: "none", color: "var(--inchiostro)" }}
+            style={{ width: 70, textAlign: "right", border: "none", background: "none", fontSize: 20, fontWeight: 600, color: "var(--inchiostro)" }}
           />
           <span className="font-mono" style={{ fontSize: 14, color: "var(--inchiostro-50)" }}>kcal</span>
         </div>
@@ -402,7 +401,7 @@ export function ReviewScreen({ entry, preview, onDiscard, onSaved }: { entry: Fo
       {low && (
         <div style={{ background: "var(--rosa-avviso)", borderRadius: "var(--radius-card)", padding: 14, marginTop: 12 }}>
           <p style={{ fontWeight: 700, color: "var(--rosso-testo)", fontSize: 14.5, margin: "0 0 4px" }}>Non sono sicuro delle porzioni</p>
-          <p className="font-serif-italic" style={{ fontSize: 13.5, color: "var(--rosa-testo-50)", margin: 0 }}>Sistemale tu: tocca un numero e cambialo, tengo il tuo.</p>
+          <p className="font-serif-italic" style={{ fontSize: 13.5, color: "var(--rosso-testo)", margin: 0 }}>Sistemale tu: tocca un numero e cambialo, tengo il tuo.</p>
         </div>
       )}
 

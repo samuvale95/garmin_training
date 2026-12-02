@@ -252,7 +252,7 @@ function BodyTodaySections({
     <SlideUp active={animate} delayMs={0}>
       <div className="hero" style={{ borderTop: `6px solid ${tone.stroke}` }}>
         <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
-          <ProgressRing value={(score ?? 0) / 100} size={92} strokeWidth={9} trackColor="rgba(255,255,255,0.7)" color={tone.stroke}>
+          <ProgressRing value={(score ?? 0) / 100} size={92} strokeWidth={9} trackColor="var(--surface-sunk)" color={tone.stroke}>
             <div style={{ textAlign: "center", lineHeight: 1 }}>
               <p className="font-mono" style={{ fontSize: 26, fontWeight: 700, margin: 0, color: "var(--inchiostro)" }}>{score ?? "—"}</p>
               <p className="font-mono" style={{ fontSize: 12, margin: "3px 0 0", color: "var(--inchiostro-50)" }}>su 100</p>
@@ -455,7 +455,7 @@ function MetricTile({
       )}
       {(signal?.value == null) && (
         // A bare dash read as "zero" or as a broken screen: say whose number is missing.
-        <p style={{ fontSize: 11, color: "var(--inchiostro-50)", margin: "6px 0 0", lineHeight: 1.25 }}>
+        <p style={{ fontSize: 12, color: "var(--inchiostro-50)", margin: "6px 0 0", lineHeight: 1.25 }}>
           L&apos;orologio non l&apos;ha ancora misurato
         </p>
       )}

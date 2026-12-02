@@ -289,7 +289,7 @@ function MacroField({ label, value, onChange }: { label: string; value: string; 
           onChange={(e) => onChange(digitsOnly(e.target.value))}
           placeholder="—"
           className="font-mono"
-          style={{ width: "100%", fontSize: 22, fontWeight: 500, border: "none", background: "none", padding: 0, outline: "none", color: "var(--inchiostro)" }}
+          style={{ width: "100%", fontSize: 22, fontWeight: 500, border: "none", background: "none", padding: 0, color: "var(--inchiostro)" }}
         />
         <span style={{ fontSize: 13, color: "var(--inchiostro-50)" }}>g</span>
       </div>
@@ -395,7 +395,7 @@ export function FuelCorrectionSheet({ entry, onClose }: { entry: FoodEntry; onCl
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Cos'era?"
-              style={{ width: "100%", fontWeight: 600, fontSize: 15, border: "none", background: "none", padding: 0, outline: "none", color: "var(--inchiostro)", marginBottom: 2 }}
+              style={{ width: "100%", fontWeight: 600, fontSize: 15, border: "none", background: "none", padding: 0, color: "var(--inchiostro)", marginBottom: 2 }}
             />
             <p className="font-mono" style={{ fontSize: 12, color: "var(--inchiostro-50)", margin: 0 }}>
               {formatClockTime(entry.logged_at)} · {SOURCE_LABELS[entry.source] ?? "scritto a mano"}

@@ -52,7 +52,7 @@ export function TodayVitalStrip({
                   borderRadius: "50%",
                   background:
                     readinessScore == null
-                      ? "var(--inchiostro-30)"
+                      ? "var(--ink-3)"
                       : readinessScore >= 70
                         ? "var(--verde)"
                         : readinessScore >= 45

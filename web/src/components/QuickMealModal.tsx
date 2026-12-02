@@ -301,7 +301,7 @@ export function QuickMealModal({
                       whileTap={{ scale: 0.96 }}
                       onClick={() => handleSelectPreset(snack)}
                       style={{
-                        background: "var(--crema-bg)",
+                        background: "var(--bg)",
                         border: "var(--border-airbnb)",
                         borderRadius: 16,
                         padding: "12px 14px",
@@ -327,7 +327,7 @@ export function QuickMealModal({
                   ))}
                 </div>
               ) : (
-                <div style={{ background: "var(--crema-bg)", borderRadius: 18, padding: 16, border: "var(--border-airbnb)" }}>
+                <div style={{ background: "var(--bg)", borderRadius: 18, padding: 16, border: "var(--border-airbnb)" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 12 }}>
                     <div>
                       <p style={{ font: "600 16px var(--font-sans)", margin: 0 }}>{selectedPreset.name}</p>
@@ -446,10 +446,9 @@ export function QuickMealModal({
                   border: "var(--border-airbnb)",
                   padding: 12,
                   fontSize: 14,
-                  background: "var(--crema-bg)",
+                  background: "var(--bg)",
                   fontFamily: "var(--font-sans)",
                   resize: "none",
-                  outline: "none",
                   marginBottom: 12,
                 }}
               />

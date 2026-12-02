@@ -84,7 +84,7 @@ export default function FuelHistoryPage() {
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap", gap: 8 }}>
               <span style={{ fontSize: 12.5, color: "var(--inchiostro-50)" }}>carboidrati sul target del giorno</span>
               <div style={{ display: "flex", gap: 12 }}>
-                <Legend color="var(--verde-tratto)" label="in target" />
+                <Legend color="var(--ok)" label="in target" />
                 <Legend color="var(--neutro-barra)" label="sotto" />
               </div>
             </div>
@@ -97,7 +97,7 @@ export default function FuelHistoryPage() {
                     style={{
                       width: "100%",
                       height: `${Math.max(4, day.pct * 100)}%`,
-                      background: day.inTarget ? "var(--verde-tratto)" : "var(--neutro-barra)",
+                      background: day.inTarget ? "var(--ok)" : "var(--neutro-barra)",
                       borderRadius: "8px 8px 0 0",
                       transformOrigin: "bottom",
                       animationDelay: animate ? `${i * 90}ms` : undefined,

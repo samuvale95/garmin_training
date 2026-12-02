@@ -41,7 +41,7 @@ export default function ConfirmDeletionsPage() {
           <PageHeader backHref="/diff" color="var(--rosso-forte)" />
           <BrandMark height={22} color="var(--rosso-forte)" forceStatic stillZone />
         </div>
-        <span style={{ fontSize: 12, color: "var(--rosa-testo-50)", fontWeight: 500 }}>fermo · azione irreversibile</span>
+        <span style={{ fontSize: 12, color: "var(--rosso-testo)", fontWeight: 600 }}>fermo · azione irreversibile</span>
       </div>
 
       <h1 style={{ font: "600 28px/1.1 var(--font-sans)", color: "var(--rosso-testo)", letterSpacing: "-.03em", margin: "20px 0 8px" }}><ScreenSymbol className="heading-symbol" aria-hidden="true" />

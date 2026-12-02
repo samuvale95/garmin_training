@@ -60,7 +60,7 @@ export function BigEffortCard({
         }}
       >
         <div style={{ flex: 1, minWidth: 0 }}>
-          <div style={{ fontSize: 10.5, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", opacity: 0.8 }}>
+          <div style={{ fontSize: 12, fontWeight: 700, letterSpacing: ".06em", textTransform: "uppercase", opacity: 0.9 }}>
             {label(activity)} · {dayLabel}
           </div>
           <div style={{ display: "flex", alignItems: "baseline", gap: 10, marginTop: 4 }}>

@@ -73,13 +73,13 @@ export default function ReadinessPage() {
               <p className="font-mono" style={{ fontSize: 25, fontWeight: 500, margin: 0 }}>{score}</p>
             </ProgressRing>
             <div style={{ minWidth: 0 }}>
-              <p className="font-mono" style={{ fontSize: 12, opacity: 0.7, margin: 0 }}>
+              <p className="font-mono" style={{ fontSize: 12, color: "var(--verde-testo)", margin: 0 }}>
                 su 100
               </p>
               <p style={{ font: "600 22px/1.15 var(--font-sans)", letterSpacing: "-.02em", margin: "6px 0 0" }}>
                 Prontezza {band?.label}
               </p>
-              <p className="font-serif-italic" style={{ fontSize: 15, lineHeight: 1.35, margin: "8px 0 0", color: "var(--crema)", opacity: 0.95 }}>
+              <p className="font-serif-italic" style={{ fontSize: 15, lineHeight: 1.35, margin: "8px 0 0", color: "var(--verde-testo)" }}>
                 {band?.meaning}
               </p>
             </div>

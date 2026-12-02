@@ -92,7 +92,7 @@ export function ManualActivityModal({ isOpen, onClose, defaultDate }: ManualActi
           maxWidth: 480,
           maxHeight: "90vh",
           overflowY: "auto",
-          background: "var(--sfondo, #FAF7F2)",
+          background: "var(--bg)",
           padding: 24,
           borderRadius: 16,
           boxShadow: "0 20px 40px rgba(0,0,0,0.2)",
@@ -203,7 +203,7 @@ export function ManualActivityModal({ isOpen, onClose, defaultDate }: ManualActi
                   borderRadius: "var(--radius-pill, 999px)",
                   border: durationMin === m ? "1px solid var(--inchiostro)" : "1px solid var(--sabbia-bordo, #DDD)",
                   background: durationMin === m ? "var(--sabbia, #EAE6DE)" : "transparent",
-                  fontSize: 11,
+                  fontSize: 12,
                   fontWeight: durationMin === m ? 700 : 500,
                   cursor: "pointer",
                 }}
@@ -218,7 +218,7 @@ export function ManualActivityModal({ isOpen, onClose, defaultDate }: ManualActi
               <label style={{ fontSize: 12, fontWeight: 700, textTransform: "uppercase", letterSpacing: ".04em", color: "var(--inchiostro-70)" }}>
                 Sforzo percepito (RPE: {rpe}/10)
               </label>
-              <span style={{ fontSize: 11, color: "var(--corallo-testo)", fontWeight: 600 }}>{rpeDescription}</span>
+              <span style={{ fontSize: 12, color: "var(--corallo-testo)", fontWeight: 600 }}>{rpeDescription}</span>
             </div>
             <input
               type="range"

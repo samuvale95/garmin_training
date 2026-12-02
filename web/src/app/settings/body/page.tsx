@@ -78,7 +78,6 @@ export default function BodySettingsPage() {
     background: "var(--sabbia)",
     borderRadius: "var(--radius-chip)",
     padding: "12px 16px",
-    outline: "none",
     color: "var(--inchiostro)",
   };
 

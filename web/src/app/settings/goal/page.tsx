@@ -293,7 +293,6 @@ const INPUT_STYLE: React.CSSProperties = {
   padding: 0,
   fontSize: 17,
   fontWeight: 600,
-  outline: "none",
   color: "var(--inchiostro)",
   fontFamily: "inherit",
 };

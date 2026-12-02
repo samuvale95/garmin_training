@@ -294,7 +294,7 @@ function BreakpointCard({
               padding: "8px 10px",
             }}
           >
-            <span style={{ fontSize: 9.5, color: "var(--inchiostro-50)", display: "block" }}>
+            <span style={{ fontSize: 12, color: "var(--inchiostro-50)", display: "block" }}>
               Prima ({k})
             </span>
             <span className="font-mono" style={{ fontSize: 12.5, fontWeight: 600, color: "var(--inchiostro)" }}>
@@ -312,7 +312,7 @@ function BreakpointCard({
               padding: "8px 10px",
             }}
           >
-            <span style={{ fontSize: 9.5, color: "var(--corallo-testo)", display: "block" }}>
+            <span style={{ fontSize: 12, color: "var(--corallo-testo)", display: "block" }}>
               Dopo ({k})
             </span>
             <span className="font-mono" style={{ fontSize: 12.5, fontWeight: 700, color: "var(--corallo-testo)" }}>
@@ -450,22 +450,22 @@ function SegmentRow({ segment }: { segment: WorkoutSegment }) {
 
       <div style={{ flex: 1, display: "flex", justifyContent: "space-around", gap: 8 }}>
         <div style={{ textAlign: "center" }}>
-          <span style={{ fontSize: 9.5, color: "var(--inchiostro-50)", display: "block" }}>Passo</span>
+          <span style={{ fontSize: 12, color: "var(--inchiostro-50)", display: "block" }}>Passo</span>
           <span className="font-mono" style={{ fontWeight: 600 }}>{segment.avg_pace_formatted}</span>
         </div>
 
         <div style={{ textAlign: "center" }}>
-          <span style={{ fontSize: 9.5, color: "var(--inchiostro-50)", display: "block" }}>FC</span>
+          <span style={{ fontSize: 12, color: "var(--inchiostro-50)", display: "block" }}>FC</span>
           <span className="font-mono" style={{ fontWeight: 600 }}>{segment.avg_hr ? `${segment.avg_hr} bpm` : "—"}</span>
         </div>
 
         <div style={{ textAlign: "center" }}>
-          <span style={{ fontSize: 9.5, color: "var(--inchiostro-50)", display: "block" }}>Cadenza</span>
+          <span style={{ fontSize: 12, color: "var(--inchiostro-50)", display: "block" }}>Cadenza</span>
           <span className="font-mono" style={{ fontWeight: 600 }}>{segment.avg_cadence ? `${segment.avg_cadence} spm` : "—"}</span>
         </div>
 
         <div style={{ textAlign: "center" }}>
-          <span style={{ fontSize: 9.5, color: "var(--inchiostro-50)", display: "block" }}>Falcata</span>
+          <span style={{ fontSize: 12, color: "var(--inchiostro-50)", display: "block" }}>Falcata</span>
           <span className="font-mono" style={{ fontWeight: 600 }}>{segment.avg_stride_m ? `${segment.avg_stride_m} m` : "—"}</span>
         </div>
       </div>
@@ -540,7 +540,7 @@ function WorkoutTimelineTrack({
             >
               <span
                 style={{
-                  fontSize: 9,
+                  fontSize: 12,
                   fontWeight: 700,
                   fontFamily: "var(--font-dm-mono)",
                   background: "var(--corallo)",

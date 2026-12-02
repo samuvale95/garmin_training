@@ -103,7 +103,7 @@ export default function FuelDiaryPage() {
               whiteSpace: "nowrap",
               background: selectedDate === null ? "var(--inchiostro)" : "var(--crema-card)",
               color: selectedDate === null ? "var(--crema)" : "var(--inchiostro-70)",
-              boxShadow: selectedDate === null ? "none" : "inset 0 0 0 1px var(--biscotto-light)",
+              boxShadow: selectedDate === null ? "none" : "inset 0 0 0 1px var(--line)",
             }}
           >
             Tutti ({days.length})
@@ -128,7 +128,7 @@ export default function FuelDiaryPage() {
                   whiteSpace: "nowrap",
                   background: isSel ? "var(--inchiostro)" : "var(--crema-card)",
                   color: isSel ? "var(--crema)" : "var(--inchiostro-70)",
-                  boxShadow: isSel ? "none" : "inset 0 0 0 1px var(--biscotto-light)",
+                  boxShadow: isSel ? "none" : "inset 0 0 0 1px var(--line)",
                 }}
               >
                 {label} · {d.entries.length}

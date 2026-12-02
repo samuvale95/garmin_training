@@ -44,7 +44,7 @@
   --sport-strength-soft: #f6ebd7;
   --sport-cali: #6440a3;
   --sport-cali-soft: #ece5f6;
-  --sport-rest: #8a8f8b;
+  --sport-rest: #5f6662;
   --sport-rest-soft: #eceae5;
 
   /* ---- type ---- */
@@ -472,8 +472,9 @@ a.rhythm-day:hover, button.rhythm-day:hover { color: var(--ink); }
 .ux-button-primary { background: var(--ink); border-color: var(--ink); color: var(--ink-inverse); }
 .ux-button-primary:hover { background: #303633; color: var(--ink-inverse); }
 .ux-button[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; }
-.ux-back, .page-back { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px 0 10px; margin-left: -10px; border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--ink) !important; text-decoration: none; font-size: var(--text-md); font-weight: 600; }
+.ux-back, .page-back { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; padding: 0 14px 0 10px; margin-left: -10px; border: 0; border-radius: var(--radius-pill); background: transparent; color: var(--ink); text-decoration: none; font-size: var(--text-md); font-weight: 600; }
 .ux-back:hover, .page-back:hover { background: var(--surface-sunk); }
+.page-back[data-inverse="true"]:hover { background: rgb(255 255 255 / 12%); }
 .ux-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 16px 0; }
 .ux-empty { padding: 28px 20px; border-radius: var(--radius-card); background: var(--surface); box-shadow: var(--shadow-1); margin: 20px 0; }
 .ux-empty h2, .ux-empty h3 { margin: 0 0 6px; font-size: var(--text-xl); font-weight: 700; font-variation-settings: "wdth" var(--wdth-display); letter-spacing: -0.015em; }
@@ -570,7 +571,7 @@ a.rhythm-day:hover, button.rhythm-day:hover { color: var(--ink); }
 .calendar-days { display: flex; flex-direction: column; gap: 0; background: var(--surface); border-radius: var(--radius-card); box-shadow: var(--shadow-1); }
 .calendar-day { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 12px; padding: 12px 14px 12px 8px; border-top: 1px solid var(--line); }
 .calendar-day:first-child { border-top: 0; }
-.calendar-day[data-past] .calendar-day-items { opacity: 0.62; }
+.calendar-day[data-past] .session-card { background: var(--surface-sunk); color: var(--ink-2); }
 .calendar-day-date { display: flex; flex-direction: column; align-items: center; gap: 2px; padding-top: 6px; line-height: 1.1; }
 .calendar-day-date span { font-size: var(--text-xs); color: var(--ink-3); text-transform: capitalize; }
 .calendar-day-date b { display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px; border-radius: 50%; font-size: var(--text-lg); font-weight: 650; font-variation-settings: "wdth" var(--wdth-figure); font-variant-numeric: tabular-nums; }

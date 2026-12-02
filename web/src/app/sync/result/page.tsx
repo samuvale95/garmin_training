@@ -83,7 +83,7 @@ function ResultScreenInner() {
           <p style={{ fontSize: 12, fontWeight: 600, margin: 0 }}><CheckIcon className="action-symbol" aria-hidden="true" />scritte sul calendario</p>
           <WordIn active={animate} delayMs={300} style={{ font: "600 52px/1 var(--font-sans)", letterSpacing: "-.045em", marginTop: 8 }}>
             {succeeded}
-            <span style={{ fontSize: 24, opacity: 0.5 }}>/{total}</span>
+            <span style={{ fontSize: 24, color: "var(--verde-testo)" }}>/{total}</span>
           </WordIn>
           <p className="font-serif-italic" style={{ fontSize: 15, margin: "8px 0 0" }}>
             {failed.length === 0 ? "Il blocco è pronto." : "Quasi tutto pronto."}

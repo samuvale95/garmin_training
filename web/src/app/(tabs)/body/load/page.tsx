@@ -213,7 +213,7 @@ export default function LoadPage() {
               { label: "Previsto · km del piano", color: "rgba(34, 34, 34, 0.28)", value: (w: ChartWeek) => w.plannedKm, max: maxPlanned },
             ] as const).map((row) => (
               <div key={row.label} style={{ marginBottom: 10 }}>
-                <p style={{ fontSize: 11.5, fontWeight: 600, color: "var(--inchiostro-70)", margin: "0 0 6px" }}><PulseIcon className="action-symbol" aria-hidden="true" />{row.label}</p>
+                <p style={{ fontSize: 12, fontWeight: 600, color: "var(--inchiostro-70)", margin: "0 0 6px" }}><PulseIcon className="action-symbol" aria-hidden="true" />{row.label}</p>
                 <div style={{ display: "flex", alignItems: "flex-end", gap: 10, height: ROW_HEIGHT / 2 }}>
                   {weeks.map((week) => (
                     <div key={week.week_start} style={{ flex: 1, display: "flex", alignItems: "flex-end", height: ROW_HEIGHT / 2 }}>
@@ -240,7 +240,7 @@ export default function LoadPage() {
                 );
               })}
             </div>
-            <p style={{ fontSize: 11, color: "var(--inchiostro-35)", marginTop: 10 }}>
+            <p style={{ fontSize: 12, color: "var(--inchiostro-35)", marginTop: 10 }}>
               Ogni riga è alta rispetto alla propria settimana migliore.
             </p>
             {deload && (

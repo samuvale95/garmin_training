@@ -25,7 +25,7 @@ const LEVEL_LABEL: Record<RaceAnalysis["level"], string> = {
 };
 
 const eyebrow = {
-  fontSize: 10.5,
+  fontSize: 12,
   fontWeight: 700,
   letterSpacing: ".06em",
   textTransform: "uppercase" as const,
@@ -83,7 +83,7 @@ export function RaceAnalysisCard({
           </span>
           <span
             style={{
-              fontSize: 10.5,
+              fontSize: 12,
               fontWeight: 700,
               background: "rgba(255,255,255,0.55)",
               borderRadius: "var(--radius-pill)",
@@ -292,7 +292,7 @@ function SplitChart({ race, lockedFromKm }: { race: RaceAnalysis; lockedFromKm: 
     <div style={card}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
         <span style={eyebrow}>Ogni 5 km</span>
-        <span style={{ fontSize: 11, color: "var(--inchiostro-50)" }}>
+        <span style={{ fontSize: 12, color: "var(--inchiostro-50)" }}>
           <span style={{ color: "var(--verde-tratto-scuro)" }}>■</span> passo ·{" "}
           <span style={{ color: "var(--corallo-testo)" }}>●</span> battito
         </span>
@@ -345,13 +345,13 @@ function SplitChart({ race, lockedFromKm }: { race: RaceAnalysis; lockedFromKm: 
       </svg>
       <div style={{ display: "grid", gridTemplateColumns: `repeat(${blocks.length}, 1fr)`, marginTop: 2 }}>
         {blocks.map((b) => (
-          <span key={b.label} className="font-mono" style={{ fontSize: 9.5, textAlign: "center", color: "var(--inchiostro-70)" }}>
+          <span key={b.label} className="font-mono" style={{ fontSize: 12, textAlign: "center", color: "var(--inchiostro-70)" }}>
             {b.pace.replace("/km", "")}
           </span>
         ))}
       </div>
       {lockedFromKm != null && (
-        <div style={{ fontSize: 11, color: "var(--inchiostro-50)", marginTop: 8 }}>
+        <div style={{ fontSize: 12, color: "var(--inchiostro-50)", marginTop: 8 }}>
           Zona tratteggiata: battito non affidabile, escluso.
         </div>
       )}
@@ -505,7 +505,7 @@ function Technical({ race, shown }: { race: RaceAnalysis; shown: (s: RaceSection
           <div className="font-mono" style={{ fontSize: 18, fontWeight: 700, color: "var(--inchiostro)", marginTop: 4 }}>
             {t.value}
           </div>
-          <div style={{ fontSize: 11.5, color: "var(--inchiostro-50)", marginTop: 2 }}>{t.note}</div>
+          <div style={{ fontSize: 12, color: "var(--inchiostro-50)", marginTop: 2 }}>{t.note}</div>
         </div>
       ))}
     </div>

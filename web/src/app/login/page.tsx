@@ -177,7 +177,7 @@ export default function LoginPage() {
               textAlign: "left",
             }}
           >
-            <WatchIcon size={20} strokeWidth={1.8} style={{ color: "var(--azzurro-scuro)", flexShrink: 0 }} />
+            <WatchIcon size={20} strokeWidth={1.8} style={{ color: "var(--info)", flexShrink: 0 }} />
             <div style={{ flex: 1, minWidth: 0 }}>
               <p style={{ fontSize: 13, fontWeight: 600, margin: 0 }}>Garmin & Strava</p>
               <p style={{ fontSize: 12.5, color: "var(--inchiostro-50)", margin: "2px 0 0" }}>Sincronizzazione automatica delle attività</p>
@@ -258,22 +258,24 @@ export default function LoginPage() {
           )}
         </motion.button>
 
-        <button data-track="login.signindev"
-          type="button"
-          onClick={() => signInDev()}
-          style={{
-            marginTop: 14,
-            background: "transparent",
-            border: "none",
-            color: "var(--inchiostro-50)",
-            fontSize: 12,
-            textDecoration: "underline",
-            cursor: "pointer",
-            padding: "6px 12px",
-          }}
-        >
-          Accedi in locale (Modalità Sviluppo)
-        </button>
+        {(process.env.NEXT_PUBLIC_DEV_AUTH_BYPASS === "1" || process.env.NODE_ENV === "development") && (
+          <button data-track="login.signindev"
+            type="button"
+            onClick={() => signInDev()}
+            style={{
+              marginTop: 14,
+              background: "transparent",
+              border: "none",
+              color: "var(--inchiostro-50)",
+              fontSize: 12,
+              textDecoration: "underline",
+              cursor: "pointer",
+              padding: "6px 12px",
+            }}
+          >
+            Accedi in locale (Modalità Sviluppo)
+          </button>
+        )}
       </motion.div>
 
       {/* Footer Info */}

@@ -67,7 +67,7 @@ export default function RateLimitPage() {
           <PageHeader color="var(--rosso-forte)" />
           <BrandMark height={22} color="var(--rosso-forte)" forceStatic stillZone />
         </div>
-        <span style={{ fontSize: 12, color: "var(--rosa-testo-50)" }}>fermo · non insisto</span>
+        <span style={{ fontSize: 12, color: "var(--rosso-testo)", fontWeight: 600 }}>fermo · non insisto</span>
       </div>
 
       <h1 style={{ font: "600 26px/1.1 var(--font-sans)", color: "var(--rosso-testo)", letterSpacing: "-.03em", margin: "20px 0 16px" }}><ScreenSymbol className="heading-symbol" aria-hidden="true" />
@@ -113,7 +113,6 @@ export default function RateLimitPage() {
                 fontFamily: "var(--font-dm-mono)",
                 fontSize: 14,
                 padding: "4px 0 8px",
-                outline: "none",
                 color: "var(--corallo-testo)",
                 boxSizing: "border-box",
               }}

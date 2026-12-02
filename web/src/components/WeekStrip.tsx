@@ -144,13 +144,13 @@ export function WeekStrip({ currentDateKey, sessions, active = true }: WeekStrip
                   <span
                     className="font-mono"
                     style={{
-                      fontSize: 9.5,
+                      fontSize: 12,
                       fontWeight: 600,
                       marginTop: 3,
                       color: item.isToday
                         ? "rgba(255,255,255,0.8)"
                         : item.isRest
-                          ? "var(--inchiostro-30)"
+                          ? "var(--ink-3)"
                           : "var(--inchiostro-70)",
                     }}
                   >

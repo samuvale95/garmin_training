@@ -120,16 +120,15 @@ function Chip({ label, bg, fg }: { label: string; bg: string; fg: string }) {
 }
 
 function SessionCard({ kind, session }: { kind: "new" | "same"; session: TrainingSession }) {
-  const borderColor = kind === "new" ? "var(--verde-tratto)" : "var(--sabbia-bordo)";
+  const borderColor = kind === "new" ? "var(--ok)" : "var(--sabbia-bordo)";
   const summary = planStepsSummary(session.steps ?? []);
   return (
     <div
       style={{
-        background: "var(--crema-card)",
+        background: kind === "same" ? "var(--surface-sunk)" : "var(--crema-card)",
         borderRadius: "var(--radius-row)",
         borderLeft: `4px solid ${borderColor}`,
         padding: 14,
-        opacity: kind === "same" ? 0.55 : 1,
       }}
     >
       <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between" }}>

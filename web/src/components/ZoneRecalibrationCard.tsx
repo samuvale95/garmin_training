@@ -106,7 +106,7 @@ export function ZoneRecalibrationCard({ data, animate = true, delayMs = 0 }: Zon
         )}
 
         {/* Advice line */}
-        <p className="font-serif-italic" style={{ fontSize: 13.5, color: "var(--inchiostro-80)", margin: "8px 0 0", lineHeight: 1.45 }}>
+        <p className="font-serif-italic" style={{ fontSize: 13.5, color: "var(--ink-2)", margin: "8px 0 0", lineHeight: 1.45 }}>
           {data.advice}
         </p>
 

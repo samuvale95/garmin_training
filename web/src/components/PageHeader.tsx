@@ -8,11 +8,11 @@ import { RETURN_HISTORY_KEY } from "@/components/ContextLink";
 
 interface PageHeaderProps { backHref?: string; color?: string }
 
-function BackLink({ backHref, color = "var(--inchiostro)", contextual = false }: PageHeaderProps & { contextual?: boolean }) {
+function BackLink({ backHref, color, contextual = false }: PageHeaderProps & { contextual?: boolean }) {
   const router = useRouter();
   const href = backHref ?? "/today";
-  void color;
-  return <Link href={href} className="page-back" aria-label={backHref ? "Indietro" : "Torna a Oggi"} data-track="page-header.back" onClick={(event) => {
+  const isInverse = color === "var(--crema)" || color === "var(--ink-inverse)" || color === "#fff" || color === "#ffffff";
+  return <Link href={href} className="page-back" style={color ? { color } : undefined} data-inverse={isInverse ? "true" : undefined} aria-label={backHref ? "Indietro" : "Torna a Oggi"} data-track="page-header.back" onClick={(event) => {
     if (!contextual || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     try {
       const record = JSON.parse(sessionStorage.getItem(RETURN_HISTORY_KEY) ?? "null");
