@@ -455,17 +455,34 @@ def activate_draft(user_id,draft_id,expected_revision,validation_token,acknowled
         plan_id = "programma-"+draft["id"] if draft["mode"]=="new" else draft["target_plan_id"]
         race_goal = next((g for g in context["goals"] if g["id"]==draft.get("goal_id") and g["type"]=="race"),None)
         legacy_goal = {k:race_goal.get(k) for k in ("race_date","distance_km","name","target_time_seconds")} if race_goal else None
+        filename = (draft.get("inputs") or {}).get("file_name")
+        yaml_text = draft.get("original_yaml") or ""
+        now_iso = datetime.now(timezone.utc).isoformat()
+        sports = list(dict.fromkeys(s["sport"] for s in draft["sessions"]))
         if draft["mode"]=="new":
-            sports = list(dict.fromkeys(s["sport"] for s in draft["sessions"]))
-            cur.execute("""INSERT INTO user_training_plan(user_id,id,name,sports,is_active,goal,skeleton,yaml_text,imported_at)
-              VALUES(%s,%s,%s,%s,TRUE,%s,%s,%s,%s)""",
+            cur.execute("""INSERT INTO user_training_plan(user_id,id,name,sports,is_active,goal,skeleton,yaml_text,filename,imported_at)
+              VALUES(%s,%s,%s,%s,TRUE,%s,%s,%s,%s,%s)""",
               [user_id,plan_id,draft["name"],Jsonb(sports),Jsonb(legacy_goal) if legacy_goal else None,
-               Jsonb(draft["skeleton"]) if draft.get("skeleton") else None,draft.get("original_yaml") or "",datetime.now(timezone.utc).isoformat()])
+               Jsonb(draft["skeleton"]) if draft.get("skeleton") else None,yaml_text,filename,now_iso])
         else:
             # Existing metadata/goal is preserved. Changing its goal requires explicit goals UI.
-            cur.execute("UPDATE user_training_plan SET is_active=TRUE,updated_at=now() WHERE user_id=%s AND id=%s",[user_id,plan_id])
-            if draft.get("skeleton"):
-                cur.execute("UPDATE user_training_plan SET skeleton=%s WHERE user_id=%s AND id=%s",[Jsonb(draft["skeleton"]),user_id,plan_id])
+            merged_sports = sports
+            if draft["mode"]=="merge":
+                cur.execute("SELECT sports FROM user_training_plan WHERE user_id=%s AND id=%s",[user_id,plan_id])
+                existing = cur.fetchone()
+                existing_sports = existing["sports"] if existing and isinstance(existing.get("sports"),list) else []
+                merged_sports = list(dict.fromkeys([*existing_sports, *sports]))
+            cur.execute("""UPDATE user_training_plan
+              SET is_active=TRUE,
+                  sports=%s,
+                  yaml_text=CASE WHEN %s <> '' THEN %s ELSE yaml_text END,
+                  filename=COALESCE(%s, filename),
+                  imported_at=CASE WHEN %s <> '' THEN %s ELSE imported_at END,
+                  skeleton=COALESCE(%s, skeleton),
+                  updated_at=now()
+              WHERE user_id=%s AND id=%s""",
+              [Jsonb(merged_sports),yaml_text,yaml_text,filename,yaml_text,now_iso,
+               Jsonb(draft["skeleton"]) if draft.get("skeleton") else None,user_id,plan_id])
         for session in checked["impact"]["removed"]:
             cur.execute("DELETE FROM plan_session WHERE user_id=%s AND id=%s",[user_id,session["id"]])
         for position,session in enumerate(draft["sessions"]):

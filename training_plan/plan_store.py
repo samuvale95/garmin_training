@@ -151,8 +151,9 @@ def list_sessions(user_id: str, plan_id: str | None = None, only_active: bool = 
                 [user_id, plan_id],
             )
         elif only_active:
+            ps_columns = ", ".join(f"ps.{col.strip()}" for col in _COLUMNS.split(","))
             cur.execute(
-                f"""SELECT ps.id, ps.date, ps.position, ps.sport, ps.title, ps.description, ps.steps, ps.origin, ps.locked, ps.plan_id
+                f"""SELECT {ps_columns}
                     FROM plan_session ps
                     JOIN user_training_plan utp ON utp.user_id = ps.user_id AND utp.id = ps.plan_id
                     WHERE ps.user_id = %s AND utp.is_active = TRUE

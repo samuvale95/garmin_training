@@ -47,7 +47,7 @@ export function useCalendarAccess({ redirectWhenEmpty = true }: { redirectWhenEm
   // content over server HTML that says "loading" -- a hydration mismatch, and a full
   // client re-render of the tree. `isHydrated` is safe on its own for the same reason
   // this flag is: it too starts false on the client.
-  const ready = mounted && ((isHydrated && plan != null) || status.isFetched);
+  const ready = mounted && ((isHydrated && plan != null) || garminConnected || (isHydrated && status.isFetched));
 
   useEffect(() => {
     if (redirectWhenEmpty && ready && !plan && !garminConnected) router.replace("/import");

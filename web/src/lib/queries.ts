@@ -158,6 +158,12 @@ function subscribePlanHydration(onChange: () => void): () => void {
   return () => planHydrationListeners.delete(onChange);
 }
 
+export function resetPlanHydration(): void {
+  planHydrated = false;
+  planHydrationStarted = false;
+  for (const listener of planHydrationListeners) listener();
+}
+
 function restorePersistedPlanOnce(queryClient: ReturnType<typeof useQueryClient>): void {
   if (planHydrationStarted) return;
   planHydrationStarted = true;
@@ -177,9 +183,9 @@ function restorePersistedPlanOnce(queryClient: ReturnType<typeof useQueryClient>
       }
     })
     .catch(() => {
-      // Offline, or the request failed -- fall back to whatever this device already
-      // has. The next successful `writePlan` (or the next reload) reconciles with the
-      // server.
+      // Offline, or the request failed (e.g. transient auth/network error) -- allow the
+      // next mount to retry `/plan` instead of staying stuck empty for the whole session.
+      planHydrationStarted = false;
       if (local) applyPlanLocally(queryClient, local);
     })
     .finally(() => {

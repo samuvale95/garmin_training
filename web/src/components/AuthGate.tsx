@@ -1,9 +1,10 @@
 "use client";
 
-import { useEffect, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { BrandMark } from "@/components/motion/BrandMark";
 import { useSession } from "@/lib/auth";
+import { resetPlanHydration } from "@/lib/queries";
 
 const LOGIN_PATH = "/login";
 
@@ -27,6 +28,16 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const onLoginPage = pathname === LOGIN_PATH;
+  const prevUserIdRef = useRef<string | null | undefined>(undefined);
+
+  useEffect(() => {
+    if (loading) return;
+    const currentUserId = session?.user?.id ?? null;
+    if (prevUserIdRef.current !== undefined && prevUserIdRef.current !== currentUserId) {
+      resetPlanHydration();
+    }
+    prevUserIdRef.current = currentUserId;
+  }, [loading, session]);
 
   useEffect(() => {
     if (DEV_BYPASS || loading) return;

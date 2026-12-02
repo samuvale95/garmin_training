@@ -12,9 +12,9 @@ import { useScreenReady } from "@/lib/useScreenReady";
 
 export default function EntryPage() {
   const router = useRouter();
-  const { data: plan } = usePlanQuery();
+  const { data: plan, isHydrated } = usePlanQuery();
   const status = useGarminStatus();
-  useScreenReady(!!plan || !status.isPending);
+  useScreenReady(!!plan || (isHydrated && !status.isPending));
   const garminConnected = status.data?.connected ?? false;
   const animate = useMountOnce("entry");
 
@@ -32,11 +32,10 @@ export default function EntryPage() {
     router.prefetch("/week/programs/new?source=import");
   }, [router]);
 
-  // Wait for the first status check before deciding to show the welcome copy --
-  // otherwise an already-connected user briefly sees it while the check lands. Only the
-  // headline and CTA wait; the brand row is painted immediately, so the app never opens
-  // on a blank screen (this whole branch used to `return null`).
-  const decided = !plan && !garminConnected && !status.isPending;
+  // Wait for both the first plan check (Postgres) and the Garmin status check before
+  // showing the welcome copy -- otherwise a returning user with a saved plan and a
+  // disconnected Garmin session briefly (or permanently on empty localStorage) sees it.
+  const decided = isHydrated && !plan && !garminConnected && !status.isPending;
   if (!decided) {
     return (
       <div style={{ padding: "30px 22px 0", minHeight: "100dvh" }}>
