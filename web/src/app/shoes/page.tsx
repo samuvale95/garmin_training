@@ -33,71 +33,69 @@ function ShoesScreen() {
   const retired = shoes.filter((s) => s.retired);
 
   return (
-    <div style={{ padding: "24px 22px 40px" }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-        <PageHeader backHref={from} />
-        <span className="font-mono" style={{ fontSize: 12, color: "var(--inchiostro-50)" }}>da Strava</span>
+    <div className="detail stack">
+      <div className="detail-head">
+        <div className="detail-head-start">
+          <PageHeader backHref={from} />
+          <span className="detail-caption">da Strava</span>
+        </div>
       </div>
 
-      <WordIn active={animate} style={{ font: "600 30px/1.06 var(--font-sans)", letterSpacing: "-.03em", marginTop: 18 }}><ScreenSymbol className="heading-symbol" aria-hidden="true" />
+      <WordIn active={animate} as="h1" className="page-title" style={{ fontSize: 30, marginTop: 6 }}>
+        <ScreenSymbol className="heading-symbol" aria-hidden="true" />
         Usura scarpe
       </WordIn>
 
-      <p className="font-serif-italic" style={{ fontSize: 14.5, color: "var(--inchiostro-70)", maxWidth: 320, marginTop: 8 }}>
+      <p className="page-sub font-serif-italic" style={{ maxWidth: "46ch", margin: 0 }}>
         Ogni km svolto va sulla scarpa che hai segnato su Strava. Sopra i 600-700 km l&apos;ammortizzazione cede prima che te ne accorga.
       </p>
 
       {shoesQuery.isLoading && (
-        <p className="font-serif-italic" style={{ fontSize: 14, color: "var(--inchiostro-50)", marginTop: 20 }}>Carico le scarpe da Strava...</p>
+        <p className="font-serif-italic" style={{ fontSize: 14, color: "var(--ink-2)", marginTop: 12 }}>Carico le scarpe da Strava...</p>
       )}
 
       {!shoesQuery.isLoading && shoes.length === 0 && (
-        <p className="font-serif-italic" style={{ fontSize: 14, color: "var(--inchiostro-50)", marginTop: 20 }}>
-          Nessuna scarpa trovata su Strava. Aggiungine una nel tuo profilo Strava per vederla qui.
-        </p>
+        <div className="card">
+          <p className="card-text" style={{ margin: 0 }}>
+            Nessuna scarpa trovata su Strava. Aggiungine una nel tuo profilo Strava per vederla qui.
+          </p>
+        </div>
       )}
 
-      <div style={{ display: "flex", flexDirection: "column", gap: 14, marginTop: 20 }}>
+      <div className="stack" style={{ marginTop: 8 }}>
         {active.map((shoe, i) => (
           <ShoeCard key={shoe.id} shoe={shoe} highlight={shoe.wear_percent >= 100} delay={i * 100} active={animate} onRetire={() => retire.mutate(shoe.id)} retiring={retire.isPending && retire.variables === shoe.id} />
         ))}
       </div>
 
       {retired.length > 0 && (
-        <>
-          <p style={{ fontSize: 13, fontWeight: 600, color: "var(--inchiostro-70)", marginTop: 26 }}>
-            Archiviate
-          </p>
-          <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 10 }}>
+        <section className="section">
+          <div className="section-head">
+            <h2 className="section-title">Archiviate</h2>
+          </div>
+          <ul className="list">
             {retired.map((shoe) => (
-              <div key={shoe.id} style={{ background: "var(--sabbia)", borderRadius: "var(--radius-card)", padding: 14, display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, opacity: 0.75 }}>
-                <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
-                  <span style={{ fontSize: 14, fontWeight: 600 }}>{shoe.name}</span>
-                  <span className="font-mono" style={{ fontSize: 12, color: "var(--inchiostro-50)" }}>{shoe.distance_km.toFixed(0)} km</span>
-                </div>
+              <li key={shoe.id} className="row" style={{ justifyContent: "space-between", gap: 12 }}>
+                <span className="row-main">
+                  <span className="row-title" style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
+                    <span>{shoe.name}</span>
+                    <span className="badge">Ritirata</span>
+                  </span>
+                  <span className="row-meta font-mono">{shoe.distance_km.toFixed(0)} km</span>
+                </span>
                 <button data-track="shoes.onunretire"
                   type="button"
                   onClick={() => unretire.mutate(shoe.id)}
                   {...dis(unretire.isPending && unretire.variables === shoe.id, "in_caricamento")}
-                  className="tap-target press-soft"
-                  style={{
-                    flex: "none",
-                    background: "var(--crema-card)",
-                    border: "1px solid var(--border-airbnb)",
-                    borderRadius: "var(--radius-pill)",
-                    padding: "8px 14px",
-                    fontSize: 12.5,
-                    fontWeight: 600,
-                    color: "var(--inchiostro)",
-                    cursor: unretire.isPending ? "default" : "pointer",
-                  }}
+                  className="btn"
+                  data-size="sm"
                 >
                   Ripristina
                 </button>
-              </div>
+              </li>
             ))}
-          </div>
-        </>
+          </ul>
+        </section>
       )}
     </div>
   );
@@ -121,24 +119,21 @@ function ShoeCard({
   return (
     <SlideUp active={active} delayMs={delay}>
       <div
+        className="card"
         style={{
-          background: highlight ? "var(--rosa-avviso)" : "var(--crema-card)",
-          border: highlight ? "1px solid rgba(179,74,32,0.2)" : "1px solid var(--border-airbnb)",
-          boxShadow: "var(--shadow-airbnb-subtle)",
-          borderRadius: "var(--radius-card)",
-          padding: 16,
+          background: highlight ? "var(--danger-soft)" : undefined,
         }}
       >
-        <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between" }}>
-          <span style={{ fontSize: 15, fontWeight: 600, color: highlight ? "var(--rosso-testo)" : "var(--inchiostro)" }}>{shoe.name}</span>
-          <span className="font-mono" style={{ fontSize: 13, color: highlight ? "var(--rosso-avviso)" : "var(--inchiostro-50)" }}>
+        <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 10 }}>
+          <span className="card-title" style={{ color: highlight ? "var(--rosso-testo)" : undefined }}>{shoe.name}</span>
+          <span className="font-mono" style={{ fontSize: 13, color: highlight ? "var(--rosso-avviso)" : "var(--ink-2)" }}>
             {shoe.distance_km.toFixed(0)} km
           </span>
         </div>
         <div style={{ marginTop: 10 }}>
-          <BarGrow value={shoe.wear_percent / 100} color={highlight ? "var(--rosso-avviso)" : "var(--corallo)"} trackColor={highlight ? "var(--corallo-chiaro)" : "var(--sabbia-chip)"} active={active} delayMs={delay} />
+          <BarGrow value={shoe.wear_percent / 100} color={highlight ? "var(--rosso-avviso)" : "var(--accent)"} trackColor={highlight ? "var(--corallo-chiaro)" : "var(--surface-sunk)"} active={active} delayMs={delay} />
         </div>
-        <p style={{ fontSize: 12, color: highlight ? "var(--rosso-testo)" : "var(--inchiostro-50)", margin: "8px 0 0" }}>
+        <p className="card-meta" style={{ fontSize: 12, color: highlight ? "var(--rosso-testo)" : "var(--ink-2)", margin: "8px 0 0" }}>
           <DistanceIcon className="action-symbol" aria-hidden="true" />{shoe.wear_percent.toFixed(0)}% dei 700 km
           {shoe.weeks_remaining != null && ` · a questo ritmo si esauriscono in ${shoe.weeks_remaining} settiman${shoe.weeks_remaining === 1 ? "a" : "e"}`}
         </p>
@@ -146,19 +141,10 @@ function ShoeCard({
           type="button"
           onClick={onRetire}
           {...dis(retiring, "in_caricamento")}
-          className="tap-target"
-          style={{
-            marginTop: 12,
-            width: "100%",
-            background: "var(--sabbia-chip)",
-            border: "none",
-            borderRadius: "var(--radius-pill)",
-            padding: "10px 0",
-            fontSize: 13,
-            fontWeight: 600,
-            color: "var(--inchiostro-70)",
-            cursor: retiring ? "default" : "pointer",
-          }}
+          className="btn"
+          data-size="sm"
+          data-block
+          style={{ marginTop: 12 }}
         >
           Segna {shoe.name} come ritirata
         </button>

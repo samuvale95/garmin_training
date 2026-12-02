@@ -22,8 +22,8 @@ export default function StravaCallbackPage() {
 
 function CallbackFallback() {
   return (
-    <div style={{ minHeight: "100dvh", display: "flex", alignItems: "center", justifyContent: "center", padding: 22 }}>
-      <p className="font-serif-italic" style={{ fontSize: 15, color: "var(--inchiostro-70)" }}><SyncIcon className="action-symbol" aria-hidden="true" />Collegamento a Strava...</p>
+    <div className="page" data-width="reading" style={{ minHeight: "100dvh", display: "flex", alignItems: "center", justifyContent: "center" }}>
+      <p className="font-serif-italic" style={{ fontSize: 15, color: "var(--ink-2)" }}><SyncIcon className="action-symbol" aria-hidden="true" />Collegamento a Strava...</p>
     </div>
   );
 }
@@ -54,18 +54,18 @@ function StravaCallback() {
   }, [searchParams, connect, router]);
 
   return (
-    <div style={{ minHeight: "100dvh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: 22, gap: 14 }}>
+    <div className="page" data-width="reading" style={{ minHeight: "100dvh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", gap: 16 }}>
       {error ? (
-        <>
-          <p style={{ color: "var(--rosso-forte)", fontSize: 14, textAlign: "center" }} role="alert">
-            {error}
-          </p>
-          <div style={{ width: 200 }}>
-            <PrimaryButton data-track="connect-strava.callback.router-replace" onClick={() => router.replace("/settings")}>Torna alle impostazioni</PrimaryButton>
+        <div className="stack" style={{ width: "100%", maxWidth: 340 }}>
+          <div className="notice" data-tone="danger" role="alert">
+            <p>{error}</p>
           </div>
-        </>
+          <PrimaryButton data-track="connect-strava.callback.router-replace" onClick={() => router.replace("/settings")}>
+            Torna alle impostazioni
+          </PrimaryButton>
+        </div>
       ) : (
-        <p className="font-serif-italic" style={{ fontSize: 15, color: "var(--inchiostro-70)" }}>Collegamento a Strava...</p>
+        <p className="font-serif-italic" style={{ fontSize: 15, color: "var(--ink-2)" }}>Collegamento a Strava...</p>
       )}
     </div>
   );

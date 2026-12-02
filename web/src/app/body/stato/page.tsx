@@ -135,53 +135,52 @@ export default function DayStatePage() {
   const header = STATE_HEADER[verdict?.state ?? "sconosciuto"] ?? STATE_HEADER.sconosciuto;
 
   return (
-    <div style={{ padding: "22px 20px 40px" }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-        <PageHeader backHref="/today" />
-        <h1 style={{ font: "600 20px/1 var(--font-sans)", letterSpacing: "-.02em", margin: 0, flex: 1 }}><ScreenSymbol className="heading-symbol" aria-hidden="true" />Stato del giorno</h1>
+    <div className="detail stack">
+      <div className="detail-head">
+        <div className="detail-head-start">
+          <PageHeader backHref="/today" />
+          <h1 style={{ font: "600 20px/1.1 var(--font-sans)", letterSpacing: "-.02em", margin: 0 }}>
+            <ScreenSymbol className="heading-symbol" aria-hidden="true" />
+            Stato del giorno
+          </h1>
+        </div>
         {goal && (
-          <span className="font-mono" style={{ fontSize: 12, color: "var(--inchiostro-70)", background: "var(--sabbia-chip)", borderRadius: "var(--radius-pill)", padding: "6px 12px" }}>
+          <span className="badge font-mono">
             {countdownLabel(goal)}
           </span>
         )}
       </div>
 
       {verdictQuery.isPending || !verdict ? (
-        <div style={{ marginTop: 18, display: "flex", flexDirection: "column", gap: 10 }}>
-          <Skeleton height={150} radius={27} />
-          <Skeleton height={90} radius={22} />
+        <div className="stack">
+          <Skeleton height={150} radius={20} />
+          <Skeleton height={90} radius={20} />
         </div>
       ) : (
         <>
           <SlideUp
             active={animate}
             delayMs={80}
+            className="card"
             style={{
               background: header.background,
               border: header.border,
               color: header.color,
-              borderRadius: "var(--radius-card-lg)",
-              padding: 22,
-              marginTop: 18,
-              boxShadow: "var(--shadow-airbnb-subtle)",
             }}
           >
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
               <span
+                className="badge"
                 style={{
-                  fontSize: 12,
-                  fontWeight: 700,
                   background: header.badgeBg,
                   color: header.badgeColor,
-                  borderRadius: "var(--radius-pill)",
-                  padding: "4px 10px",
                 }}
               >
                 {header.overline}
               </span>
             </div>
             <p style={{ font: "700 24px/1.2 var(--font-sans)", letterSpacing: "-.02em", margin: "12px 0 0" }}>{verdict.headline}</p>
-            <p className="font-serif-italic" style={{ fontSize: 15, lineHeight: 1.4, margin: "10px 0 0", color: "var(--inchiostro-70)" }}>
+            <p className="font-serif-italic" style={{ fontSize: 15, lineHeight: 1.4, margin: "10px 0 0", color: "var(--ink-2)" }}>
               {/* Without a model the narrative falls back to the headline: never say it twice. */}
               {narrativeQuery.data?.text && narrativeQuery.data.text.trim() !== verdict.headline.trim()
                 ? narrativeQuery.data.text
@@ -190,9 +189,9 @@ export default function DayStatePage() {
           </SlideUp>
 
           {!verdict.has_data && (
-            <SlideUp active={animate} delayMs={140} style={{ background: "var(--crema-card)", borderRadius: "var(--radius-card)", padding: 18, marginTop: 12 }}>
-              <p style={{ fontWeight: 600, fontSize: 15, margin: 0 }}>Stanotte non ho letture</p>
-              <p className="font-serif-italic" style={{ fontSize: 14.5, color: "var(--inchiostro-70)", margin: "8px 0 0", lineHeight: 1.35 }}>
+            <SlideUp active={animate} delayMs={140} className="card">
+              <p className="card-title">Stanotte non ho letture</p>
+              <p className="card-text font-serif-italic">
                 Senza sonno e HRV non ho niente da leggere, e preferisco dirtelo invece di
                 inventarmi un giudizio. Se hai indossato l&apos;orologio, sincronizzalo e torna qui.
               </p>
@@ -202,9 +201,9 @@ export default function DayStatePage() {
           {verdict.signals.length > 0 && <SignalList signals={verdict.signals} animate={animate} />}
 
           {verdict.has_data && verdict.signals.length === 0 && (
-            <SlideUp active={animate} delayMs={160} style={{ background: "var(--crema-card)", borderRadius: "var(--radius-card)", padding: 18, marginTop: 12 }}>
-              <p style={{ fontWeight: 600, fontSize: 15, margin: 0 }}>Nessun segnale fuori posto</p>
-              <p className="font-serif-italic" style={{ fontSize: 14.5, color: "var(--inchiostro-70)", margin: "8px 0 0", lineHeight: 1.35 }}>
+            <SlideUp active={animate} delayMs={160} className="card">
+              <p className="card-title">Nessun segnale fuori posto</p>
+              <p className="card-text font-serif-italic">
                 Sonno, HRV, frequenza a riposo e stress sono tutti dentro le tue medie.
               </p>
             </SlideUp>
@@ -213,35 +212,38 @@ export default function DayStatePage() {
           <SessionBlock verdict={verdict} animate={animate} />
 
           {verdict.alternative && (
-            <SlideUp active={animate} delayMs={260} style={{ background: "var(--crema-card)", borderRadius: "var(--radius-card-lg)", padding: 18, marginTop: 12 }}>
-              <p className="font-mono" style={{ fontSize: 12, color: "var(--inchiostro-50)", margin: 0 }}>
-                in alternativa
-              </p>
-              <p style={{ font: "600 17px/1.25 var(--font-sans)", margin: "8px 0 0" }}>{verdict.alternative.label}</p>
-              <p className="font-serif-italic" style={{ fontSize: 14.5, color: "var(--inchiostro-70)", margin: "6px 0 0", lineHeight: 1.35 }}>
-                {verdict.alternative.detail}
-              </p>
-              {verdict.phase && (
-                <p className="font-mono" style={{ fontSize: 12, color: "var(--inchiostro-35)", margin: "8px 0 0" }}>
-                  {goal ? `${goalTitle(goal)} ${countdownLabel(goal)} · ${verdict.phase}` : verdict.phase}
+            <SlideUp active={animate} delayMs={260} className="card stack">
+              <div>
+                <p className="font-mono" style={{ fontSize: 12, color: "var(--ink-2)", margin: 0 }}>
+                  in alternativa
                 </p>
-              )}
+                <p style={{ font: "600 17px/1.25 var(--font-sans)", margin: "8px 0 0" }}>{verdict.alternative.label}</p>
+                <p className="card-text font-serif-italic" style={{ fontSize: 14.5 }}>
+                  {verdict.alternative.detail}
+                </p>
+                {verdict.phase && (
+                  <p className="font-mono" style={{ fontSize: 12, color: "var(--ink-2)", margin: "8px 0 0" }}>
+                    {goal ? `${goalTitle(goal)} ${countdownLabel(goal)} · ${verdict.phase}` : verdict.phase}
+                  </p>
+                )}
+              </div>
 
               {applied ? (
-                <p style={{ background: "var(--verde)", color: "var(--verde-testo)", borderRadius: "var(--radius-card)", padding: "12px 14px", fontSize: 13.5, fontWeight: 600, margin: "14px 0 0" }}>
-                  Fatto, il piano è aggiornato.
-                </p>
+                <div className="notice" data-tone="ok">
+                  <p>Fatto, il piano è aggiornato.</p>
+                </div>
               ) : todayId ? (
                 <button data-track="body.stato.applyalternative"
                   type="button"
                   onClick={() => applyAlternative(verdict)}
-                  className="press-soft"
-                  style={{ width: "100%", background: "var(--inchiostro)", color: "var(--crema)", border: "none", borderRadius: "var(--radius-pill)", padding: "15px 22px", marginTop: 16, fontSize: 15, fontWeight: 600, cursor: "pointer" }}
+                  className="btn"
+                  data-variant="primary"
+                  data-block
                 >
                   <CheckIcon className="action-symbol" aria-hidden="true" />Applica al piano
                 </button>
               ) : (
-                <p style={{ fontSize: 12.5, color: "var(--inchiostro-50)", margin: "14px 0 0", lineHeight: 1.4 }}>
+                <p className="field-hint" style={{ fontSize: 12.5, color: "var(--ink-2)", margin: 0, lineHeight: 1.4 }}>
                   Questa seduta arriva dal calendario Garmin, non dal piano: la modifica te la
                   lascio fare da Settimana.
                 </p>
@@ -253,25 +255,25 @@ export default function DayStatePage() {
               no race there is no phase, so it falls back to a generic easy day. Saying
               so where the weaker proposal is, rather than as a banner somewhere else. */}
           {!goal && (access.plan || access.garminConnected) && (
-            <SlideUp active={animate} delayMs={300} style={{ marginTop: 12 }}>
-              <Link data-track="body.stato.settings-goal"
-                href="/week/goals"
-                className="press-soft"
-                style={{ display: "flex", alignItems: "center", gap: 12, background: "var(--sabbia)", border: "1px dashed var(--inchiostro-35)", borderRadius: "var(--radius-card)", padding: "15px 18px", textDecoration: "none", color: "inherit" }}
-              >
-                <div style={{ flex: 1 }}>
-                  <p style={{ font: "600 15.5px/1.2 var(--font-sans)", margin: 0 }}>Non so per che gara ti alleni</p>
-                  <p className="font-serif-italic" style={{ fontSize: 14, color: "var(--inchiostro-70)", margin: "6px 0 0", lineHeight: 1.35 }}>
-                    Con una data e una distanza so a che punto della preparazione sei, e l&apos;alternativa
-                    che ti propongo cambia di conseguenza.
-                  </p>
-                </div>
-                <ChevronRight size={18} style={{ color: "var(--inchiostro-50)", flex: "none" }} />
-              </Link>
+            <SlideUp active={animate} delayMs={300}>
+              <ul className="list">
+                <li>
+                  <Link data-track="body.stato.settings-goal" href="/week/goals" className="row">
+                    <span className="row-main">
+                      <span className="row-title">Non so per che gara ti alleni</span>
+                      <span className="row-meta font-serif-italic">
+                        Con una data e una distanza so a che punto della preparazione sei, e l&apos;alternativa
+                        che ti propongo cambia di conseguenza.
+                      </span>
+                    </span>
+                    <span className="row-end"><ChevronRight size={18} /></span>
+                  </Link>
+                </li>
+              </ul>
             </SlideUp>
           )}
 
-          <p style={{ fontSize: 12, color: "var(--inchiostro-35)", margin: "18px 0 0", lineHeight: 1.45 }}>
+          <p className="field-hint" style={{ fontSize: 12, color: "var(--ink-2)", margin: "8px 0 0", lineHeight: 1.45 }}>
             Ogni numero qui sopra è una misura del tuo orologio confrontata con la tua media:
             puoi rifarlo a mano. Orientamento sportivo generale, non un consiglio clinico.
           </p>
@@ -280,8 +282,8 @@ export default function DayStatePage() {
             <button data-track="body.stato.router-push"
               type="button"
               onClick={() => router.push("/body")}
-              className="press-soft"
-              style={{ width: "100%", background: "var(--sabbia)", border: "none", borderRadius: "var(--radius-pill)", padding: "14px 22px", marginTop: 14, fontSize: 14.5, fontWeight: 600, cursor: "pointer", color: "var(--inchiostro)" }}
+              className="btn"
+              data-block
             >
               Vedi tutti i dati del corpo
             </button>
@@ -294,11 +296,13 @@ export default function DayStatePage() {
 
 function SignalList({ signals, animate }: { signals: DaySignal[]; animate: boolean }) {
   return (
-    <div style={{ marginTop: 18 }}>
-      <span style={{ fontSize: 12, fontWeight: 700, color: "var(--inchiostro-50)" }}>
-        <WatchIcon className="action-symbol" aria-hidden="true" />Cosa ho letto
-      </span>
-      <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 10 }}>
+    <section className="section">
+      <div className="section-head">
+        <h2 className="section-title" style={{ display: "flex", alignItems: "center", gap: 6 }}>
+          <WatchIcon className="action-symbol" aria-hidden="true" />Cosa ho letto
+        </h2>
+      </div>
+      <ul className="list">
         {signals.map((signal, i) => {
           const style = SEVERITY_STYLE[signal.severity] ?? SEVERITY_STYLE.info;
           return (
@@ -306,21 +310,23 @@ function SignalList({ signals, animate }: { signals: DaySignal[]; animate: boole
               key={signal.key}
               active={animate}
               delayMs={160 + i * 50}
+              as="li"
               row
-              style={{ background: "var(--crema-card)", borderRadius: "var(--radius-row)", padding: "13px 16px" }}
+              className="row"
+              style={{ flexDirection: "column", alignItems: "stretch", gap: 4 }}
             >
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
-                <p style={{ fontWeight: 600, fontSize: 14.5, margin: 0 }}>{signal.label}</p>
-                <span style={{ background: style.background, color: style.color, borderRadius: "var(--radius-pill)", padding: "3px 10px", fontSize: 12, fontWeight: 700, flex: "none" }}>
+                <span className="row-title">{signal.label}</span>
+                <span className="badge" style={{ background: style.background, color: style.color }}>
                   {style.label}
                 </span>
               </div>
-              <p className="font-mono" style={{ fontSize: 12, color: "var(--inchiostro-50)", margin: "5px 0 0" }}>{signal.detail}</p>
+              <p className="font-mono row-meta" style={{ fontSize: 12, margin: 0 }}>{signal.detail}</p>
             </SlideUp>
           );
         })}
-      </div>
-    </div>
+      </ul>
+    </section>
   );
 }
 
@@ -333,16 +339,16 @@ const DEMAND_LABEL: Record<string, string> = {
 
 function SessionBlock({ verdict, animate }: { verdict: DayVerdict; animate: boolean }) {
   return (
-    <SlideUp active={animate} delayMs={220} style={{ background: "var(--sabbia)", borderRadius: "var(--radius-card)", padding: 18, marginTop: 12 }}>
-      <p className="font-mono" style={{ fontSize: 12, color: "var(--inchiostro-50)", margin: 0 }}>
+    <SlideUp active={animate} delayMs={220} className="card" style={{ background: "var(--surface-sunk)" }}>
+      <p className="font-mono" style={{ fontSize: 12, color: "var(--ink-2)", margin: 0 }}>
         <CalendarIcon className="action-symbol" aria-hidden="true" />oggi in programma
       </p>
       <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 10, marginTop: 7 }}>
-        <p style={{ font: "600 16px/1.25 var(--font-sans)", margin: 0 }}>
+        <p className="card-title">
           {verdict.session_title ?? "Niente, è un giorno di riposo"}
         </p>
         {verdict.session_demand && (
-          <span className="font-mono" style={{ fontSize: 12.5, color: "var(--inchiostro-50)", flex: "none" }}>
+          <span className="font-mono" style={{ fontSize: 12.5, color: "var(--ink-2)", flex: "none" }}>
             {DEMAND_LABEL[verdict.session_demand] ?? verdict.session_demand}
           </span>
         )}

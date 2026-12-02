@@ -61,97 +61,101 @@ export default function RateLimitPage() {
   }
 
   return (
-    <div style={{ minHeight: "100dvh", background: "var(--rosa-avviso)", padding: "24px 22px", display: "flex", flexDirection: "column" }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <PageHeader color="var(--rosso-forte)" />
-          <BrandMark height={22} color="var(--rosso-forte)" forceStatic stillZone />
+    <div style={{ minHeight: "100dvh", background: "var(--rosa-avviso)" }}>
+      <div className="page stack" data-width="reading" style={{ minHeight: "100dvh", paddingTop: 24, paddingBottom: 24 }}>
+        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+            <PageHeader color="var(--rosso-forte)" />
+            <BrandMark height={22} color="var(--rosso-forte)" forceStatic stillZone />
+          </div>
+          <span className="badge" data-tone="danger">fermo · non insisto</span>
         </div>
-        <span style={{ fontSize: 12, color: "var(--rosso-testo)", fontWeight: 600 }}>fermo · non insisto</span>
-      </div>
 
-      <h1 style={{ font: "600 26px/1.1 var(--font-sans)", color: "var(--rosso-testo)", letterSpacing: "-.03em", margin: "20px 0 16px" }}><ScreenSymbol className="heading-symbol" aria-hidden="true" />
-        Aspetto io, così non peggiora
-      </h1>
+        <h1 className="page-title" style={{ color: "var(--rosso-testo)", fontSize: 28, marginTop: 8 }}>
+          <ScreenSymbol className="heading-symbol" aria-hidden="true" />
+          Aspetto io, così non peggiora
+        </h1>
 
-      <div style={{ background: "var(--crema-card)", borderRadius: "var(--radius-card-lg)", padding: 20 }}>
-        <p style={{ fontSize: 12, color: "var(--inchiostro-50)", margin: "0 0 10px" }}>
-          Riprovo tra
-        </p>
-        <p className="font-mono" style={{ fontSize: 50, margin: "0 0 14px", letterSpacing: "-.02em" }}>
-          {String(minutes).padStart(2, "0")}
-          <span className="anim-tick">:</span>
-          {String(seconds).padStart(2, "0")}
-        </p>
-        <div style={{ height: 6, borderRadius: 100, background: "var(--corallo-chiaro)", overflow: "hidden" }}>
-          <div style={{ height: "100%", width: `${Math.max(0, Math.min(100, progress * 100))}%`, background: "var(--rosso-avviso)", borderRadius: 100 }} />
+        <div className="card">
+          <p className="stat-label" style={{ margin: "0 0 8px" }}>
+            Riprovo tra
+          </p>
+          <p className="font-mono" style={{ fontSize: 50, margin: "0 0 14px", letterSpacing: "-.02em", lineHeight: 1 }}>
+            {String(minutes).padStart(2, "0")}
+            <span className="anim-tick">:</span>
+            {String(seconds).padStart(2, "0")}
+          </p>
+          <div style={{ height: 6, borderRadius: 100, background: "var(--surface-sunk)", overflow: "hidden" }}>
+            <div style={{ height: "100%", width: `${Math.max(0, Math.min(100, progress * 100))}%`, background: "var(--rosso-avviso)", borderRadius: 100 }} />
+          </div>
+          <p className="card-text" style={{ marginTop: 14 }}>
+            {data?.reason === "auth_failed"
+              ? "I tentativi di accesso precedenti non sono riusciti e Passo sta aspettando prima di riprovare, così Garmin non prolunga il blocco sull’indirizzo IP."
+              : "Garmin o Cloudflare hanno limitato temporaneamente i tentativi di accesso da questo server/IP (anche se le credenziali sono corrette). Ogni tentativo in più allunga il blocco: per questo non riprovo prima del tempo."}
+          </p>
         </div>
-        <p style={{ fontSize: 12, color: "var(--inchiostro-50)", marginTop: 14, lineHeight: 1.5 }}>
-          {data?.reason === "auth_failed"
-            ? "I tentativi di accesso precedenti non sono riusciti e Passo sta aspettando prima di riprovare, così Garmin non prolunga il blocco sull’indirizzo IP."
-            : "Garmin o Cloudflare hanno limitato temporaneamente i tentativi di accesso da questo server/IP (anche se le credenziali sono corrette). Ogni tentativo in più allunga il blocco: per questo non riprovo prima del tempo."}
-        </p>
-      </div>
 
-      <div style={{ background: "var(--corallo-chiaro)", borderRadius: "var(--radius-card)", padding: 16, marginTop: 12 }}>
-        <p style={{ fontWeight: 600, fontSize: 13, margin: "0 0 6px", color: "var(--corallo-testo)" }}>Cosa puoi fare adesso</p>
-        <p style={{ fontSize: 12, color: "var(--corallo-testo)", margin: 0, lineHeight: 1.5 }}>
-          Controlla la password sul sito di Garmin da un altro dispositivo. Se l&apos;hai cambiata, aggiornala qui: il conto alla rovescia resta, ma al primo tentativo utile entriamo.
-        </p>
-        {showPasswordField ? (
-          <div style={{ marginTop: 10 }}>
-            <input
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="nuova password"
-              style={{
-                width: "100%",
-                border: "none",
-                borderBottom: "1.5px solid var(--corallo-testo)",
-                background: "transparent",
-                fontFamily: "var(--font-dm-mono)",
-                fontSize: 14,
-                padding: "4px 0 8px",
-                color: "var(--corallo-testo)",
-                boxSizing: "border-box",
-              }}
-            />
-            {retryError && (
-              <p style={{ fontSize: 12, color: "var(--rosso-forte)", margin: "6px 0 0" }} role="alert">{retryError}</p>
+        <div className="notice" data-tone="warn" style={{ alignItems: "flex-start" }}>
+          <div className="stack" style={{ width: "100%", gap: 8 }}>
+            <strong style={{ display: "block" }}>Cosa puoi fare adesso</strong>
+            <p style={{ margin: 0 }}>
+              Controlla la password sul sito di Garmin da un altro dispositivo. Se l&apos;hai cambiata, aggiornala qui: il conto alla rovescia resta, ma al primo tentativo utile entriamo.
+            </p>
+            {showPasswordField ? (
+              <div className="stack" style={{ gap: 8 }}>
+                <label className="field">
+                  <span>Nuova password Garmin</span>
+                  <input
+                    type="password"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="nuova password"
+                    style={{ fontFamily: "var(--font-dm-mono)" }}
+                  />
+                </label>
+                {retryError && (
+                  <div className="notice" data-tone="danger" role="alert">
+                    <p>{retryError}</p>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div>
+                <button data-track="rate-limit.setshowpasswordfield"
+                  type="button"
+                  onClick={() => setShowPasswordField(true)}
+                  className="btn"
+                  data-size="sm"
+                >
+                  Aggiorna la password
+                </button>
+              </div>
             )}
           </div>
-        ) : (
-          <button data-track="rate-limit.setshowpasswordfield"
-            type="button"
-            onClick={() => setShowPasswordField(true)}
-            className="tap-target"
-            style={{ background: "none", border: "none", color: "var(--corallo-testo)", fontWeight: 600, fontSize: 12, marginTop: 8, padding: 0, cursor: "pointer" }}
-          >
-            Aggiorna la password
-          </button>
-        )}
+        </div>
+
+        <div className="notice" data-tone="ok">
+          <div>
+            <strong style={{ display: "block", marginBottom: 4 }}>Il piano è al sicuro</strong>
+            <p style={{ margin: 0 }}>
+              {remainingSessions != null && latestJob
+                ? `Le ${numberToItalianWords(latestJob.succeeded)} sessioni già scritte restano sul calendario. Riprendo dalle ${numberToItalianWords(remainingSessions)} mancanti.`
+                : "Le sessioni già scritte restano sul calendario."}
+            </p>
+          </div>
+        </div>
+
+        <div style={{ flex: 1 }} />
+
+        <PrimaryButton data-track="rate-limit.retrynow"
+          state={remaining && remaining > 0 ? "disabled" : connect.isPending ? "loading" : "idle"}
+          onClick={retryNow}
+          background="var(--rosso-forte)"
+          textColor="var(--crema)"
+        >
+          {remaining && remaining > 0 ? `Riprova tra ${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}` : "Riprova ora"}
+        </PrimaryButton>
       </div>
-
-      <div style={{ background: "var(--verde-chiaro)", borderRadius: "var(--radius-card)", padding: 16, marginTop: 10 }}>
-        <p style={{ fontWeight: 600, fontSize: 13, margin: "0 0 4px", color: "var(--verde-testo)" }}>Il piano è al sicuro</p>
-        <p style={{ fontSize: 12, margin: 0, color: "var(--verde-testo)" }}>
-          {remainingSessions != null && latestJob
-            ? `Le ${numberToItalianWords(latestJob.succeeded)} sessioni già scritte restano sul calendario. Riprendo dalle ${numberToItalianWords(remainingSessions)} mancanti.`
-            : "Le sessioni già scritte restano sul calendario."}
-        </p>
-      </div>
-
-      <div style={{ flex: 1 }} />
-
-      <PrimaryButton data-track="rate-limit.retrynow"
-        state={remaining && remaining > 0 ? "disabled" : connect.isPending ? "loading" : "idle"}
-        onClick={retryNow}
-        background="var(--rosso-forte)"
-        textColor="var(--crema)"
-      >
-        {remaining && remaining > 0 ? `Riprova tra ${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}` : "Riprova ora"}
-      </PrimaryButton>
     </div>
   );
 }

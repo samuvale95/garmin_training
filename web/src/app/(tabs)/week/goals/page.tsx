@@ -184,8 +184,8 @@ function GoalCard({goal,programs,onEdit}:{goal:TrainingGoal;programs:Array<{id:s
         <details className="menu">
           <summary className="btn" data-size="sm" data-variant="quiet" data-track="goals.more">Altro</summary>
           <div className="menu-panel">
-            {goal.status==="active"&&<button type="button" className="btn" data-size="sm" data-variant="quiet" data-track="goals.archive" {...dis(save.isPending,"in_caricamento")} onClick={()=>save.mutate({id:goal.id,body:{expected_revision:goal.revision,status:"archived"}})}>Archivia</button>}
-            <button type="button" className="btn" data-size="sm" data-variant="quiet" style={{color:"var(--rosso-avviso)"}} data-track="goals.delete" {...dis(del.isPending,"in_caricamento")} onClick={()=>setConfirmDelete(true)}><TrashIcon aria-hidden="true" />Elimina obiettivo</button>
+            {goal.status==="active"&&<button type="button" data-track="goals.archive" {...dis(save.isPending,"in_caricamento")} onClick={()=>save.mutate({id:goal.id,body:{expected_revision:goal.revision,status:"archived"}})}>Archivia</button>}
+            <button type="button" style={{color:"var(--danger)"}} data-track="goals.delete" {...dis(del.isPending,"in_caricamento")} onClick={()=>setConfirmDelete(true)}><span style={{display:"inline-flex",alignItems:"center",gap:8}}><TrashIcon size={15} aria-hidden="true" />Elimina obiettivo</span></button>
           </div>
         </details>
       </div>

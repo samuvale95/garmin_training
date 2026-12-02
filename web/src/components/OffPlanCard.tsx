@@ -56,7 +56,7 @@ export function OffPlanCard({ activity }: { activity: StoredActivity; animate?: 
         <span className="session-card-meta">{details.join(" · ")}</span>
         {confirmDelete && (
           <div className="confirm-strip" role="alertdialog" aria-label="Conferma eliminazione attività manuale">
-            <span>Eliminare questa attività inserita manualmente?</span>
+            <p>Eliminare questa attività inserita manualmente?</p>
             <button
               type="button"
               className="btn"

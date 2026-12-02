@@ -29,64 +29,64 @@ export default function ConnectStravaPage() {
   }
 
   return (
-    <div style={{ padding: "30px 22px 0", display: "flex", flexDirection: "column", minHeight: "100dvh" }}>
+    <div className="page" data-width="reading" style={{ minHeight: "100dvh", paddingTop: 24, display: "flex", flexDirection: "column" }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
         <PageHeader backHref="/settings" />
         <Avatar size={30} />
       </div>
 
-      <WordIn active={animate} style={{ font: "600 32px/1.05 var(--font-sans)", letterSpacing: "-.035em", marginTop: 20 }}><ScreenSymbol className="heading-symbol" aria-hidden="true" />
+      <WordIn active={animate} as="h1" className="page-title" style={{ marginTop: 20 }}>
+        <ScreenSymbol className="heading-symbol" aria-hidden="true" />
         Collega Strava
       </WordIn>
 
-      <SlideUp active={animate} delayMs={120} className="font-serif-italic" style={{ fontSize: 16, color: "var(--inchiostro-70)", maxWidth: 300, marginTop: 8 }}>
+      <SlideUp active={animate} delayMs={120} className="page-sub font-serif-italic" style={{ maxWidth: 340 }}>
         Strava è facoltativo: aggiunge attività e dati che puoi confrontare con il piano, anche se usi già Garmin.
       </SlideUp>
 
-      <SlideUp
-        active={animate}
-        delayMs={220}
-        style={{ background: "var(--crema-card)", borderRadius: "var(--radius-card-lg)", padding: 18, marginTop: 22, display: "flex", flexDirection: "column", gap: 14 }}
-      >
-        <InfoRow title="Colma le lacune del piano">
-          Le attività importate da Strava si affiancano alle sedute pianificate. Anche Garmin può fornire attività e dati degli allenamenti.
-        </InfoRow>
-        <div style={{ height: 1, background: "var(--sabbia-bordo)" }} />
-        <InfoRow title="Sola lettura">
-          Non scrivo niente su Strava. Leggo solo le attività per confrontarle col piano.
-        </InfoRow>
+      <SlideUp active={animate} delayMs={220} style={{ marginTop: 22 }}>
+        <ul className="list">
+          <li>
+            <div className="row" style={{ alignItems: "flex-start" }}>
+              <div className="row-main">
+                <span className="row-title">Colma le lacune del piano</span>
+                <span className="row-meta">Le attività importate da Strava si affiancano alle sedute pianificate. Anche Garmin può fornire attività e dati degli allenamenti.</span>
+              </div>
+            </div>
+          </li>
+          <li>
+            <div className="row" style={{ alignItems: "flex-start" }}>
+              <div className="row-main">
+                <span className="row-title">Sola lettura</span>
+                <span className="row-meta">Non scrivo niente su Strava. Leggo solo le attività per confrontarle col piano.</span>
+              </div>
+            </div>
+          </li>
+        </ul>
       </SlideUp>
 
       {error && (
-        <p style={{ color: "var(--rosso-forte)", fontSize: 13, marginTop: 16 }} role="alert">
-          {error}
-        </p>
+        <div className="notice" data-tone="danger" style={{ marginTop: 16 }} role="alert">
+          <p>{error}</p>
+        </div>
       )}
 
       <div style={{ flex: 1 }} />
 
-      <SlideUp active={animate} delayMs={340} style={{ paddingBottom: 24, display: "flex", flexDirection: "column", gap: 12 }}>
+      <SlideUp active={animate} delayMs={340} className="stack" style={{ paddingBottom: 24, paddingTop: 20 }}>
         <PrimaryButton data-track="connect-strava.handleauthorize" state={authorize.isPending ? "loading" : "idle"} onClick={handleAuthorize}>
           Autorizza Strava
         </PrimaryButton>
         <button data-track="connect-strava.router-push"
           type="button"
           onClick={() => router.push("/settings")}
-          className="tap-target"
-          style={{ background: "none", border: "none", color: "var(--inchiostro-50)", fontSize: 13, cursor: "pointer" }}
+          className="btn"
+          data-variant="quiet"
+          data-block
         >
           Non ora
         </button>
       </SlideUp>
-    </div>
-  );
-}
-
-function InfoRow({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <div>
-      <p style={{ fontWeight: 600, fontSize: 14, margin: "0 0 4px" }}>{title}</p>
-      <p style={{ fontSize: 13, color: "var(--inchiostro-70)", margin: 0, lineHeight: 1.5 }}>{children}</p>
     </div>
   );
 }

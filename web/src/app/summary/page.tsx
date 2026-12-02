@@ -49,20 +49,23 @@ function SummaryContent() {
   const canGoForward = !!shown && shown < thisMonday();
 
   return (
-    <div style={{ padding: "24px 22px 40px" }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-        <PageHeader backHref="/today" />
-        <span style={{ fontSize: 13, color: "var(--inchiostro-50)" }}>resoconto</span>
+    <div className="detail stack">
+      <div className="detail-head">
+        <div className="detail-head-start">
+          <PageHeader backHref="/today" />
+          <span className="detail-caption">resoconto</span>
+        </div>
       </div>
 
-      <WordIn active={animate} as="h1" style={{ font: "600 30px/1.06 var(--font-sans)", letterSpacing: "-.03em", margin: "16px 0 4px" }}><ScreenSymbol className="heading-symbol" aria-hidden="true" />
+      <WordIn active={animate} as="h1" className="page-title" style={{ fontSize: 30 }}>
+        <ScreenSymbol className="heading-symbol" aria-hidden="true" />
         La tua settimana
       </WordIn>
-      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 16 }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
         <NavButton label="Settimana precedente" disabled={!shown} onClick={() => shown && setMonday(shiftDateKey(shown, -7))}>
           <ChevronLeft size={16} />
         </NavButton>
-        <span className="font-mono" style={{ fontSize: 13, color: "var(--inchiostro-70)", minWidth: 120, textAlign: "center" }}>
+        <span className="font-mono" style={{ fontSize: 13, color: "var(--ink-2)", minWidth: 120, textAlign: "center" }}>
           {summary.data ? rangeLabel(summary.data.monday, summary.data.sunday) : "…"}
         </span>
         <NavButton label="Settimana successiva" disabled={!canGoForward} onClick={() => shown && setMonday(shiftDateKey(shown, 7))}>
@@ -71,11 +74,11 @@ function SummaryContent() {
       </div>
 
       {summary.isPending ? (
-        <Skeleton height={180} radius={27} />
+        <Skeleton height={180} radius={20} />
       ) : summary.isError || !summary.data ? (
-        <p role="alert" className="font-serif-italic" style={{ fontSize: 14.5, color: "var(--inchiostro-70)" }}>
-          Non sono riuscito a leggere la settimana. Riprova fra un momento.
-        </p>
+        <div className="notice" data-tone="danger" role="alert">
+          <p>Non sono riuscito a leggere la settimana. Riprova fra un momento.</p>
+        </div>
       ) : (
         <SummaryBody data={summary.data} narrative={narrative.data?.source === "model" ? narrative.data.text : null} animate={animate} />
       )}
@@ -91,11 +94,11 @@ function SummaryBody({ data, narrative, animate }: { data: WeekSummary; narrativ
   const efforts = EFFORT_LABELS.filter(([key]) => data.efforts[key]);
 
   return (
-    <>
-      <SlideUp active={animate} delayMs={80} style={{ background: "var(--inchiostro)", color: "var(--crema)", borderRadius: "var(--radius-card-lg)", padding: 22 }}>
+    <div className="stack">
+      <SlideUp active={animate} delayMs={80} className="card" style={{ background: "var(--inchiostro)", color: "var(--crema)" }}>
         <p style={{ font: "600 20px/1.25 var(--font-sans)", margin: 0 }}>{data.headline}</p>
         {narrative && (
-          <p style={{ fontSize: 15, lineHeight: 1.4, margin: "12px 0 0", color: "var(--crema)", opacity: 0.95 }}>
+          <p style={{ fontSize: 15, lineHeight: 1.4, margin: "12px 0 0", color: "var(--crema)" }}>
             {narrative}
           </p>
         )}
@@ -106,18 +109,18 @@ function SummaryBody({ data, narrative, animate }: { data: WeekSummary; narrativ
         )}
       </SlideUp>
 
-      <div style={{ display: "flex", gap: 9, marginTop: 12 }}>
+      <div className="stats" style={{ gridTemplateColumns: "repeat(3, minmax(0, 1fr))" }}>
         <Figure label={planFigure.label} value={planFigure.value} />
         <Figure label="Minuti di corsa" value={String(data.done_minutes)} />
         <Figure label="Settimane di fila" value={String(data.streak_weeks)} accent />
       </div>
 
       {data.highlights.length > 0 && (
-        <SlideUp active={animate} delayMs={160} style={{ marginTop: 16 }}>
+        <SlideUp active={animate} delayMs={160} className="card">
           <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column", gap: 8 }}>
             {data.highlights.map((line) => (
               <li key={line} style={{ fontSize: 14, lineHeight: 1.4, paddingLeft: 14, position: "relative" }}>
-                <span aria-hidden="true" style={{ position: "absolute", left: 0, top: 8, width: 6, height: 6, borderRadius: "50%", background: "var(--corallo)" }} />
+                <span aria-hidden="true" style={{ position: "absolute", left: 0, top: 8, width: 6, height: 6, borderRadius: "50%", background: "var(--accent)" }} />
                 {line}
               </li>
             ))}
@@ -125,10 +128,10 @@ function SummaryBody({ data, narrative, animate }: { data: WeekSummary; narrativ
         </SlideUp>
       )}
 
-      <SlideUp active={animate} delayMs={220} style={{ background: "var(--crema-card)", border: "1px solid var(--border-airbnb)", boxShadow: "var(--shadow-airbnb-subtle)", borderRadius: "var(--radius-card)", padding: 14, marginTop: 16 }}>
-        <p style={{ font: "500 11.5px var(--font-sans)", color: "var(--inchiostro-50)", margin: 0 }}><HeartIcon className="action-symbol" aria-hidden="true" />Sensazioni</p>
+      <SlideUp active={animate} delayMs={220} className="card">
+        <p style={{ font: "600 12px var(--font-sans)", color: "var(--ink-2)", margin: 0 }}><HeartIcon className="action-symbol" aria-hidden="true" />Sensazioni</p>
         {data.checkin_days === 0 ? (
-          <p style={{ fontSize: 13.5, margin: "6px 0 0", color: "var(--inchiostro-70)" }}>
+          <p className="card-text" style={{ marginTop: 6 }}>
             Nessun check-in questa settimana: bastano due tocchi dopo l&apos;allenamento, su Oggi.
           </p>
         ) : (
@@ -143,7 +146,7 @@ function SummaryBody({ data, narrative, animate }: { data: WeekSummary; narrativ
                 Dolore {pain.area ? `(${pain.area})` : ""} {formatWeekday(pain.date)}
               </p>
             ))}
-            <p className="font-mono" style={{ fontSize: 12, color: "var(--inchiostro-50)", margin: "8px 0 0" }}>
+            <p className="font-mono" style={{ fontSize: 12, color: "var(--ink-2)", margin: "8px 0 0" }}>
               {data.checkin_days} {data.checkin_days === 1 ? "giorno" : "giorni"} con check-in
             </p>
           </>
@@ -151,14 +154,14 @@ function SummaryBody({ data, narrative, animate }: { data: WeekSummary; narrativ
       </SlideUp>
 
       {(data.week_points !== 0 || data.badges.length > 0) && (
-        <SlideUp active={animate} delayMs={250} style={{ background: "var(--crema-card)", border: "1px solid var(--border-airbnb)", boxShadow: "var(--shadow-airbnb-subtle)", borderRadius: "var(--radius-card)", padding: 14, marginTop: 12 }}>
+        <SlideUp active={animate} delayMs={250} className="card">
           <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between" }}>
-            <p style={{ font: "500 11.5px var(--font-sans)", color: "var(--inchiostro-50)", margin: 0 }}>Punti Disciplina</p>
+            <p style={{ font: "600 12px var(--font-sans)", color: "var(--ink-2)", margin: 0 }}>Punti Disciplina</p>
             <p style={{ font: "600 20px/1 var(--font-sans)", margin: 0 }}>{data.week_points}</p>
           </div>
           <ul style={{ listStyle: "none", padding: 0, margin: "8px 0 0", display: "flex", flexDirection: "column", gap: 4 }}>
             {data.point_lines.map((line) => (
-              <li key={line} style={{ fontSize: 12.5, color: "var(--inchiostro-70)" }}>
+              <li key={line} style={{ fontSize: 12.5, color: "var(--ink-2)" }}>
                 {line}
               </li>
             ))}
@@ -172,13 +175,13 @@ function SummaryBody({ data, narrative, animate }: { data: WeekSummary; narrativ
       )}
 
       {data.food_days > 0 && (
-        <SlideUp active={animate} delayMs={265} style={{ background: "var(--crema-card)", border: "1px solid var(--border-airbnb)", boxShadow: "var(--shadow-airbnb-subtle)", borderRadius: "var(--radius-card)", padding: 14, marginTop: 12 }}>
-          <p style={{ font: "500 11.5px var(--font-sans)", color: "var(--inchiostro-50)", margin: 0 }}><UtensilsIcon className="action-symbol" aria-hidden="true" />Carburante</p>
+        <SlideUp active={animate} delayMs={265} className="card">
+          <p style={{ font: "600 12px var(--font-sans)", color: "var(--ink-2)", margin: 0 }}><UtensilsIcon className="action-symbol" aria-hidden="true" />Carburante</p>
           <p style={{ fontSize: 14, margin: "6px 0 0" }}>
             Cibo registrato {data.food_days} {data.food_days === 1 ? "giorno" : "giorni"} su 7.
           </p>
           {data.carb_short_days.length > 0 && (
-            <p style={{ fontSize: 13, margin: "6px 0 0", color: "var(--inchiostro-70)" }}>
+            <p style={{ fontSize: 13, margin: "6px 0 0", color: "var(--ink-2)" }}>
               Carboidrati sotto il range prima di una seduta dura: {data.carb_short_days.map((d) => formatWeekday(d)).join(", ")}.
             </p>
           )}
@@ -186,23 +189,23 @@ function SummaryBody({ data, narrative, animate }: { data: WeekSummary; narrativ
       )}
 
       {data.next_week && (
-        <SlideUp active={animate} delayMs={280} style={{ background: "var(--sabbia)", border: "1px solid var(--border-airbnb)", boxShadow: "var(--shadow-airbnb-subtle)", borderRadius: "var(--radius-card)", padding: 14, marginTop: 12 }}>
-          <p style={{ font: "500 11.5px var(--font-sans)", color: "var(--inchiostro-50)", margin: 0 }}><CalendarIcon className="action-symbol" aria-hidden="true" />La prossima settimana</p>
+        <SlideUp active={animate} delayMs={280} className="card" style={{ background: "var(--surface-sunk)" }}>
+          <p style={{ font: "600 12px var(--font-sans)", color: "var(--ink-2)", margin: 0 }}><CalendarIcon className="action-symbol" aria-hidden="true" />La prossima settimana</p>
           <p style={{ fontSize: 14, lineHeight: 1.45, margin: "6px 0 0" }}>
             {data.next_week.reason ??
               `${data.next_week.planned_sessions} sedute in piano, ${data.next_week.planned_minutes} minuti di corsa.`}
           </p>
         </SlideUp>
       )}
-    </>
+    </div>
   );
 }
 
 function Figure({ label, value, accent = false }: { label: string; value: string; accent?: boolean }) {
   return (
-    <div style={{ flex: 1, background: accent ? "var(--corallo)" : "var(--crema-card)", color: accent ? "var(--corallo-testo)" : undefined, border: "1px solid var(--border-airbnb)", boxShadow: "var(--shadow-airbnb-subtle)", borderRadius: "var(--radius-card)", padding: 13 }}>
-      <p style={{ font: "500 12px var(--font-sans)", opacity: 0.7, margin: 0 }}>{label}</p>
-      <p style={{ font: "600 24px/1 var(--font-sans)", letterSpacing: "-.03em", margin: "8px 0 0" }}>{value}</p>
+    <div className="card stat" style={{ padding: 13, background: accent ? "var(--corallo)" : undefined, color: accent ? "var(--corallo-testo)" : undefined }}>
+      <span className="stat-label" style={{ color: accent ? "var(--corallo-testo)" : undefined }}>{label}</span>
+      <span className="stat-value" style={{ fontSize: 24, marginTop: 4 }}>{value}</span>
     </div>
   );
 }
@@ -214,8 +217,8 @@ function NavButton({ label, disabled, onClick, children }: { label: string; disa
       aria-label={label}
       {...dis(disabled, "limite_raggiunto")}
       onClick={onClick}
-      className="tap-target press-soft"
-      style={{ width: 32, height: 32, display: "inline-flex", alignItems: "center", justifyContent: "center", borderRadius: "50%", border: "none", background: "var(--sabbia-chip)", color: "var(--inchiostro)", opacity: disabled ? 0.35 : 1, cursor: disabled ? "default" : "pointer", fontSize: 15 }}
+      className="icon-btn"
+      style={{ width: 38, height: 38, opacity: disabled ? 0.4 : 1, cursor: disabled ? "not-allowed" : "pointer" }}
     >
       {children}
     </button>

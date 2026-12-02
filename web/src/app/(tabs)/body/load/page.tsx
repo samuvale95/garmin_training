@@ -171,101 +171,114 @@ export default function LoadPage() {
   const plannedAhead = futureWeeks.reduce((sum, w) => sum + w.plannedKm, 0);
 
   return (
-    <div style={{ padding: "22px 20px 12px" }}>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
+    <div className="detail stack">
+      <div className="detail-head">
+        <div className="detail-head-start">
           {/* The tabs layout already shows the brand; a second mark read as a doubled header. */}
           <PageHeader backHref="/body" />
+          <span className="detail-caption">
+            {weeks.length > 0 ? `carico · ${weeks.length} settimane` : "carico"}
+          </span>
         </div>
-        <span style={{ fontSize: 12, color: "var(--inchiostro-35)", fontWeight: 500 }}>
-          {weeks.length > 0 ? `carico · ${weeks.length} settimane` : "carico"}
-        </span>
       </div>
 
       {isPending ? (
-        <p style={{ marginTop: 14 }}>Carico i dati…</p>
+        <p className="card-text">Carico i dati…</p>
       ) : (
         <>
-          <div style={{ marginTop: 14 }}>
-            <WordIn active={animate} style={{ font: "600 30px/1.04 var(--font-sans)", letterSpacing: "-.035em" }}><PulseIcon className="heading-symbol" aria-hidden="true" />{headline}</WordIn>
-          </div>
-          <p className="font-serif-italic" style={{ fontSize: 15.5, color: "var(--inchiostro-70)" }}>{caption}</p>
+          <WordIn active={animate} as="h1" className="page-title" style={{ fontSize: 30 }}>
+            <PulseIcon className="heading-symbol" aria-hidden="true" />{headline}
+          </WordIn>
+          <p className="page-sub font-serif-italic" style={{ margin: 0 }}>{caption}</p>
 
           {/* Where this sits relative to the race, when the plan states one. A label on
               the calendar, not a verdict on the shape above it -- the two are computed
               from different things and are allowed to disagree. */}
           {plan?.goal && plan.goal.phase !== "gara passata" && (
-            <p className="font-mono" style={{ fontSize: 12.5, color: "var(--inchiostro-50)", margin: "6px 0 0" }}>
+            <p className="font-mono card-meta" style={{ fontSize: 12.5, color: "var(--ink-2)", margin: 0 }}>
               {goalTitle(plan.goal)} {countdownLabel(plan.goal)}
               {plan.goal.phase && ` · ${plan.goal.phase}`}
             </p>
           )}
 
-          <SlideUp
-            active={animate}
-            delayMs={150}
-            style={{ background: "var(--crema-card)", borderRadius: "var(--radius-card-lg)", padding: 18, marginTop: 10 }}
-          >
+          <SlideUp active={animate} delayMs={150} className="card stack">
             {/* Two rows, one scale each: the Garmin load score and the planned km are
                 different units, and side-by-side bars invited comparing their heights. */}
             {([
-              { label: "Fatto · carico Garmin", color: "var(--accent)", value: (w: ChartWeek) => w.completed_load ?? 0, max: maxLoad },
-              { label: "Previsto · km del piano", color: "rgba(34, 34, 34, 0.28)", value: (w: ChartWeek) => w.plannedKm, max: maxPlanned },
+              { label: "Fatto · carico Garmin", unit: "", color: "var(--accent)", value: (w: ChartWeek) => w.completed_load ?? 0, max: maxLoad },
+              { label: "Previsto · km del piano", unit: "km", color: "var(--ink-3)", value: (w: ChartWeek) => w.plannedKm, max: maxPlanned },
             ] as const).map((row) => (
-              <div key={row.label} style={{ marginBottom: 10 }}>
-                <p style={{ fontSize: 12, fontWeight: 600, color: "var(--inchiostro-70)", margin: "0 0 6px" }}><PulseIcon className="action-symbol" aria-hidden="true" />{row.label}</p>
-                <div style={{ display: "flex", alignItems: "flex-end", gap: 10, height: ROW_HEIGHT / 2 }}>
-                  {weeks.map((week) => (
-                    <div key={week.week_start} style={{ flex: 1, display: "flex", alignItems: "flex-end", height: ROW_HEIGHT / 2 }}>
-                      <div
-                        className={week.in_progress ? "anim-bar-settle" : undefined}
-                        style={{ width: "100%", height: Math.round((row.value(week) / (row.max || 1)) * (ROW_HEIGHT / 2)), background: row.color, borderRadius: "4px 4px 0 0", transformOrigin: "bottom" }}
-                      />
-                    </div>
-                  ))}
+              <div key={row.label}>
+                <p style={{ fontSize: 12, fontWeight: 600, color: "var(--ink-2)", margin: "0 0 8px" }}>
+                  <PulseIcon className="action-symbol" aria-hidden="true" />{row.label}
+                </p>
+                <div style={{ display: "flex", alignItems: "flex-end", gap: 8, height: ROW_HEIGHT / 2 + 22 }}>
+                  {weeks.map((week) => {
+                    const val = row.value(week);
+                    const barHeight = Math.round((val / (row.max || 1)) * (ROW_HEIGHT / 2));
+                    const displayVal = val > 0 ? `${Math.round(val)}` : "—";
+                    return (
+                      <div key={week.week_start} style={{ flex: 1, display: "flex", flexDirection: "column", justifyContent: "flex-end", alignItems: "center", gap: 4, height: "100%" }}>
+                        <span className="font-mono" style={{ fontSize: 12, color: val > 0 ? "var(--ink-2)" : "var(--ink-3)", fontVariantNumeric: "tabular-nums" }}>
+                          {displayVal}
+                        </span>
+                        <div
+                          className={week.in_progress ? "anim-bar-settle" : undefined}
+                          title={`${row.label}: ${displayVal}${row.unit ? ` ${row.unit}` : ""}`}
+                          style={{
+                            width: "100%",
+                            height: Math.max(val > 0 ? 4 : 2, barHeight),
+                            background: val > 0 ? row.color : "var(--surface-sunk)",
+                            borderRadius: "4px 4px 0 0",
+                            transformOrigin: "bottom",
+                          }}
+                        />
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
             ))}
-            <div style={{ display: "flex", gap: 10, marginTop: 8 }}>
+            <div style={{ display: "flex", gap: 8 }}>
               {weeks.map((week) => {
                 const weekNumber = isoWeekNumber(new Date(week.week_start));
                 return (
                   <p
                     key={week.week_start}
                     className="font-mono"
-                    style={{ flex: 1, textAlign: "center", fontSize: 12, color: week.in_progress ? "var(--inchiostro)" : "var(--inchiostro-50)", fontWeight: week.in_progress ? 700 : 400, margin: 0 }}
+                    style={{ flex: 1, textAlign: "center", fontSize: 12, color: week.in_progress ? "var(--ink)" : "var(--ink-2)", fontWeight: week.in_progress ? 700 : 400, margin: 0 }}
                   >
-                    {weekNumber}
+                    S{weekNumber}
                   </p>
                 );
               })}
             </div>
-            <p style={{ fontSize: 12, color: "var(--inchiostro-35)", marginTop: 10 }}>
+            <p className="field-hint" style={{ fontSize: 12, color: "var(--ink-2)", margin: 0 }}>
               Ogni riga è alta rispetto alla propria settimana migliore.
             </p>
             {deload && (
-              <p style={{ fontSize: 12, color: "var(--inchiostro-50)", marginTop: 6 }}>
+              <p style={{ fontSize: 12, color: "var(--ink-2)", margin: 0 }}>
                 settimana {isoWeekNumber(new Date(deload.weekStart))} è lo scarico: −{deload.dropPct}% di km previsti
               </p>
             )}
           </SlideUp>
 
-          <div style={{ display: "flex", gap: 9, marginTop: 12 }}>
-            <SlideUp active={animate} delayMs={250} style={{ flex: 1, background: "var(--verde)", color: "var(--verde-testo)", borderRadius: "var(--radius-card)", padding: 14 }}>
-              <p style={{ fontSize: 12, margin: "0 0 4px" }}>Stato</p>
-              <p style={{ font: "600 18px/1 var(--font-sans)", margin: 0 }}>{loadState(data?.acute_chronic_ratio ?? null).label}</p>
-              <p style={{ fontSize: 12, margin: "6px 0 0" }}>{loadState(data?.acute_chronic_ratio ?? null).caption}</p>
+          <div className="stats" style={{ gridTemplateColumns: "repeat(2, minmax(0, 1fr))" }}>
+            <SlideUp active={animate} delayMs={250} className="card stat" style={{ background: "var(--verde)", color: "var(--verde-testo)" }}>
+              <span className="stat-label" style={{ color: "var(--verde-testo)" }}>Stato</span>
+              <span className="stat-value" style={{ fontSize: 20 }}>{loadState(data?.acute_chronic_ratio ?? null).label}</span>
+              <span style={{ fontSize: 12, color: "var(--verde-testo)" }}>{loadState(data?.acute_chronic_ratio ?? null).caption}</span>
             </SlideUp>
-            <SlideUp active={animate} delayMs={280} style={{ flex: 1, background: "var(--crema-card)", borderRadius: "var(--radius-card)", padding: 14 }}>
-              <p style={{ fontSize: 12, margin: "0 0 4px", color: "var(--inchiostro-50)" }}>VO₂ max</p>
-              <p className="font-mono" style={{ fontSize: 20, margin: 0 }}>{data?.vo2max ?? "—"}</p>
+            <SlideUp active={animate} delayMs={280} className="card stat">
+              <span className="stat-label">VO₂ max</span>
+              <span className="stat-value font-mono">{data?.vo2max ?? "—"}</span>
             </SlideUp>
           </div>
 
-          <SlideUp active={animate} delayMs={320} style={{ background: "var(--giallo)", color: "var(--giallo-testo)", borderRadius: "var(--radius-card)", padding: 14, marginTop: 9 }}>
-            <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between" }}>
-              <p style={{ fontSize: 12, margin: 0 }}>Acuto su cronico</p>
-              <p className="font-mono" style={{ fontSize: 18, margin: 0 }}>{data?.acute_chronic_ratio?.toFixed(2) ?? "—"}</p>
+          <SlideUp active={animate} delayMs={320} className="card" style={{ background: "var(--giallo)", color: "var(--giallo-testo)" }}>
+            <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 10 }}>
+              <p style={{ fontSize: 12, fontWeight: 600, margin: 0 }}>Acuto su cronico</p>
+              <p className="font-mono" style={{ fontSize: 18, fontWeight: 600, margin: 0 }}>{data?.acute_chronic_ratio?.toFixed(2) ?? "—"}</p>
             </div>
             {data?.acute_chronic_ratio != null && (
               <div style={{ position: "relative", height: 4, borderRadius: 100, background: "rgba(31,51,16,.15)", marginTop: 12 }}>
@@ -282,25 +295,21 @@ export default function LoadPage() {
                 />
               </div>
             )}
-            <p className="font-serif-italic" style={{ fontSize: 13, margin: "12px 0 0" }}>
+            <p className="font-serif-italic" style={{ fontSize: 13.5, margin: "12px 0 0", color: "var(--giallo-testo)" }}>
               {acwrNote(data?.acute_chronic_ratio ?? null)}
             </p>
           </SlideUp>
 
           {ffData && (
-            <div style={{ marginTop: 14 }}>
-              <FitnessFatigueCard data={ffData} animate={animate} technical={(athleteLevel?.level ?? 2) >= 3} />
-            </div>
+            <FitnessFatigueCard data={ffData} animate={animate} technical={(athleteLevel?.level ?? 2) >= 3} />
           )}
 
           {aeData && (
-            <div style={{ marginTop: 14 }}>
-              <AerobicEfficiencyCard data={aeData} animate={animate} />
-            </div>
+            <AerobicEfficiencyCard data={aeData} animate={animate} />
           )}
 
           {plannedAhead > 0 && (
-            <SlideUp active={animate} delayMs={380} className="font-serif-italic" style={{ fontSize: 15, color: "var(--inchiostro-70)", marginTop: 14 }}>
+            <SlideUp active={animate} delayMs={380} className="font-serif-italic" style={{ fontSize: 15, color: "var(--ink-2)" }}>
               Nelle prossime due settimane il piano prevede {plannedAhead.toFixed(0)} km.
             </SlideUp>
           )}

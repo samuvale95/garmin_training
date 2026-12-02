@@ -20,25 +20,28 @@ export default function ProgressPage() {
   useScreenReady(!isPending);
 
   return (
-    <div style={{ padding: "24px 22px 40px" }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-        <PageHeader backHref="/today" />
-        <span style={{ fontSize: 13, color: "var(--inchiostro-50)" }}>progressi</span>
+    <div className="detail stack">
+      <div className="detail-head">
+        <div className="detail-head-start">
+          <PageHeader backHref="/today" />
+          <span className="detail-caption">progressi</span>
+        </div>
       </div>
 
-      <WordIn active={animate} as="h1" style={{ font: "600 30px/1.06 var(--font-sans)", letterSpacing: "-.03em", margin: "16px 0 16px" }}><ScreenSymbol className="heading-symbol" aria-hidden="true" />
+      <WordIn active={animate} as="h1" className="page-title" style={{ fontSize: 30 }}>
+        <ScreenSymbol className="heading-symbol" aria-hidden="true" />
         I tuoi progressi
       </WordIn>
 
       {isPending ? (
-        <Skeleton height={200} radius={27} />
+        <Skeleton height={200} radius={20} />
       ) : isError || !data ? (
-        <p role="alert" className="font-serif-italic" style={{ fontSize: 14.5, color: "var(--inchiostro-70)" }}>
-          Non sono riuscito a calcolare i progressi. Riprova fra un momento.
-        </p>
+        <div className="notice" data-tone="danger" role="alert">
+          <p>Non sono riuscito a calcolare i progressi. Riprova fra un momento.</p>
+        </div>
       ) : (
         <>
-          <SlideUp active={animate} delayMs={80} style={{ background: "var(--inchiostro)", color: "var(--crema)", borderRadius: "var(--radius-card-lg)", padding: 20, display: "flex", gap: 14, alignItems: "center" }}>
+          <SlideUp active={animate} delayMs={80} className="card" style={{ background: "var(--inchiostro)", color: "var(--crema)", display: "flex", gap: 14, alignItems: "center" }}>
             <div style={{ flex: 1 }}>
               <p className="font-mono" style={{ fontSize: 12, color: "var(--inchiostro-su-scuro)", margin: 0 }}>
                 serie
@@ -51,32 +54,32 @@ export default function ProgressPage() {
                 <Tokens tokens={data.tokens} max={data.max_tokens} />
                 <span style={{ fontSize: 12, color: "var(--inchiostro-su-scuro)" }}>salva-serie</span>
               </div>
-              <p className="font-serif-italic" style={{ fontSize: 14, lineHeight: 1.35, margin: "12px 0 0", color: "var(--crema)", opacity: 0.85 }}>
+              <p className="font-serif-italic" style={{ fontSize: 14, lineHeight: 1.35, margin: "12px 0 0", color: "var(--crema)" }}>
                 {data.mascot.sentence}
               </p>
             </div>
             <Mascot state={data.mascot.state} size={96} />
           </SlideUp>
 
-          <p style={{ fontSize: 12, color: "var(--inchiostro-50)", margin: "10px 2px 0", lineHeight: 1.4 }}>
+          <p className="field-hint" style={{ fontSize: 12, color: "var(--ink-2)", margin: 0, lineHeight: 1.4 }}>
             Una settimana è attiva con almeno 2 allenamenti. Ogni 4 settimane di fila guadagni un salva-serie (massimo{" "}
             {data.max_tokens}); una settimana con dolore segnalato non rompe la serie.
           </p>
 
-          <SlideUp active={animate} delayMs={160} style={{ background: "var(--crema-card)", border: "1px solid var(--border-airbnb)", boxShadow: "var(--shadow-airbnb-subtle)", borderRadius: "var(--radius-card)", padding: 14, marginTop: 16 }}>
-            <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between" }}>
-              <p style={{ font: "500 11.5px var(--font-sans)", color: "var(--inchiostro-50)", margin: 0 }}>Punti Disciplina, questa settimana</p>
+          <SlideUp active={animate} delayMs={160} className="card">
+            <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 10 }}>
+              <p style={{ font: "600 12px var(--font-sans)", color: "var(--ink-2)", margin: 0 }}>Punti Disciplina, questa settimana</p>
               <p style={{ font: "600 22px/1 var(--font-sans)", margin: 0 }}>{data.week_points}</p>
             </div>
             {data.week_lines.length === 0 ? (
-              <p style={{ fontSize: 13, color: "var(--inchiostro-70)", margin: "8px 0 0" }}>
+              <p className="card-text" style={{ marginTop: 8 }}>
                 Ancora niente: i giorni contano quando sono finiti.
               </p>
             ) : (
               <ul style={{ listStyle: "none", padding: 0, margin: "10px 0 0", display: "flex", flexDirection: "column", gap: 6 }}>
                 {data.week_lines.map((line, i) => (
                   <li key={`${line.date}-${i}`} style={{ display: "flex", gap: 10, fontSize: 13, lineHeight: 1.35 }}>
-                    <span className="font-mono" style={{ width: 34, flex: "none", textAlign: "right", color: line.points < 0 ? "var(--rosso-avviso)" : "var(--verde-tratto-scuro)" }}>
+                    <span className="font-mono" style={{ width: 34, flex: "none", textAlign: "right", color: line.points < 0 ? "var(--danger)" : "var(--ok)" }}>
                       {line.points > 0 ? `+${line.points}` : line.points}
                     </span>
                     <span>{line.reason}</span>
@@ -84,33 +87,38 @@ export default function ProgressPage() {
                 ))}
               </ul>
             )}
-            <p className="font-mono" style={{ fontSize: 12, color: "var(--inchiostro-50)", margin: "10px 0 0" }}>
+            <p className="font-mono field-hint" style={{ fontSize: 12, color: "var(--ink-2)", margin: "10px 0 0" }}>
               {data.total_points} punti nelle ultime 52 settimane
             </p>
           </SlideUp>
 
-          <p style={{ font: "500 11.5px var(--font-sans)", color: "var(--inchiostro-50)", margin: "20px 2px 8px" }}>Traguardi</p>
-          {/* Earned ones become a row of chips -- a trophy shelf -- and the cards are kept
-              for what is still ahead, with its progress. Same weight for both hid which
-              was which. */}
-          {data.badges.some((b) => b.earned) && (
-            <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 10 }}>
-              {data.badges.filter((b) => b.earned).map((badge) => (
-                <span
-                  key={badge.key}
-                  title={badge.description}
-                  style={{ display: "inline-flex", alignItems: "center", gap: 5, background: "var(--corallo)", color: "var(--corallo-testo)", borderRadius: "var(--radius-pill)", padding: "5px 11px", fontSize: 12.5, fontWeight: 600 }}
-                >
-                  ★ {badge.title}
-                </span>
+          <section className="section">
+            <div className="section-head">
+              <h2 className="section-title">Traguardi</h2>
+            </div>
+            {/* Earned ones become a row of chips -- a trophy shelf -- and the cards are kept
+                for what is still ahead, with its progress. Same weight for both hid which
+                was which. */}
+            {data.badges.some((b) => b.earned) && (
+              <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 12 }}>
+                {data.badges.filter((b) => b.earned).map((badge) => (
+                  <span
+                    key={badge.key}
+                    title={badge.description}
+                    className="badge"
+                    data-tone="accent"
+                  >
+                    ★ {badge.title}
+                  </span>
+                ))}
+              </div>
+            )}
+            <div className="stats" style={{ gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 10 }}>
+              {data.badges.filter((b) => !b.earned).map((badge, i) => (
+                <BadgeCard key={badge.key} badge={badge} animate={animate} delayMs={220 + i * 40} />
               ))}
             </div>
-          )}
-          <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 9 }}>
-            {data.badges.filter((b) => !b.earned).map((badge, i) => (
-              <BadgeCard key={badge.key} badge={badge} animate={animate} delayMs={220 + i * 40} />
-            ))}
-          </div>
+          </section>
         </>
       )}
     </div>
@@ -122,19 +130,16 @@ function BadgeCard({ badge, animate, delayMs }: { badge: Badge; animate: boolean
     <SlideUp
       active={animate}
       delayMs={delayMs}
+      className="card"
       style={{
-        background: badge.earned ? "var(--corallo)" : "var(--crema-card)",
+        background: badge.earned ? "var(--corallo)" : undefined,
         color: badge.earned ? "var(--corallo-testo)" : undefined,
-        border: "1px solid var(--border-airbnb)",
-        boxShadow: "var(--shadow-airbnb-subtle)",
-        borderRadius: "var(--radius-card)",
-        padding: 12,
-        opacity: badge.earned ? 1 : 0.85,
+        padding: 14,
       }}
     >
-      <p style={{ fontWeight: 600, fontSize: 14, margin: 0 }}><TargetIcon className="action-symbol" aria-hidden="true" />{badge.title}</p>
-      <p style={{ fontSize: 12, lineHeight: 1.35, margin: "4px 0 0", opacity: 0.8 }}>{badge.description}</p>
-      <p className="font-mono" style={{ fontSize: 12, margin: "8px 0 0", opacity: 0.75 }}>
+      <p className="card-title" style={{ fontSize: 14 }}><TargetIcon className="action-symbol" aria-hidden="true" />{badge.title}</p>
+      <p className="card-text" style={{ fontSize: 12, lineHeight: 1.35, marginTop: 4 }}>{badge.description}</p>
+      <p className="font-mono field-hint" style={{ fontSize: 12, margin: "8px 0 0", color: badge.earned ? "var(--corallo-testo)" : "var(--ink-2)" }}>
         {badge.earned ? (badge.earned_on ? formatFullDate(badge.earned_on) : "raggiunto") : `${badge.progress}/${badge.target}`}
       </p>
     </SlideUp>

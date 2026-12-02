@@ -530,7 +530,7 @@ export function WorkoutEditor(props: WorkoutEditorProps) {
 
       {confirmLeave && (
         <div className="confirm-strip" role="alertdialog" aria-label="Uscire senza salvare le modifiche?" style={{ marginTop: 14 }}>
-          <span>Hai modifiche non salvate. Vuoi uscire senza salvare?</span>
+          <p>Hai modifiche non salvate. Vuoi uscire senza salvare?</p>
           <button
             type="button"
             className="btn"

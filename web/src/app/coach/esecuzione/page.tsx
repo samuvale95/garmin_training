@@ -49,18 +49,21 @@ export default function ExecutionPage() {
   const data = query.data;
 
   return (
-    <div style={{ padding: "22px 20px 40px" }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-        <PageHeader backHref="/coach" />
-        <h1 style={{ font: "600 20px/1 var(--font-sans)", letterSpacing: "-.02em", margin: 0, flex: 1 }}><ScreenSymbol className="heading-symbol" aria-hidden="true" />
-          Come ti alleni davvero
-        </h1>
+    <div className="detail stack">
+      <div className="detail-head">
+        <div className="detail-head-start">
+          <PageHeader backHref="/coach" />
+          <h1 style={{ font: "600 20px/1.1 var(--font-sans)", letterSpacing: "-.02em", margin: 0 }}>
+            <ScreenSymbol className="heading-symbol" aria-hidden="true" />
+            Aderenza al piano
+          </h1>
+        </div>
       </div>
 
       {!isHydrated || query.isPending ? (
-        <div style={{ marginTop: 18, display: "flex", flexDirection: "column", gap: 10 }}>
-          <Skeleton height={140} radius={27} />
-          <Skeleton height={180} radius={22} />
+        <div className="stack">
+          <Skeleton height={140} radius={20} />
+          <Skeleton height={180} radius={20} />
         </div>
       ) : sessions.length === 0 ? (
         <Empty
@@ -88,7 +91,8 @@ export default function ExecutionPage() {
           <SlideUp
             active={animate}
             delayMs={80}
-            style={{ background: "var(--inchiostro)", color: "var(--crema)", borderRadius: "var(--radius-card-lg)", padding: 22, marginTop: 18 }}
+            className="card"
+            style={{ background: "var(--inchiostro)", color: "var(--crema)" }}
           >
             <p className="font-mono" style={{ fontSize: 12, color: "var(--inchiostro-su-scuro)", margin: 0 }}>
               {formatShortDate(data.block.from_date)} – {formatShortDate(data.block.to_date)} · {data.block.sessions} sedute
@@ -99,7 +103,7 @@ export default function ExecutionPage() {
             <p style={{ fontSize: 13.5, color: "var(--inchiostro-su-scuro)", margin: "4px 0 0" }}>
               del tempo sotto la soglia aerobica
             </p>
-            <p style={{ fontSize: 15, lineHeight: 1.35, margin: "14px 0 0", color: "var(--crema)", opacity: 0.95 }}>
+            <p style={{ fontSize: 15, lineHeight: 1.35, margin: "14px 0 0", color: "var(--crema)" }}>
               Il riferimento dell&apos;allenamento polarizzato è circa l&apos;80%. È la base aerobica a
               crescere lì, non nella fascia intermedia.
             </p>
@@ -107,23 +111,23 @@ export default function ExecutionPage() {
 
           <DistributionBar block={data.block} animate={animate} />
 
-          <div style={{ marginTop: 22 }}>
-            <span style={{ fontSize: 12, fontWeight: 700, color: "var(--inchiostro-50)" }}>
-              Cosa dicono i dati
-            </span>
-            <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 10 }}>
+          <section className="section">
+            <div className="section-head">
+              <h2 className="section-title">Cosa dicono i dati</h2>
+            </div>
+            <div className="stack">
               {data.block.findings.map((finding, i) => (
                 <FindingCard key={finding.key} finding={finding} animate={animate} delayMs={200 + i * 60} />
               ))}
             </div>
-          </div>
+          </section>
 
-          <SlideUp active={animate} delayMs={380} style={{ background: "var(--sabbia)", borderRadius: "var(--radius-card)", padding: 16, marginTop: 14 }}>
-            <p className="font-mono" style={{ fontSize: 12, color: "var(--inchiostro-50)", margin: 0 }}>
+          <SlideUp active={animate} delayMs={380} className="card" style={{ background: "var(--surface-sunk)" }}>
+            <p className="font-mono" style={{ fontSize: 12, color: "var(--ink-2)", margin: 0 }}>
               le tue zone
             </p>
             <p className="font-mono" style={{ fontSize: 14, margin: "8px 0 0" }}>{data.zones.describe}</p>
-            <p style={{ fontSize: 12, color: "var(--inchiostro-50)", margin: "8px 0 0", lineHeight: 1.4 }}>
+            <p className="field-hint" style={{ fontSize: 12, color: "var(--ink-2)", margin: "8px 0 0", lineHeight: 1.4 }}>
               {data.zones.source === "stimato"
                 ? <>Garmin non ha una soglia sul tuo account: questa ({data.zones.threshold_hr} bpm) è stimata dalle tue corse più impegnative, escluse quelle con il battito inaffidabile. Una gara o un test la rendono più precisa.</>
                 : <>Ricavate dalla soglia del lattato che Garmin stima dalle tue sedute ({data.zones.threshold_hr} bpm), non da una formula sull&apos;età.</>}
@@ -131,11 +135,11 @@ export default function ExecutionPage() {
           </SlideUp>
 
           {data.sessions.length > 0 && (
-            <div style={{ marginTop: 22 }}>
-              <span style={{ fontSize: 12, fontWeight: 700, color: "var(--inchiostro-50)" }}>
-                Seduta per seduta
-              </span>
-              <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 10 }}>
+            <section className="section">
+              <div className="section-head">
+                <h2 className="section-title">Seduta per seduta</h2>
+              </div>
+              <div className="stack">
                 {data.sessions.map((execution, i) => (
                   <SessionExecutionRow
                     key={execution.activity_id}
@@ -145,10 +149,10 @@ export default function ExecutionPage() {
                   />
                 ))}
               </div>
-            </div>
+            </section>
           )}
 
-          <p style={{ fontSize: 12, color: "var(--inchiostro-35)", margin: "18px 0 0", lineHeight: 1.45 }}>
+          <p className="field-hint" style={{ fontSize: 12, color: "var(--ink-2)", margin: "6px 0 0", lineHeight: 1.45 }}>
             La frequenza cardiaca insegue lo sforzo con un minuto o due di ritardo, e sale con
             il caldo, le salite e la disidratazione a parità di fatica. Una singola seduta fuori
             posto non vuol dire niente: conta la distribuzione. Orientamento sportivo generale,
@@ -162,21 +166,19 @@ export default function ExecutionPage() {
 
 function Empty({ title, body, href, cta }: { title: string; body: string; href: string; cta: string }) {
   return (
-    <div style={{ marginTop: 18 }}>
-      <div style={{ background: "var(--sabbia)", borderRadius: "var(--radius-card-lg)", padding: 20 }}>
-        <p style={{ fontWeight: 600, fontSize: 15.5, margin: 0 }}>{title}</p>
-        <p className="font-serif-italic" style={{ fontSize: 14.5, color: "var(--inchiostro-70)", margin: "8px 0 0", lineHeight: 1.4 }}>
-          {body}
-        </p>
+    <div className="stack">
+      <div className="card" style={{ background: "var(--surface-sunk)" }}>
+        <p className="card-title">{title}</p>
+        <p className="card-text font-serif-italic">{body}</p>
       </div>
-      <Link data-track="coach.esecuzione.href"
-        href={href}
-        className="press-soft"
-        style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, background: "var(--crema-card)", borderRadius: "var(--radius-card)", padding: "15px 18px", marginTop: 10, textDecoration: "none", color: "inherit" }}
-      >
-        <span style={{ fontSize: 14.5, fontWeight: 600 }}>{cta}</span>
-        <ChevronRight size={16} style={{ color: "var(--inchiostro-50)" }} />
-      </Link>
+      <ul className="list">
+        <li>
+          <Link data-track="coach.esecuzione.href" href={href} className="row">
+            <span className="row-main"><span className="row-title">{cta}</span></span>
+            <span className="row-end"><ChevronRight size={16} /></span>
+          </Link>
+        </li>
+      </ul>
     </div>
   );
 }

@@ -78,8 +78,8 @@ export default function ProgramsPage(){
           <details className="menu">
            <summary className="btn" data-size="sm" data-variant="quiet" data-track="programs.more">Altro</summary>
            <div className="menu-panel">
-            <button type="button" className="btn" data-size="sm" data-variant="quiet" data-track="programs.toggle" {...dis(toggle.isPending,"in_caricamento")} onClick={()=>{if(plan.is_active){if(!toggle.isPending)toggle.mutate({planId:plan.id,isActive:false});}else startReactivation(plan.id);}}>{plan.is_active?"Disattiva":"Riattiva"}</button>
-            <button type="button" className="btn" data-size="sm" data-variant="quiet" style={{color:"var(--rosso-avviso)"}} data-track="programs.delete" {...dis(deletePlan.isPending,"in_caricamento")} onClick={()=>setConfirmDeletePlan(plan.id)}><TrashIcon size={14} aria-hidden="true" />Elimina</button>
+            <button type="button" data-track="programs.toggle" {...dis(toggle.isPending,"in_caricamento")} onClick={()=>{if(plan.is_active){if(!toggle.isPending)toggle.mutate({planId:plan.id,isActive:false});}else startReactivation(plan.id);}}>{plan.is_active?"Disattiva":"Riattiva"}</button>
+            <button type="button" style={{color:"var(--danger)"}} data-track="programs.delete" {...dis(deletePlan.isPending,"in_caricamento")} onClick={()=>setConfirmDeletePlan(plan.id)}><span style={{display:"inline-flex",alignItems:"center",gap:8}}><TrashIcon size={14} aria-hidden="true" />Elimina</span></button>
            </div>
           </details>
          </div>
@@ -162,7 +162,7 @@ export default function ProgramsPage(){
           </div>
           {confirmDeleteDraft === d.id ? (
            <div className="confirm-strip" role="alertdialog" aria-label={`Elimina bozza ${d.name}`}>
-            <span>Eliminare “{d.name}”?</span>
+            <p>Eliminare “{d.name}”?</p>
             <button
              type="button"
              className="btn"

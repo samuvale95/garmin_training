@@ -97,151 +97,143 @@ export default function CoachPage() {
   // "no technique data" block would only push it down the page.
   const leadWithAnalysis = !!analysisQuery.data?.race_analysis;
   const guides = (
-    <>
-          {/* The block-level read sits above the per-session one on purpose: a single
-                session's form metrics are interesting, but the distribution across eight
-                weeks is the thing that actually changes how someone trains. */}
-            {/* The diagnosis-and-prescription screen leads: it is the only one here that
-                goes from a measurement to a session in the plan, and it needs no imported
-                plan to work. */}
-            <SlideUp active={animate} delayMs={30} style={{ marginTop: 18 }}>
-              <Link data-track="coach.coach-allenarsi"
-                href="/coach/allenarsi"
-                className="press-soft"
-                style={{ display: "flex", alignItems: "center", gap: 12, background: "var(--crema-card)", border: "1px solid var(--border-airbnb)", boxShadow: "var(--shadow-airbnb-subtle)", color: "inherit", borderRadius: "var(--radius-card)", padding: "16px 18px", textDecoration: "none" }}
-              >
-                <div style={{ flex: 1 }}>
-                  <p style={{ font: "600 15.5px/1.2 var(--font-sans)", margin: 0 }}>Distribuzione e prescrizioni (12 mesi)</p>
-                  <p className="font-serif-italic" style={{ fontSize: 14, color: "var(--inchiostro-70)", margin: "6px 0 0", lineHeight: 1.35 }}>
-                    Un anno di corse contro il riferimento della ricerca, e le sedute che
-                    cambierebbero il quadro.
-                  </p>
-                </div>
-                {/* Navigation is never dark: black is kept for "something happened here". */}
-                <ChevronRight size={18} style={{ color: "var(--inchiostro-50)", flex: "none" }} />
-              </Link>
-            </SlideUp>
-  
-            <SlideUp active={animate} delayMs={40} style={{ marginTop: 10 }}>
-              <Link data-track="coach.coach-esecuzione"
-                href="/coach/esecuzione"
-                className="press-soft"
-                style={{ display: "flex", alignItems: "center", gap: 12, background: "var(--sabbia)", borderRadius: "var(--radius-card)", padding: "15px 18px", textDecoration: "none", color: "inherit" }}
-              >
-                <div style={{ flex: 1 }}>
-                  <p style={{ font: "600 15.5px/1.2 var(--font-sans)", margin: 0 }}>Aderenza al piano (8 settimane)</p>
-                  <p className="font-serif-italic" style={{ fontSize: 14, color: "var(--inchiostro-70)", margin: "6px 0 0", lineHeight: 1.35 }}>
-                    Otto settimane di sedute lette secondo per secondo, contro quello che il piano
-                    chiedeva e contro il riferimento della ricerca.
-                  </p>
-                </div>
-                <ChevronRight size={18} style={{ color: "var(--inchiostro-50)", flex: "none" }} />
-              </Link>
-            </SlideUp>
-  
-      </>
+    <SlideUp active={animate} delayMs={30}>
+      {/* Both research-backed views sit in a unified action list matching the design system. */}
+      <ul className="list">
+        <li>
+          <Link data-track="coach.coach-allenarsi" href="/coach/allenarsi" className="row">
+            <span className="row-main">
+              <span className="row-title">Distribuzione e prescrizioni (12 mesi)</span>
+              <span className="row-meta font-serif-italic">
+                Un anno di corse contro il riferimento della ricerca, e le sedute che
+                cambierebbero il quadro.
+              </span>
+            </span>
+            <span className="row-end"><ChevronRight size={18} /></span>
+          </Link>
+        </li>
+        <li>
+          <Link data-track="coach.coach-esecuzione" href="/coach/esecuzione" className="row">
+            <span className="row-main">
+              <span className="row-title">Aderenza al piano (8 settimane)</span>
+              <span className="row-meta font-serif-italic">
+                Otto settimane di sedute lette secondo per secondo, contro quello che il piano
+                chiedeva e contro il riferimento della ricerca.
+              </span>
+            </span>
+            <span className="row-end"><ChevronRight size={18} /></span>
+          </Link>
+        </li>
+      </ul>
+    </SlideUp>
   );
 
   return (
-    <div style={{ padding: "22px 20px 40px" }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-        <PageHeader backHref="/activities?view=trend" />
-        <h1 style={{ font: "600 20px/1 var(--font-sans)", letterSpacing: "-.02em", margin: 0, flex: 1 }}><ScreenSymbol className="heading-symbol" aria-hidden="true" />Tecnica</h1>
-      </div>
-
-      {activitiesQuery.isPending ? (
-        <div style={{ marginTop: 18, display: "flex", flexDirection: "column", gap: 10 }}>
-          <Skeleton height={150} radius={27} />
-          <Skeleton height={120} radius={22} />
+      <div className="detail stack">
+        <div className="detail-head">
+          <div className="detail-head-start">
+            <PageHeader backHref="/activities?view=trend" />
+            <h1 style={{ font: "600 20px/1.1 var(--font-sans)", letterSpacing: "-.02em", margin: 0 }}>
+              <ScreenSymbol className="heading-symbol" aria-hidden="true" />Tecnica
+            </h1>
+          </div>
         </div>
-      ) : readable.length === 0 ? (
-        <EmptyState />
-      ) : (
-        <>
-          {!leadWithAnalysis && guides}
 
-          <ActivityPicker activities={readable} selectedId={activityId} onSelect={setSelectedId} animate={animate} />
+        {activitiesQuery.isPending ? (
+          <div className="stack">
+            <Skeleton height={150} radius={20} />
+            <Skeleton height={120} radius={20} />
+          </div>
+        ) : readable.length === 0 ? (
+          <EmptyState />
+        ) : (
+          <>
+            {!leadWithAnalysis && guides}
 
-          {formQuery.isPending || !form ? (
-            <div style={{ marginTop: 12, display: "flex", flexDirection: "column", gap: 10 }}>
-              <Skeleton height={150} radius={27} />
-              <Skeleton height={200} radius={22} />
-            </div>
-          ) : (
-            <>
-              {leadWithAnalysis && analysisQuery.data && (
-                <WorkoutAnalysisSection
-                  analysis={analysisQuery.data}
-                  narrativeText={analysisNarrativeQuery.data?.text}
-                  animate={animate}
-                />
-              )}
+            <ActivityPicker activities={readable} selectedId={activityId} onSelect={setSelectedId} animate={animate} />
 
-              {!(leadWithAnalysis && !form.has_metrics) && <FocusBlock form={form} animate={animate} narrativeText={narrativeQuery.data?.text} />}
+            {formQuery.isPending || !form ? (
+              <div className="stack">
+                <Skeleton height={150} radius={20} />
+                <Skeleton height={200} radius={20} />
+              </div>
+            ) : (
+              <>
+                {leadWithAnalysis && analysisQuery.data && (
+                  <WorkoutAnalysisSection
+                    analysis={analysisQuery.data}
+                    narrativeText={analysisNarrativeQuery.data?.text}
+                    animate={animate}
+                  />
+                )}
 
-              {!leadWithAnalysis && <SlideUp active={animate} delayMs={160} style={{ display: "flex", gap: 9, marginTop: 12 }}>
-                <Stat icon={<DistanceIcon aria-hidden="true" />} label="distanza" value={form.distance_km != null ? `${form.distance_km} km` : "—"} />
-                <Stat icon={<ClockIcon aria-hidden="true" />} label="ritmo medio" value={formatPaceOrDash(form.average_pace_sec_per_km)} />
-                <Stat icon={<HeartIcon aria-hidden="true" />} label="cuore" value={form.average_heart_rate != null ? `${form.average_heart_rate} bpm` : "—"} />
-              </SlideUp>}
+                {!(leadWithAnalysis && !form.has_metrics) && <FocusBlock form={form} animate={animate} narrativeText={narrativeQuery.data?.text} />}
 
-              {!form.has_metrics && !leadWithAnalysis && (
-                <SlideUp active={animate} delayMs={200} style={{ background: "var(--sabbia)", borderRadius: "var(--radius-card)", padding: 18, marginTop: 12 }}>
-                  <p style={{ fontWeight: 600, fontSize: 15, margin: 0 }}>Per questa seduta non c&apos;è niente da leggere</p>
-                  <p className="font-serif-italic" style={{ fontSize: 14.5, color: "var(--inchiostro-70)", margin: "8px 0 0", lineHeight: 1.35 }}>
-                    I dati di tecnica servono un orologio che li registri -- per la corsa una fascia
-                    o un sensore compatibile, per la bici un misuratore di potenza. Senza, resta il
-                    ritmo, e nemmeno quello se la seduta è un giro unico senza parziali.
-                  </p>
-                </SlideUp>
-              )}
+                {!leadWithAnalysis && (
+                  <SlideUp active={animate} delayMs={160} className="stats" style={{ gridTemplateColumns: "repeat(3, minmax(0, 1fr))" }}>
+                    <Stat icon={<DistanceIcon aria-hidden="true" />} label="distanza" value={form.distance_km != null ? `${form.distance_km} km` : "—"} />
+                    <Stat icon={<ClockIcon aria-hidden="true" />} label="ritmo medio" value={formatPaceOrDash(form.average_pace_sec_per_km)} />
+                    <Stat icon={<HeartIcon aria-hidden="true" />} label="cuore" value={form.average_heart_rate != null ? `${form.average_heart_rate} bpm` : "—"} />
+                  </SlideUp>
+                )}
 
-              {form.pacing && <PacingBlock pacing={form.pacing} animate={animate} delayMs={220} />}
+                {!form.has_metrics && !leadWithAnalysis && (
+                  <SlideUp active={animate} delayMs={200} className="card" style={{ background: "var(--surface-sunk)" }}>
+                    <p className="card-title">Per questa seduta non c&apos;è niente da leggere</p>
+                    <p className="card-text font-serif-italic">
+                      I dati di tecnica servono un orologio che li registri -- per la corsa una fascia
+                      o un sensore compatibile, per la bici un misuratore di potenza. Senza, resta il
+                      ritmo, e nemmeno quello se la seduta è un giro unico senza parziali.
+                    </p>
+                  </SlideUp>
+                )}
 
-              {trendQuery.data && (
-                <TrendSection
-                  trends={trendQuery.data.trends}
-                  sessionsRead={trendQuery.data.sessions_read}
-                  animate={animate}
-                />
-              )}
+                {form.pacing && <PacingBlock pacing={form.pacing} animate={animate} delayMs={220} />}
 
-              {analysisQuery.data && !leadWithAnalysis && (
-                <WorkoutAnalysisSection
-                  analysis={analysisQuery.data}
-                  narrativeText={analysisNarrativeQuery.data?.text}
-                  animate={animate}
-                />
-              )}
+                {trendQuery.data && (
+                  <TrendSection
+                    trends={trendQuery.data.trends}
+                    sessionsRead={trendQuery.data.sessions_read}
+                    animate={animate}
+                  />
+                )}
 
-              {form.metrics.length > 0 && (
-                <div style={{ marginTop: 22 }}>
-                  <span style={{ fontSize: 12, fontWeight: 700, color: "var(--inchiostro-50)" }}>
-                    Le misure, una per una
-                  </span>
-                  <div style={{ display: "flex", flexDirection: "column", gap: 8, marginTop: 10 }}>
-                    {form.metrics.map((metric, i) => (
-                      <MetricRow key={metric.key} metric={metric} animate={animate} delayMs={260 + i * 50} />
-                    ))}
-                  </div>
-                </div>
-              )}
+                {analysisQuery.data && !leadWithAnalysis && (
+                  <WorkoutAnalysisSection
+                    analysis={analysisQuery.data}
+                    narrativeText={analysisNarrativeQuery.data?.text}
+                    animate={animate}
+                  />
+                )}
 
-              {leadWithAnalysis && <div style={{ marginTop: 22 }}>{guides}</div>}
+                {form.metrics.length > 0 && (
+                  <section className="section">
+                    <div className="section-head">
+                      <h2 className="section-title">Le misure, una per una</h2>
+                    </div>
+                    <div className="stack">
+                      {form.metrics.map((metric, i) => (
+                        <MetricRow key={metric.key} metric={metric} animate={animate} delayMs={260 + i * 50} />
+                      ))}
+                    </div>
+                  </section>
+                )}
 
-              <p style={{ fontSize: 12, color: "var(--inchiostro-35)", margin: "18px 0 0", lineHeight: 1.45 }}>
-                Ogni riferimento qui sopra è una fascia di popolazione, non un obiettivo: i numeri
-                cambiano con il ritmo, con il terreno e con le scarpe, e rincorrerli è un ottimo
-                modo per farsi male. Orientamento sportivo generale, non un consiglio clinico né
-                fisioterapico.
-              </p>
-            </>
-          )}
-        </>
-      )}
-    </div>
-  );
-}
+                {leadWithAnalysis && <div>{guides}</div>}
+
+                <p className="field-hint" style={{ fontSize: 12, color: "var(--ink-2)", margin: "6px 0 0", lineHeight: 1.45 }}>
+                  Ogni riferimento qui sopra è una fascia di popolazione, non un obiettivo: i numeri
+                  cambiano con il ritmo, con il terreno e con le scarpe, e rincorrerli è un ottimo
+                  modo per farsi male. Orientamento sportivo generale, non un consiglio clinico né
+                  fisioterapico.
+                </p>
+              </>
+            )}
+          </>
+        )}
+      </div>
+    );
+  }
 
 /** The last few readable sessions, newest first. Horizontal because the list is short
  * and the analysis under it is the screen -- a full-height picker would bury it. */
@@ -257,7 +249,7 @@ function ActivityPicker({
   animate: boolean;
 }) {
   return (
-    <SlideUp active={animate} delayMs={60} style={{ marginTop: 18 }}>
+    <SlideUp active={animate} delayMs={60}>
       <div style={{ display: "flex", gap: 8, overflowX: "auto", paddingBottom: 4, WebkitOverflowScrolling: "touch", maskImage: "linear-gradient(to right, #000 85%, transparent)", WebkitMaskImage: "linear-gradient(to right, #000 85%, transparent)", paddingRight: 32 }}>
         {activities.slice(0, 12).map((activity) => {
           const active = activity.activity_id === selectedId;
@@ -266,27 +258,28 @@ function ActivityPicker({
               key={activity.activity_id}
               type="button"
               onClick={() => onSelect(activity.activity_id)}
-              className="press-soft"
+              className="btn"
+              data-variant={active ? "primary" : undefined}
               style={{
                 flex: "none",
-                background: active ? "var(--inchiostro)" : "var(--crema-card)",
-                color: active ? "var(--crema)" : "inherit",
-                border: "none",
-                borderRadius: "var(--radius-chip)",
-                padding: "11px 14px",
+                height: "auto",
+                minHeight: 68,
+                padding: "10px 14px",
+                flexDirection: "column",
+                alignItems: "flex-start",
+                gap: 2,
                 textAlign: "left",
-                cursor: "pointer",
-                minWidth: 118,
+                minWidth: 130,
               }}
             >
-              <span className="font-mono" style={{ fontSize: 12, opacity: 0.7, display: "block" }}>
+              <span className="font-mono" style={{ fontSize: 12, opacity: 0.85, display: "block" }}>
                 {formatShortDate(activity.date)} · {SPORT_LABELS[activity.sport] ?? activity.sport}
               </span>
-              <span style={{ fontSize: 13.5, fontWeight: 600, display: "block", marginTop: 4, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: 150 }}>
+              <span style={{ fontSize: 13.5, fontWeight: 600, display: "block", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis", maxWidth: 155 }}>
                 {activity.title || "Attività"}
               </span>
               {activity.distance_km != null && (
-                <span className="font-mono" style={{ fontSize: 12, opacity: 0.7, display: "block", marginTop: 2 }}>
+                <span className="font-mono" style={{ fontSize: 12, opacity: 0.85, display: "block" }}>
                   {activity.distance_km} km
                 </span>
               )}
@@ -300,31 +293,33 @@ function ActivityPicker({
 
 function Stat({ label, value, icon }: { label: string; value: string; icon: React.ReactNode }) {
   return (
-    <div style={{ flex: 1, background: "var(--crema-card)", borderRadius: "var(--radius-chip)", padding: 12 }}>
-      <p className="font-mono" style={{ fontSize: 15, margin: 0 }}>{value}</p>
-      <p style={{ fontSize: 12, color: "var(--inchiostro-50)", margin: "3px 0 0" }}>{icon} {label}</p>
+    <div className="card stat" style={{ padding: 12 }}>
+      <span className="stat-value font-mono" style={{ fontSize: 16 }}>{value}</span>
+      <span className="stat-label" style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>{icon} {label}</span>
     </div>
   );
 }
 
 function EmptyState() {
   return (
-    <div style={{ marginTop: 18 }}>
-      <div style={{ background: "var(--sabbia)", borderRadius: "var(--radius-card-lg)", padding: 20 }}>
-        <p style={{ fontWeight: 600, fontSize: 15.5, margin: 0 }}>Nessuna seduta da analizzare</p>
-        <p className="font-serif-italic" style={{ fontSize: 14.5, color: "var(--inchiostro-70)", margin: "8px 0 0", lineHeight: 1.35 }}>
+    <div className="stack">
+      <div className="card" style={{ background: "var(--surface-sunk)" }}>
+        <p className="card-title">Nessuna seduta da analizzare</p>
+        <p className="card-text font-serif-italic">
           Qui finiscono le corse, le uscite in bici e le nuotate delle ultime quattro settimane,
           lette per come le hai fatte. Al momento non ne vedo nessuna.
         </p>
       </div>
-      <Link data-track="coach.settings"
-        href="/settings"
-        className="press-soft"
-        style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, background: "var(--crema-card)", borderRadius: "var(--radius-card)", padding: "15px 18px", marginTop: 10, textDecoration: "none", color: "inherit" }}
-      >
-        <span style={{ fontSize: 14.5, fontWeight: 600 }}>Controlla la connessione a Garmin</span>
-        <ChevronRight size={16} style={{ color: "var(--inchiostro-50)" }} />
-      </Link>
+      <ul className="list">
+        <li>
+          <Link data-track="coach.settings" href="/settings" className="row">
+            <span className="row-main">
+              <span className="row-title">Controlla la connessione a Garmin</span>
+            </span>
+            <span className="row-end"><ChevronRight size={16} /></span>
+          </Link>
+        </li>
+      </ul>
     </div>
   );
 }

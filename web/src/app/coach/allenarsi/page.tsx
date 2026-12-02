@@ -31,26 +31,27 @@ export default function CoachTrainingPage() {
   const { data: recalibration } = useZoneRecalibration(70);
 
   return (
-    <div style={{ padding: "22px 20px 40px" }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-        <PageHeader backHref="/coach" />
-        <h1 style={{ font: "600 20px/1 var(--font-sans)", letterSpacing: "-.02em", margin: 0, flex: 1 }}><ScreenSymbol className="heading-symbol" aria-hidden="true" />
-          Come ti alleni
-        </h1>
+    <div className="detail stack">
+      <div className="detail-head">
+        <div className="detail-head-start">
+          <PageHeader backHref="/coach" />
+          <h1 style={{ font: "600 20px/1.1 var(--font-sans)", letterSpacing: "-.02em", margin: 0 }}>
+            <ScreenSymbol className="heading-symbol" aria-hidden="true" />
+            Distribuzione e prescrizioni
+          </h1>
+        </div>
       </div>
 
       {isPending ? (
-        <div style={{ marginTop: 18, display: "flex", flexDirection: "column", gap: 10 }}>
-          <Skeleton height={150} radius={27} />
-          <Skeleton height={200} radius={22} />
+        <div className="stack">
+          <Skeleton height={150} radius={20} />
+          <Skeleton height={200} radius={20} />
         </div>
       ) : isError && !data ? (
         <Failed onRetry={() => refetch()} retrying={isFetching} />
       ) : !data?.zones ? (
         recalibration?.estimated_lthr ? (
-          <div style={{ marginTop: 18 }}>
-            <ZoneRecalibrationCard data={recalibration} animate={animate} delayMs={80} />
-          </div>
+          <ZoneRecalibrationCard data={recalibration} animate={animate} delayMs={80} />
         ) : (
           <Empty
             title="Mi mancano le tue zone"
@@ -71,7 +72,8 @@ export default function CoachTrainingPage() {
           <SlideUp
             active={animate}
             delayMs={80}
-            style={{ background: "var(--inchiostro)", color: "var(--crema)", borderRadius: "var(--radius-card-lg)", padding: 22, marginTop: 18 }}
+            className="card"
+            style={{ background: "var(--inchiostro)", color: "var(--crema)" }}
           >
             <p className="font-mono" style={{ fontSize: 12, color: "var(--inchiostro-su-scuro)", margin: 0 }}>
               {formatShortDate(data.block.from_date)} – {formatShortDate(data.block.to_date)} ·{" "}
@@ -83,7 +85,7 @@ export default function CoachTrainingPage() {
             <p style={{ fontSize: 13.5, color: "var(--inchiostro-su-scuro)", margin: "4px 0 0" }}>
               del tempo di corsa sotto la soglia aerobica
             </p>
-            <p style={{ fontSize: 15, lineHeight: 1.35, margin: "14px 0 0", color: "var(--crema)", opacity: 0.95 }}>
+            <p style={{ fontSize: 15, lineHeight: 1.35, margin: "14px 0 0", color: "var(--crema)" }}>
               Il riferimento dell&apos;allenamento polarizzato è circa l&apos;80%. È la base aerobica a
               crescere lì, non nella fascia intermedia.
             </p>
@@ -92,28 +94,26 @@ export default function CoachTrainingPage() {
           <DistributionBar block={data.block} animate={animate} />
 
           {recalibration && (
-            <div style={{ marginTop: 22 }}>
-              <ZoneRecalibrationCard data={recalibration} animate={animate} delayMs={140} />
-            </div>
+            <ZoneRecalibrationCard data={recalibration} animate={animate} delayMs={140} />
           )}
 
-          <div style={{ marginTop: 22 }}>
-            <span style={{ fontSize: 12, fontWeight: 700, color: "var(--inchiostro-50)" }}>
-              Cosa dicono i dati
-            </span>
-            <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 10 }}>
+          <section className="section">
+            <div className="section-head">
+              <h2 className="section-title">Cosa dicono i dati</h2>
+            </div>
+            <div className="stack">
               {data.block.findings.map((finding, i) => (
                 <FindingCard key={finding.key} finding={finding} animate={animate} delayMs={160 + i * 60} />
               ))}
             </div>
-          </div>
+          </section>
 
           {data.prescriptions.length > 0 && (
-            <div style={{ marginTop: 26 }}>
-              <span style={{ fontSize: 12, fontWeight: 700, color: "var(--inchiostro-50)" }}>
-                Cosa fare, in ordine
-              </span>
-              <p style={{ fontSize: 12.5, color: "var(--inchiostro-50)", margin: "6px 0 0", lineHeight: 1.45 }}>
+            <section className="section">
+              <div className="section-head">
+                <h2 className="section-title">Cosa fare, in ordine</h2>
+              </div>
+              <p className="page-sub" style={{ fontSize: 13, margin: "0 0 12px", lineHeight: 1.45 }}>
                 Una cosa per volta. Se vivi nella fascia intermedia, rallentare viene prima di
                 aggiungere qualità: farlo al contrario è come ci si è finiti.
               </p>
@@ -125,7 +125,7 @@ export default function CoachTrainingPage() {
                   delayMs={260 + i * 80}
                 />
               ))}
-            </div>
+            </section>
           )}
 
           {data.profile && (
@@ -134,14 +134,14 @@ export default function CoachTrainingPage() {
 
           <SensitivityTable rows={data.sensitivity} animate={animate} delayMs={480} />
 
-          <SlideUp active={animate} delayMs={520} style={{ background: "var(--sabbia)", borderRadius: "var(--radius-card)", padding: 16, marginTop: 14 }}>
-            <p className="font-mono" style={{ fontSize: 12, color: "var(--inchiostro-50)", margin: 0 }}>
+          <SlideUp active={animate} delayMs={520} className="card" style={{ background: "var(--surface-sunk)" }}>
+            <p className="font-mono" style={{ fontSize: 12, color: "var(--ink-2)", margin: 0 }}>
               le tue zone
             </p>
             <p className="font-mono" style={{ fontSize: 14, margin: "8px 0 0" }}>{data.zones.describe}</p>
           </SlideUp>
 
-          <p style={{ fontSize: 12, color: "var(--inchiostro-35)", margin: "18px 0 0", lineHeight: 1.45 }}>
+          <p className="field-hint" style={{ fontSize: 12, color: "var(--ink-2)", margin: "6px 0 0", lineHeight: 1.45 }}>
             Le sedute proposte sono scritte sui tuoi passi misurati, non su una tabella. Restano
             una proposta: nessuna finisce nel piano finché non la aggiungi tu. Orientamento
             sportivo generale, non un consiglio clinico.
@@ -154,21 +154,19 @@ export default function CoachTrainingPage() {
 
 function Empty({ title, body, href, cta }: { title: string; body: string; href: string; cta: string }) {
   return (
-    <div style={{ marginTop: 18 }}>
-      <div style={{ background: "var(--sabbia)", borderRadius: "var(--radius-card-lg)", padding: 20 }}>
-        <p style={{ fontWeight: 600, fontSize: 15.5, margin: 0 }}>{title}</p>
-        <p className="font-serif-italic" style={{ fontSize: 14.5, color: "var(--inchiostro-70)", margin: "8px 0 0", lineHeight: 1.4 }}>
-          {body}
-        </p>
+    <div className="stack">
+      <div className="card" style={{ background: "var(--surface-sunk)" }}>
+        <p className="card-title">{title}</p>
+        <p className="card-text font-serif-italic">{body}</p>
       </div>
-      <Link data-track="coach.allenarsi.href"
-        href={href}
-        className="press-soft"
-        style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, background: "var(--crema-card)", borderRadius: "var(--radius-card)", padding: "15px 18px", marginTop: 10, textDecoration: "none", color: "inherit" }}
-      >
-        <span style={{ fontSize: 14.5, fontWeight: 600 }}>{cta}</span>
-        <ChevronRight size={16} style={{ color: "var(--inchiostro-50)" }} />
-      </Link>
+      <ul className="list">
+        <li>
+          <Link data-track="coach.allenarsi.href" href={href} className="row">
+            <span className="row-main"><span className="row-title">{cta}</span></span>
+            <span className="row-end"><ChevronRight size={16} /></span>
+          </Link>
+        </li>
+      </ul>
     </div>
   );
 }
@@ -177,10 +175,10 @@ function Empty({ title, body, href, cta }: { title: string; body: string; href: 
  * send the athlete off to fix a Garmin connection that is fine. */
 function Failed({ onRetry, retrying }: { onRetry: () => void; retrying: boolean }) {
   return (
-    <div style={{ marginTop: 18 }} role="alert">
-      <div style={{ background: "var(--sabbia)", borderRadius: "var(--radius-card-lg)", padding: 20 }}>
-        <p style={{ fontWeight: 600, fontSize: 15.5, margin: 0 }}>Non sono riuscito a leggere il tuo storico</p>
-        <p className="font-serif-italic" style={{ fontSize: 14.5, color: "var(--inchiostro-70)", margin: "8px 0 0", lineHeight: 1.4 }}>
+    <div className="stack" role="alert">
+      <div className="card" style={{ background: "var(--surface-sunk)" }}>
+        <p className="card-title">Non sono riuscito a leggere il tuo storico</p>
+        <p className="card-text font-serif-italic">
           È un problema di connessione, non dei tuoi dati. Riprova fra un momento.
         </p>
       </div>
@@ -188,11 +186,10 @@ function Failed({ onRetry, retrying }: { onRetry: () => void; retrying: boolean 
         type="button"
         onClick={onRetry}
         {...dis(retrying, "in_caricamento")}
-        className="press-soft"
-        style={{ display: "flex", width: "100%", alignItems: "center", justifyContent: "space-between", gap: 12, background: "var(--crema-card)", borderRadius: "var(--radius-card)", padding: "15px 18px", marginTop: 10, border: "none", color: "inherit", font: "inherit", cursor: "pointer" }}
+        className="btn"
+        data-block
       >
-        <span style={{ fontSize: 14.5, fontWeight: 600 }}>{retrying ? "Riprovo…" : "Riprova"}</span>
-        <ChevronRight size={16} style={{ color: "var(--inchiostro-50)" }} />
+        {retrying ? "Riprovo…" : "Riprova"}
       </button>
     </div>
   );
