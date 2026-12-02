@@ -16,30 +16,74 @@ the same error the frontend already turns into "reconnect from Settings."
 from __future__ import annotations
 
 import logging
+import threading
+import time
 from collections.abc import Callable
 from typing import TypeVar
 
-from ..garmin_sync import GarminSync, GarminSyncError
+from ..garmin_sync import GarminMfaRequiredError, GarminSync, GarminSyncError
 from .user_tokenstore import materialized_garmin_tokenstore
 
 logger = logging.getLogger(__name__)
 
 T = TypeVar("T")
 
+MFA_PENDING_TTL_SECONDS = 10 * 60
+_pending_mfa: dict[str, tuple[float, dict]] = {}
+_pending_mfa_lock = threading.Lock()
 
-def connect(user_id: str, email: str, password: str, prompt_mfa: Callable[[], str] | None = None) -> None:
+
+def connect(user_id: str, email: str, password: str, prompt_mfa: Callable[[], str] | None = None) -> str:
     """Log in with real credentials and persist the resulting session for `user_id`.
 
     The browser sends `email`/`password` for this one request and this process never
     stores them anywhere -- only the tokenstore `login()` produces gets persisted, by
     `materialized_garmin_tokenstore` on the way out of the `with` block.
+    Returns `"mfa_required"` when Garmin asks for an interactive verification code,
+    or `"connected"` once the session tokens are saved.
     """
     with materialized_garmin_tokenstore(user_id) as tmp_dir:
-        sync = GarminSync(email=email, password=password, tokenstore=str(tmp_dir), prompt_mfa=prompt_mfa)
-        sync.login()  # raises GarminSyncError/GarminRateLimitError on failure
+        sync = GarminSync(
+            email=email,
+            password=password,
+            tokenstore=str(tmp_dir),
+            prompt_mfa=prompt_mfa,
+            return_on_mfa=(prompt_mfa is None),
+        )
+        try:
+            sync.login()  # raises GarminSyncError/GarminRateLimitError/GarminMfaRequiredError
+        except GarminMfaRequiredError as exc:
+            with _pending_mfa_lock:
+                _pending_mfa[user_id] = (time.monotonic() + MFA_PENDING_TTL_SECONDS, exc.client_state)
+            return "mfa_required"
+
+    with _pending_mfa_lock:
+        _pending_mfa.pop(user_id, None)
+    return "connected"
+
+
+def complete_mfa(user_id: str, mfa_code: str) -> None:
+    """Complete a pending MFA login for `user_id` and persist the resulting session."""
+    with _pending_mfa_lock:
+        entry = _pending_mfa.get(user_id)
+        if entry is None:
+            raise GarminSyncError("Sessione di verifica scaduta. Inserisci di nuovo email e password.")
+        expires_at, client_state = entry
+        if time.monotonic() > expires_at:
+            _pending_mfa.pop(user_id, None)
+            raise GarminSyncError("Sessione di verifica scaduta. Inserisci di nuovo email e password.")
+
+    with materialized_garmin_tokenstore(user_id) as tmp_dir:
+        sync = GarminSync(tokenstore=str(tmp_dir))
+        sync.resume_login(client_state, mfa_code)
+
+    with _pending_mfa_lock:
+        _pending_mfa.pop(user_id, None)
 
 
 def disconnect(user_id: str) -> None:
+    with _pending_mfa_lock:
+        _pending_mfa.pop(user_id, None)
     with materialized_garmin_tokenstore(user_id) as tmp_dir:
         GarminSync(tokenstore=str(tmp_dir)).disconnect()
 

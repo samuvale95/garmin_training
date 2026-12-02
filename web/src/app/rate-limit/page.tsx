@@ -49,7 +49,11 @@ export default function RateLimitPage() {
     if (!lastGarminEmail || !password) return;
     setRetryError(null);
     try {
-      await connect.mutateAsync({ email: lastGarminEmail, password });
+      const res = await connect.mutateAsync({ email: lastGarminEmail, password });
+      if (res.mfa_required) {
+        router.push("/connect-garmin");
+        return;
+      }
       router.push("/import");
     } catch (err) {
       setRetryError(err instanceof ApiError ? err.message : "Qualcosa non ha funzionato. Riprova.");
@@ -83,7 +87,9 @@ export default function RateLimitPage() {
           <div style={{ height: "100%", width: `${Math.max(0, Math.min(100, progress * 100))}%`, background: "var(--rosso-avviso)", borderRadius: 100 }} />
         </div>
         <p style={{ fontSize: 12, color: "var(--inchiostro-50)", marginTop: 14, lineHeight: 1.5 }}>
-          La password è stata rifiutata tre volte e Garmin ha bloccato l&apos;indirizzo IP, non l&apos;account. Ogni tentativo in più allunga il blocco: per questo non riprovo prima del tempo.
+          {data?.reason === "auth_failed"
+            ? "I tentativi di accesso precedenti non sono riusciti e Passo sta aspettando prima di riprovare, così Garmin non prolunga il blocco sull’indirizzo IP."
+            : "Garmin o Cloudflare hanno limitato temporaneamente i tentativi di accesso da questo server/IP (anche se le credenziali sono corrette). Ogni tentativo in più allunga il blocco: per questo non riprovo prima del tempo."}
         </p>
       </div>
 

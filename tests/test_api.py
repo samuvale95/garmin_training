@@ -1,4 +1,5 @@
 import time
+from contextlib import contextmanager
 from datetime import date
 
 import pytest
@@ -11,6 +12,7 @@ from training_plan.api import jobs as jobs_module
 from training_plan.garmin_sync import (
     CompletedActivity,
     DeleteResult,
+    GarminMfaRequiredError,
     GarminRateLimitError,
     GarminSyncError,
     PlanDiff,
@@ -23,13 +25,24 @@ class FakeGarminSync:
     instances: list["FakeGarminSync"] = []
     login_should_fail = False
     login_should_rate_limit = False
+    login_mfa_state: dict | None = None
+    resume_should_fail = False
     status_response = {"connected": True, "cooldown_active": False, "retry_after_seconds": 0, "reason": None}
     profile_response = {"name": "Samuele Valente", "image_url": "https://garmin.example/p.png"}
 
-    def __init__(self, email=None, password=None, tokenstore=None, state_path=None, prompt_mfa=None):
+    def __init__(
+        self,
+        email=None,
+        password=None,
+        tokenstore=None,
+        state_path=None,
+        prompt_mfa=None,
+        return_on_mfa=False,
+    ):
         self.email = email
         self.password = password
         self.prompt_mfa = prompt_mfa
+        self.return_on_mfa = return_on_mfa
         self.logged_in = False
         self.calls: list = []
         FakeGarminSync.instances.append(self)
@@ -40,6 +53,14 @@ class FakeGarminSync:
             raise GarminRateLimitError("rate limited")
         if FakeGarminSync.login_should_fail:
             raise GarminSyncError("bad credentials")
+        if FakeGarminSync.login_mfa_state is not None and self.return_on_mfa:
+            raise GarminMfaRequiredError("mfa required", FakeGarminSync.login_mfa_state)
+        self.logged_in = True
+
+    def resume_login(self, client_state: dict, mfa_code: str) -> None:
+        self.calls.append(("resume_login", client_state, mfa_code))
+        if FakeGarminSync.resume_should_fail:
+            raise GarminSyncError("invalid mfa code")
         self.logged_in = True
 
     def connection_status(self) -> dict:
@@ -74,19 +95,29 @@ class FakeGarminSync:
 
 
 @pytest.fixture(autouse=True)
-def fake_garmin(monkeypatch):
+def fake_garmin(monkeypatch, tmp_path):
     FakeGarminSync.instances = []
     FakeGarminSync.login_should_fail = False
     FakeGarminSync.login_should_rate_limit = False
+    FakeGarminSync.login_mfa_state = None
+    FakeGarminSync.resume_should_fail = False
     FakeGarminSync.status_response = {
         "connected": True, "cooldown_active": False, "retry_after_seconds": 0, "reason": None
     }
     FakeGarminSync.profile_response = {"name": "Samuele Valente", "image_url": "https://garmin.example/p.png"}
+    garmin_session._pending_mfa.clear()
     monkeypatch.setattr(service, "GarminSync", FakeGarminSync)
     monkeypatch.setattr(jobs_module, "GarminSync", FakeGarminSync)
     # The shared session holder builds its own GarminSync (see api/garmin_session.py),
     # so it needs the fake too or the API would try to reach the real Garmin.
     monkeypatch.setattr(garmin_session, "GarminSync", FakeGarminSync)
+
+    @contextmanager
+    def _fake_tokenstore(_user_id):
+        yield tmp_path
+
+    monkeypatch.setattr(garmin_session, "materialized_garmin_tokenstore", _fake_tokenstore)
+    monkeypatch.setattr(jobs_module, "materialized_garmin_tokenstore", _fake_tokenstore)
     return FakeGarminSync
 
 
@@ -274,7 +305,25 @@ def _poll_until_finished(client, job_id, timeout=2.0):
 def test_garmin_connect_success(client):
     response = client.post("/garmin/connect", json={"email": "a@example.com", "password": "x"})
     assert response.status_code == 200
-    assert response.json() == {"connected": True}
+    assert response.json() == {"connected": True, "mfa_required": False}
+
+
+def test_garmin_connect_mfa_flow(client, fake_garmin):
+    fake_garmin.login_mfa_state = {"flow": "portal", "cookies": []}
+    first = client.post("/garmin/connect", json={"email": "a@example.com", "password": "x"})
+    assert first.status_code == 200
+    assert first.json() == {"connected": False, "mfa_required": True}
+
+    second = client.post("/garmin/connect/mfa", json={"mfa_code": "123456"})
+    assert second.status_code == 200
+    assert second.json() == {"connected": True, "mfa_required": False}
+    assert ("resume_login", {"flow": "portal", "cookies": []}, "123456") in fake_garmin.instances[-1].calls
+
+
+def test_garmin_connect_mfa_missing_or_expired_returns_401(client):
+    response = client.post("/garmin/connect/mfa", json={"mfa_code": "123456"})
+    assert response.status_code == 401
+    assert response.json()["category"] == "auth_failed"
 
 
 def test_garmin_connect_auth_failure(client, fake_garmin):

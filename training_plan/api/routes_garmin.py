@@ -36,14 +36,23 @@ router = APIRouter()
 async def connect(
     payload: schemas.ConnectRequest, user_id: str = Depends(current_user_id)
 ) -> schemas.ConnectResponse:
-    # NOTE: full MFA orchestration (a two-step "code sent, submit it" flow) is not
-    # wired up yet -- mfa_code is accepted and passed through for accounts where a
-    # cached/known code can be supplied up front, but a fresh SMS/app challenge mid
-    # -login is not yet round-tripped back to the caller. Tracked as a follow-up.
     prompt_mfa = (lambda: payload.mfa_code) if payload.mfa_code else None
-    await run_in_threadpool(garmin_session.connect, user_id, payload.email, payload.password, prompt_mfa)
+    outcome = await run_in_threadpool(
+        garmin_session.connect, user_id, payload.email, payload.password, prompt_mfa
+    )
+    if outcome == "mfa_required":
+        return schemas.ConnectResponse(connected=False, mfa_required=True)
     cache.invalidate_user(user_id)  # a different account may be behind this token
-    return schemas.ConnectResponse(connected=True)
+    return schemas.ConnectResponse(connected=True, mfa_required=False)
+
+
+@router.post("/garmin/connect/mfa", response_model=schemas.ConnectResponse)
+async def connect_mfa(
+    payload: schemas.ConnectMfaRequest, user_id: str = Depends(current_user_id)
+) -> schemas.ConnectResponse:
+    await run_in_threadpool(garmin_session.complete_mfa, user_id, payload.mfa_code)
+    cache.invalidate_user(user_id)
+    return schemas.ConnectResponse(connected=True, mfa_required=False)
 
 
 @router.get("/garmin/status", response_model=schemas.GarminStatusResponse)

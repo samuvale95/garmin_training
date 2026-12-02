@@ -8,7 +8,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { PrimaryButton, WordIn, SlideUp } from "@/components/motion/primitives";
 import { LockIcon, WatchIcon } from "@/components/Icons";
 import { useMountOnce } from "@/lib/motion";
-import { useConnectGarmin } from "@/lib/queries";
+import { useConnectGarmin, useCompleteGarminMfa } from "@/lib/queries";
 import { usePassoStore } from "@/lib/store";
 import { ApiError } from "@/lib/apiClient";
 import { useScreenReady } from "@/lib/useScreenReady";
@@ -23,8 +23,11 @@ function ConnectGarminContent() {
   const animate = useMountOnce("connect-garmin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [mfaStep, setMfaStep] = useState(false);
+  const [mfaCode, setMfaCode] = useState("");
   const [error, setError] = useState<string | null>(null);
   const connect = useConnectGarmin();
+  const completeMfa = useCompleteGarminMfa();
   const profile = usePassoStore((s) => s.profile);
 
   const setLastGarminEmail = usePassoStore((s) => s.setLastGarminEmail);
@@ -33,7 +36,12 @@ function ConnectGarminContent() {
     setError(null);
     setLastGarminEmail(email);
     try {
-      await connect.mutateAsync({ email, password });
+      const res = await connect.mutateAsync({ email, password });
+      if (res.mfa_required) {
+        setMfaCode("");
+        setMfaStep(true);
+        return;
+      }
       router.push(returnHref);
     } catch (err) {
       if (err instanceof ApiError && err.category === "rate_limited") {
@@ -42,6 +50,27 @@ function ConnectGarminContent() {
       }
       setError(err instanceof ApiError ? err.message : "Qualcosa non ha funzionato. Riprova.");
     }
+  }
+
+  async function handleVerifyMfa() {
+    if (!mfaCode.trim()) return;
+    setError(null);
+    try {
+      await completeMfa.mutateAsync({ mfa_code: mfaCode.trim() });
+      router.push(returnHref);
+    } catch (err) {
+      if (err instanceof ApiError && err.category === "rate_limited") {
+        router.push("/rate-limit");
+        return;
+      }
+      setError(err instanceof ApiError ? err.message : "Codice non valido o scaduto. Riprova.");
+    }
+  }
+
+  function handleBackToCredentials() {
+    setMfaStep(false);
+    setMfaCode("");
+    setError(null);
   }
 
   return (
@@ -77,17 +106,40 @@ function ConnectGarminContent() {
         delayMs={300}
         style={{ background: "var(--crema-card)", borderRadius: "var(--radius-card-lg)", padding: 20, marginTop: 20, display: "flex", flexDirection: "column", gap: 16 }}
       >
-        <Field label="Email Garmin" value={email} onChange={setEmail} type="email" placeholder="luca@example.com" />
-        <Field label="Password" value={password} onChange={setPassword} type="password" />
-        <p style={{ fontSize: 12, color: "var(--inchiostro-50)", margin: 0, display: "flex", alignItems: "center", gap: 5 }}>
-          <LockIcon aria-hidden="true" size={13} strokeWidth={2} style={{ color: "var(--inchiostro-50)" }} />
-          <span>Invio le credenziali al server per accedere a Garmin. Non salvo la password; conservo i token cifrati.</span>
-        </p>
+        {mfaStep ? (
+          <>
+            <Field
+              label="Codice di verifica"
+              value={mfaCode}
+              onChange={setMfaCode}
+              type="text"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              placeholder="123456"
+            />
+            <p style={{ fontSize: 12, color: "var(--inchiostro-50)", margin: 0, lineHeight: 1.4 }}>
+              Inserisci il codice a 6 cifre inviato da Garmin (via email, SMS o app di autenticazione).
+            </p>
+          </>
+        ) : (
+          <>
+            <Field label="Email Garmin" value={email} onChange={setEmail} type="email" placeholder="luca@example.com" />
+            <Field label="Password" value={password} onChange={setPassword} type="password" />
+            <p style={{ fontSize: 12, color: "var(--inchiostro-50)", margin: 0, display: "flex", alignItems: "center", gap: 5 }}>
+              <LockIcon aria-hidden="true" size={13} strokeWidth={2} style={{ color: "var(--inchiostro-50)" }} />
+              <span>Invio le credenziali al server per accedere a Garmin. Non salvo la password; conservo i token cifrati.</span>
+            </p>
+          </>
+        )}
       </SlideUp>
 
-      <SlideUp active={animate} delayMs={400} style={{ marginTop: 16 }}>
-        <WarningCard title="Verifica in due passaggi">Questo collegamento non supporta ancora la richiesta di un codice durante l&apos;accesso. Se Garmin lo richiede, il collegamento potrebbe non riuscire.</WarningCard>
-      </SlideUp>
+      {!mfaStep && (
+        <SlideUp active={animate} delayMs={400} style={{ marginTop: 16 }}>
+          <WarningCard title="Verifica in due passaggi">
+            Se il tuo account ha la verifica in due passaggi attiva, dopo aver premuto Collega ti chiederemo il codice inviato da Garmin.
+          </WarningCard>
+        </SlideUp>
+      )}
 
       {error && (
         <p style={{ color: "var(--rosso-forte)", fontSize: 13, marginTop: 16 }} role="alert">
@@ -98,20 +150,41 @@ function ConnectGarminContent() {
       <div style={{ flex: 1 }} />
 
       <SlideUp active={animate} delayMs={500} style={{ paddingBottom: 20, display: "flex", flexDirection: "column", gap: 12 }}>
-        <PrimaryButton data-track="connect-garmin.handleconnect"
-          state={connect.isPending ? "loading" : "idle"}
-          onClick={handleConnect}
-        >
-          Collega
-        </PrimaryButton>
-        <button data-track="connect-garmin.router-push"
-          type="button"
-          onClick={() => router.push(returnHref)}
-          className="tap-target"
-          style={{ background: "none", border: "none", color: "var(--inchiostro-50)", fontSize: 13, cursor: "pointer" }}
-        >
-          Continua senza Garmin
-        </button>
+        {mfaStep ? (
+          <>
+            <PrimaryButton data-track="connect-garmin.verify-mfa"
+              state={completeMfa.isPending ? "loading" : !mfaCode.trim() ? "disabled" : "idle"}
+              onClick={handleVerifyMfa}
+            >
+              Verifica codice
+            </PrimaryButton>
+            <button data-track="connect-garmin.back-to-credentials"
+              type="button"
+              onClick={handleBackToCredentials}
+              className="tap-target"
+              style={{ background: "none", border: "none", color: "var(--inchiostro-50)", fontSize: 13, cursor: "pointer" }}
+            >
+              Torna indietro
+            </button>
+          </>
+        ) : (
+          <>
+            <PrimaryButton data-track="connect-garmin.handleconnect"
+              state={connect.isPending ? "loading" : "idle"}
+              onClick={handleConnect}
+            >
+              Collega
+            </PrimaryButton>
+            <button data-track="connect-garmin.router-push"
+              type="button"
+              onClick={() => router.push(returnHref)}
+              className="tap-target"
+              style={{ background: "none", border: "none", color: "var(--inchiostro-50)", fontSize: 13, cursor: "pointer" }}
+            >
+              Continua senza Garmin
+            </button>
+          </>
+        )}
       </SlideUp>
     </div>
   );
@@ -121,7 +194,23 @@ export default function ConnectGarminPage() {
   return <Suspense fallback={<div style={{ padding: "30px 22px" }}><BrandMark height={24} /></div>}><ConnectGarminContent /></Suspense>;
 }
 
-function Field({ label, value, onChange, type, placeholder }: { label: string; value: string; onChange: (v: string) => void; type: string; placeholder?: string }) {
+function Field({
+  label,
+  value,
+  onChange,
+  type,
+  placeholder,
+  inputMode,
+  autoComplete,
+}: {
+  label: string;
+  value: string;
+  onChange: (v: string) => void;
+  type: string;
+  placeholder?: string;
+  inputMode?: React.HTMLAttributes<HTMLInputElement>["inputMode"];
+  autoComplete?: string;
+}) {
   return (
     <label style={{ display: "block" }}>
       <span style={{ display: "block", fontSize: 13, fontWeight: 600, color: "var(--inchiostro-70)", marginBottom: 8 }}>
@@ -132,6 +221,8 @@ function Field({ label, value, onChange, type, placeholder }: { label: string; v
         value={value}
         onChange={(e) => onChange(e.target.value)}
         placeholder={placeholder}
+        inputMode={inputMode}
+        autoComplete={autoComplete}
         style={{
           width: "100%",
           border: "none",

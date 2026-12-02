@@ -605,22 +605,25 @@ export function useConnectGarmin() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (payload: { email: string; password: string; mfa_code?: string }) =>
-      apiPost<{ connected: boolean }>("/garmin/connect", payload),
-    onMutate: async () => {
-      await queryClient.cancelQueries({ queryKey: ["garmin", "status"] });
-      const previous = queryClient.getQueryData<GarminStatus>(["garmin", "status"]);
-      queryClient.setQueryData<GarminStatus | undefined>(["garmin", "status"], (old) =>
-        old ? { ...old, connected: true } : old
-      );
-      return { previous };
+      apiPost<{ connected: boolean; mfa_required?: boolean }>("/garmin/connect", payload),
+    onSuccess: (data) => {
+      if (data.connected) {
+        queryClient.invalidateQueries({ queryKey: ["garmin", "status"] });
+        // A different account may be behind this login -- the old one's name and photo
+        // must not survive it.
+        queryClient.invalidateQueries({ queryKey: ["garmin", "profile"] });
+      }
     },
-    onError: (_err, _vars, context) => {
-      if (context) queryClient.setQueryData(["garmin", "status"], context.previous);
-    },
+  });
+}
+
+export function useCompleteGarminMfa() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (payload: { mfa_code: string }) =>
+      apiPost<{ connected: boolean; mfa_required?: boolean }>("/garmin/connect/mfa", payload),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["garmin", "status"] });
-      // A different account may be behind this login -- the old one's name and photo
-      // must not survive it.
       queryClient.invalidateQueries({ queryKey: ["garmin", "profile"] });
     },
   });

@@ -673,6 +673,11 @@ class ConnectRequest(BaseModel):
 
 class ConnectResponse(BaseModel):
     connected: bool
+    mfa_required: bool = False
+
+
+class ConnectMfaRequest(BaseModel):
+    mfa_code: str
 
 
 class GarminStatusResponse(BaseModel):

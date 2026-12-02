@@ -6,6 +6,7 @@ import pytest
 
 from training_plan.garmin_sync import (
     ChangedSession,
+    GarminMfaRequiredError,
     GarminRateLimitError,
     GarminSync,
     GarminSyncError,
@@ -313,6 +314,103 @@ def test_prompt_mfa_is_passed_through(monkeypatch, tmp_path):
     sync.login()
 
     assert seen["prompt_mfa"] is callback
+
+
+def test_login_return_on_mfa_raises_without_cooldown(monkeypatch, tmp_path):
+    state_payload = {"flow": "portal", "cookies": []}
+
+    class FakeGarmin:
+        def __init__(self, email, password, prompt_mfa=None, return_on_mfa=False):
+            assert return_on_mfa is True
+
+        def login(self, tokenstore=None):
+            return ("needs_mfa", state_payload)
+
+    monkeypatch.setattr("training_plan.garmin_sync.Garmin", FakeGarmin)
+    sync = _sync_with_temp_state(tmp_path, return_on_mfa=True)
+
+    with pytest.raises(GarminMfaRequiredError) as exc_info:
+        sync.login()
+
+    assert exc_info.value.client_state == state_payload
+    assert sync._cooldown_remaining() == 0
+    assert not (tmp_path / "state.json").exists()
+
+
+def test_login_return_on_mfa_persists_tokens_when_no_mfa_needed(monkeypatch, tmp_path):
+    dumped_to = []
+
+    class FakeInner:
+        def dump(self, path):
+            dumped_to.append(path)
+
+    class FakeGarmin:
+        def __init__(self, email, password, prompt_mfa=None, return_on_mfa=False):
+            self.client = FakeInner()
+
+        def login(self, tokenstore=None):
+            return (None, None)
+
+    monkeypatch.setattr("training_plan.garmin_sync.Garmin", FakeGarmin)
+    sync = _sync_with_temp_state(tmp_path, return_on_mfa=True)
+    sync.login()
+
+    assert dumped_to == [str(tmp_path / "tokens")]
+
+
+def test_resume_login_persists_tokens_and_clears_cooldown(monkeypatch, tmp_path):
+    state_file = tmp_path / "state.json"
+    state_file.write_text(json.dumps({"failures": 1, "retry_after": time.time() + 60, "reason": "auth_failed"}))
+    seen = {}
+
+    class FakeInner:
+        def dump(self, path):
+            seen["dumped_to"] = path
+
+    class FakeGarmin:
+        def __init__(self):
+            self.client = FakeInner()
+
+        def resume_login(self, client_state, mfa_code):
+            seen["client_state"] = client_state
+            seen["mfa_code"] = mfa_code
+
+    monkeypatch.setattr("training_plan.garmin_sync.Garmin", FakeGarmin)
+    sync = _sync_with_temp_state(tmp_path)
+    sync.resume_login({"flow": "portal"}, " 654321 ")
+
+    assert seen["client_state"] == {"flow": "portal"}
+    assert seen["mfa_code"] == "654321"
+    assert seen["dumped_to"] == str(tmp_path / "tokens")
+    assert sync._cooldown_remaining() == 0
+    assert not state_file.exists()
+
+
+def test_connection_error_does_not_record_cooldown(monkeypatch, tmp_path):
+    from garminconnect import GarminConnectConnectionError
+
+    class FakeGarmin:
+        def __init__(self, email=None, password=None, prompt_mfa=None):
+            pass
+
+        def login(self, tokenstore=None):
+            raise GarminConnectConnectionError("network glitch")
+
+        def resume_login(self, client_state, mfa_code):
+            raise GarminConnectConnectionError("network glitch")
+
+    monkeypatch.setattr("training_plan.garmin_sync.Garmin", FakeGarmin)
+    sync = _sync_with_temp_state(tmp_path)
+
+    with pytest.raises(GarminSyncError, match="Could not reach Garmin Connect"):
+        sync.login()
+    assert sync._cooldown_remaining() == 0
+    assert not (tmp_path / "state.json").exists()
+
+    with pytest.raises(GarminSyncError, match="Could not reach Garmin Connect"):
+        sync.resume_login({"flow": "portal"}, "123456")
+    assert sync._cooldown_remaining() == 0
+    assert not (tmp_path / "state.json").exists()
 
 
 def test_client_property_before_login_raises():

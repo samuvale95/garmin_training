@@ -120,6 +120,14 @@ class GarminRateLimitError(GarminSyncError):
         self.retry_after_seconds = retry_after_seconds
 
 
+class GarminMfaRequiredError(GarminSyncError):
+    """Raised when Garmin Connect requires an interactive MFA code to finish login."""
+
+    def __init__(self, message: str, client_state: dict):
+        super().__init__(message)
+        self.client_state = client_state
+
+
 @dataclass
 class SyncResult:
     session: TrainingSession
@@ -286,6 +294,7 @@ class GarminSync:
         tokenstore: str | None = None,
         state_path: str | None = None,
         prompt_mfa: Callable[[], str] | None = None,
+        return_on_mfa: bool = False,
     ):
         # The environment's credentials are the CLI's, for a one-person local setup. The
         # server always passes a per-user tokenstore: there they must never apply, or a
@@ -297,6 +306,7 @@ class GarminSync:
         self._tokenstore = tokenstore or os.getenv("GARMIN_TOKENSTORE", DEFAULT_TOKENSTORE_PATH)
         self._state_path = Path(state_path or os.getenv("GARMIN_LOGIN_STATE", DEFAULT_LOGIN_STATE_PATH))
         self._prompt_mfa = prompt_mfa
+        self._return_on_mfa = return_on_mfa
         self._client: Garmin | None = None
 
     # ---- login throttling state --------------------------------------------------------
@@ -344,6 +354,11 @@ class GarminSync:
 
     # ---- login -------------------------------------------------------------------------
 
+    def _persist_tokens(self, client: Garmin) -> None:
+        inner = getattr(client, "client", None)
+        if inner is not None and hasattr(inner, "dump") and self._tokenstore:
+            inner.dump(self._tokenstore)
+
     def login(self) -> None:
         # Everything below the network call is checked first, so a run that cannot
         # possibly succeed costs Garmin zero login requests.
@@ -379,9 +394,17 @@ class GarminSync:
                     retry_after_seconds=remaining,
                 )
 
-        client = Garmin(email=self._email, password=self._password, prompt_mfa=self._prompt_mfa)
+        if self._return_on_mfa:
+            client = Garmin(
+                email=self._email,
+                password=self._password,
+                prompt_mfa=self._prompt_mfa,
+                return_on_mfa=True,
+            )
+        else:
+            client = Garmin(email=self._email, password=self._password, prompt_mfa=self._prompt_mfa)
         try:
-            client.login(tokenstore=self._tokenstore)
+            result = client.login(tokenstore=self._tokenstore)
         except GarminConnectTooManyRequestsError as exc:
             self._record_failure(rate_limited=True)
             raise GarminRateLimitError(
@@ -398,9 +421,46 @@ class GarminSync:
                 "costs several login attempts against Garmin's rate limiter."
             ) from exc
         except GarminConnectConnectionError as exc:
-            self._record_failure(rate_limited=False)
             raise GarminSyncError(f"Could not reach Garmin Connect: {exc}") from exc
 
+        if isinstance(result, tuple) and len(result) == 2 and result[0] == "needs_mfa":
+            raise GarminMfaRequiredError(
+                "Garmin Connect requires a verification code (MFA).",
+                client_state=result[1],
+            )
+
+        # In return_on_mfa mode, garminconnect returns early without dumping tokens
+        # when credentials succeed directly without an MFA challenge.
+        if self._return_on_mfa:
+            self._persist_tokens(client)
+
+        self._clear_state()
+        _enable_connection_reuse(client)
+        self._client = client
+
+    def resume_login(self, client_state: dict, mfa_code: str) -> None:
+        """Complete an interactive MFA login using the state returned by `login()`."""
+        client = Garmin()
+        try:
+            client.resume_login(client_state, mfa_code.strip())
+        except GarminConnectTooManyRequestsError as exc:
+            self._record_failure(rate_limited=True)
+            raise GarminRateLimitError(
+                f"Garmin rate-limited this IP (HTTP 429): {exc}. "
+                f"Wait at least {RATE_LIMIT_COOLDOWN_SECONDS // 60} minutes before retrying. "
+                "This is tied to your IP/network, not only your account.",
+                retry_after_seconds=RATE_LIMIT_COOLDOWN_SECONDS,
+            ) from exc
+        except GarminConnectAuthenticationError as exc:
+            self._record_failure(rate_limited=False)
+            raise GarminSyncError(
+                f"Garmin Connect verification failed: {exc}. "
+                "Check the verification code and try again."
+            ) from exc
+        except GarminConnectConnectionError as exc:
+            raise GarminSyncError(f"Could not reach Garmin Connect: {exc}") from exc
+
+        self._persist_tokens(client)
         self._clear_state()
         _enable_connection_reuse(client)
         self._client = client
