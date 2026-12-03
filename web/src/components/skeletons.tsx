@@ -11,7 +11,7 @@ import { Skeleton } from "@/components/motion/primitives";
  * real content replaces a shape rather than appearing out of a void.
  *
  * Two palettes, because the app has two: the cream screens use `Skeleton`'s own sand
- * tone, while the detail screens sit on `--inchiostro` and need a light-on-dark wash.
+ * tone, while the detail screens sit on `--ink` and need a light-on-dark wash.
  */
 
 const DARK_FILL = "rgba(246,238,218,.09)";
@@ -33,13 +33,14 @@ export function SkeletonBlock({
 
 /** A day row on Settimana: loading with 3D tactile brand mark. */
 export function SkeletonDayCards({ count = 7 }: { count?: number }) {
+  void count;
   return (
     <div
       style={{
-        background: "var(--crema-card)",
+        background: "var(--surface)",
         borderRadius: 24,
-        border: "var(--border-airbnb)",
-        boxShadow: "var(--shadow-airbnb-subtle)",
+        border: "var(--border-subtle)",
+        boxShadow: "none",
         padding: "24px 16px",
         marginTop: 12,
       }}
@@ -62,10 +63,10 @@ export function SkeletonTodayHero() {
     <div style={{ marginTop: 24, marginBottom: 24 }}>
       <div
         style={{
-          background: "var(--crema-card)",
+          background: "var(--surface)",
           borderRadius: 24,
-          border: "var(--border-airbnb)",
-          boxShadow: "var(--shadow-airbnb-subtle)",
+          border: "var(--border-subtle)",
+          boxShadow: "none",
           padding: "20px 16px",
         }}
       >
@@ -108,7 +109,7 @@ export function SkeletonDetailBody() {
  * rows, on the editor's own cream background. */
 export function SkeletonEditorForm() {
   return (
-    <div aria-hidden="true" style={{ minHeight: "100dvh", background: "var(--crema)", padding: "22px 20px 40px" }}>
+    <div aria-hidden="true" style={{ minHeight: "100dvh", background: "var(--bg)", padding: "22px 20px 40px" }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
         <SkeletonBlock width={22} height={22} radius={6} />
         <SkeletonBlock width={90} height={13} radius={6} />

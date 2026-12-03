@@ -237,38 +237,38 @@ function GoalSummary({ goal, animate, onEdit }: { goal: RaceGoal; animate: boole
 
   return (
     <div className="stack">
-      <SlideUp active={animate} delayMs={100} className="card" style={{ position: "relative", overflow: "hidden", background: "var(--inchiostro)", color: "var(--crema)", padding: 22 }}>
+      <SlideUp active={animate} delayMs={100} className="card" style={{ position: "relative", overflow: "hidden", background: "var(--ink)", color: "var(--bg)", padding: 22 }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
-          <span className="font-mono" style={{ fontSize: 12, color: "var(--inchiostro-su-scuro)" }}>
+          <span className="font-mono" style={{ fontSize: 12, color: "var(--ink-inverse-muted)" }}>
             {goal.phase === "gara passata" ? "gara corsa" : "obiettivo"}
           </span>
           {goal.phase && goal.phase !== "gara passata" && (
-            <span className="badge" style={{ background: "rgba(246,238,218,.14)", color: "var(--crema)" }}>{goal.phase}</span>
+            <span className="badge" style={{ background: "rgba(246,238,218,.14)", color: "var(--bg)" }}>{goal.phase}</span>
           )}
         </div>
 
         <p style={{ font: "600 26px/1.1 var(--font-sans)", letterSpacing: "-.02em", margin: "10px 0 2px" }}>
           {goal.name?.trim() || distanceLabel(goal.distance_km)}
         </p>
-        <p style={{ fontSize: 12.5, color: "var(--inchiostro-su-scuro)", margin: 0 }}>{formatFullDate(goal.race_date)}</p>
+        <p style={{ fontSize: 12.5, color: "var(--ink-inverse-muted)", margin: 0 }}>{formatFullDate(goal.race_date)}</p>
 
-        <p className="font-mono" style={{ fontSize: 30, fontWeight: 500, letterSpacing: "-.02em", color: "var(--corallo)", margin: "18px 0 0" }}>
+        <p className="font-mono" style={{ fontSize: 30, fontWeight: 500, letterSpacing: "-.02em", color: "var(--accent-mark)", margin: "18px 0 0" }}>
           {countdownLabel(goal)}
         </p>
 
         <div style={{ display: "flex", flexWrap: "wrap", gap: "6px 14px", marginTop: 14 }}>
-          <span className="font-mono" style={{ fontSize: 13, color: "var(--inchiostro-su-scuro)" }}>{distanceLabel(goal.distance_km)}</span>
+          <span className="font-mono" style={{ fontSize: 13, color: "var(--ink-inverse-muted)" }}>{distanceLabel(goal.distance_km)}</span>
           {goal.target_time_seconds != null ? (
             <>
-              <span className="font-mono" style={{ fontSize: 13, color: "var(--inchiostro-su-scuro)" }}>
+              <span className="font-mono" style={{ fontSize: 13, color: "var(--ink-inverse-muted)" }}>
                 obiettivo {formatTargetTime(goal.target_time_seconds)}
               </span>
               {pace != null && (
-                <span className="font-mono" style={{ fontSize: 13, color: "var(--inchiostro-su-scuro)" }}>{formatPaceSecPerKm(pace)}/km</span>
+                <span className="font-mono" style={{ fontSize: 13, color: "var(--ink-inverse-muted)" }}>{formatPaceSecPerKm(pace)}/km</span>
               )}
             </>
           ) : (
-            <span className="font-serif-italic" style={{ fontSize: 14, color: "var(--inchiostro-su-scuro)" }}>senza tempo obiettivo</span>
+            <span className="font-serif-italic" style={{ fontSize: 14, color: "var(--ink-inverse-muted)" }}>senza tempo obiettivo</span>
           )}
         </div>
       </SlideUp>

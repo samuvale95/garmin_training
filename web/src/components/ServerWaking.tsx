@@ -34,19 +34,19 @@ export function ServerWaking() {
         left: "50%",
         transform: "translateX(-50%)",
         zIndex: 60,
-        background: "var(--inchiostro)",
-        color: "var(--crema)",
+        background: "var(--ink)",
+        color: "var(--bg)",
         borderRadius: "var(--radius-pill)",
         padding: "7px 14px",
         fontSize: 12.5,
         fontWeight: 600,
-        boxShadow: "var(--shadow-airbnb-floating)",
+        boxShadow: "var(--shadow-float)",
         display: "flex",
         alignItems: "center",
         gap: 8,
       }}
     >
-      <span className="anim-clay-shimmer" aria-hidden style={{ width: 8, height: 8, borderRadius: 999, background: "var(--verde)" }} />
+      <span className="anim-clay-shimmer" aria-hidden style={{ width: 8, height: 8, borderRadius: 999, background: "var(--ok-soft)" }} />
       Il server si sta svegliando, un momento…
     </div>
   );

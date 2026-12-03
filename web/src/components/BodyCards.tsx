@@ -26,10 +26,10 @@ import type { HrvPoint, ReadinessFactor, SleepPhases } from "@/lib/types";
  * same reason every other band in this app is: so "1h24 of deep sleep" stops being a
  * number you have to have an opinion about. */
 const SLEEP_PHASES: { key: keyof SleepPhases; label: string; color: string; share: string }[] = [
-  { key: "deep_minutes", label: "Profondo", color: "var(--azzurro-testo)", share: "13-23% della notte" },
-  { key: "rem_minutes", label: "REM", color: "var(--lilla)", share: "20-25% della notte" },
-  { key: "light_minutes", label: "Leggero", color: "var(--azzurro)", share: "il resto" },
-  { key: "awake_minutes", label: "Sveglio", color: "var(--giallo)", share: "sotto il 10%" },
+  { key: "deep_minutes", label: "Profondo", color: "var(--info-ink)", share: "13-23% della notte" },
+  { key: "rem_minutes", label: "REM", color: "var(--sport-cali-soft)", share: "20-25% della notte" },
+  { key: "light_minutes", label: "Leggero", color: "var(--info-soft)", share: "il resto" },
+  { key: "awake_minutes", label: "Sveglio", color: "var(--warn-soft)", share: "sotto il 10%" },
 ];
 
 const PHASE_MEANING: Record<string, string> = {
@@ -114,10 +114,10 @@ export function SleepCard({
         whileHover={{ y: -3, scale: 1.012 }}
         transition={{ type: "spring", stiffness: 400, damping: 25 }}
         style={{
-          background: "var(--crema-card)",
-          color: "var(--inchiostro)",
-          border: "var(--border-airbnb)",
-          boxShadow: "var(--shadow-airbnb-subtle)",
+          background: "var(--surface)",
+          color: "var(--ink)",
+          border: "var(--border-subtle)",
+          boxShadow: "none",
           borderRadius: "var(--radius-card)",
           padding: 16,
           position: "relative",
@@ -126,7 +126,7 @@ export function SleepCard({
       >
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
           <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-            <span aria-hidden="true" style={{ width: 28, height: 28, borderRadius: "50%", background: "var(--azzurro)", color: "var(--azzurro-testo)", display: "grid", placeItems: "center" }}>
+            <span aria-hidden="true" style={{ width: 28, height: 28, borderRadius: "50%", background: "var(--info-soft)", color: "var(--info-ink)", display: "grid", placeItems: "center" }}>
               <MoonIcon size={15} />
             </span>
             <span style={{ fontSize: 14, fontWeight: 700 }}>Sonno</span>
@@ -141,7 +141,7 @@ export function SleepCard({
 
         <div style={{ display: "flex", alignItems: "baseline", gap: 7, marginTop: 10 }}>
           <span className="font-mono" style={{ fontSize: 30, fontWeight: 600, letterSpacing: "-.02em" }}>{formatMinutes(total)}</span>
-          <span style={{ fontSize: 12.5, color: "var(--inchiostro-50)" }}>dormite</span>
+          <span style={{ fontSize: 12.5, color: "var(--ink-3)" }}>dormite</span>
         </div>
 
         <Illustration name="sonno" width={52} height={52} right={14} top={44} active={animate} delayMs={delayMs + 80} />
@@ -165,14 +165,17 @@ export function SleepCard({
                 style={{
                   borderRadius: "var(--radius-sm)",
                   padding: "8px 10px",
-                  background: off ? STATUS_STYLE.attenzione.bg : "var(--sabbia)",
-                  borderLeft: `3px solid ${phase.color}`,
+                  background: off ? STATUS_STYLE.attenzione.bg : "var(--surface-sunk)",
+                  border: "1px solid var(--line)",
                 }}
               >
-                <p style={{ fontSize: 12.5, fontWeight: 600, margin: 0, color: off ? STATUS_STYLE.attenzione.text : "var(--inchiostro-70)" }}>{phase.label}</p>
+                <p style={{ display: "flex", alignItems: "center", gap: 6, fontSize: 12.5, fontWeight: 600, margin: 0, color: off ? STATUS_STYLE.attenzione.text : "var(--ink-2)" }}>
+                  <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: "50%", background: phase.color, flex: "none" }} />
+                  {phase.label}
+                </p>
                 <p className="font-mono" style={{ fontSize: 15, fontWeight: 600, margin: "2px 0 0" }}>
                   {formatMinutes(minutes)}
-                  <span style={{ fontSize: 12, fontWeight: 400, color: off ? STATUS_STYLE.attenzione.text : "var(--inchiostro-50)" }}>
+                  <span style={{ fontSize: 12, fontWeight: 400, color: off ? STATUS_STYLE.attenzione.text : "var(--ink-3)" }}>
                     {" "}· {pct}%{off ? (phase.key === "awake_minutes" ? " alto" : " basso") : ""}
                   </span>
                 </p>
@@ -203,7 +206,7 @@ export function SleepPhaseLegend({ sleep }: { sleep: SleepPhases }) {
             key={phase.key}
             whileHover={{ y: -2, scale: 1.01 }}
             transition={{ type: "spring", stiffness: 400, damping: 25 }}
-            style={{ background: "var(--crema-card)", borderRadius: "var(--radius-row)", padding: "13px 16px", border: "var(--border-airbnb)", boxShadow: "var(--shadow-airbnb-subtle)" }}
+            style={{ background: "var(--surface)", borderRadius: "var(--radius-control)", padding: "13px 16px", border: "var(--border-subtle)", boxShadow: "none" }}
           >
             <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 10 }}>
               <span style={{ display: "inline-flex", alignItems: "center", gap: 8, fontWeight: 600, fontSize: 14.5 }}>
@@ -212,10 +215,10 @@ export function SleepPhaseLegend({ sleep }: { sleep: SleepPhases }) {
               </span>
               <span className="font-mono" style={{ fontSize: 13.5 }}>{formatMinutes(minutes)}</span>
             </div>
-            <p className="font-serif-italic" style={{ fontSize: 13.5, color: "var(--inchiostro-70)", margin: "6px 0 0", lineHeight: 1.35 }}>
+            <p className="font-serif-italic" style={{ fontSize: 13.5, color: "var(--ink-2)", margin: "6px 0 0", lineHeight: 1.35 }}>
               {PHASE_MEANING[phase.key as string]}
             </p>
-            <p className="font-mono" style={{ fontSize: 12, color: "var(--inchiostro-35)", margin: "5px 0 0" }}>
+            <p className="font-mono" style={{ fontSize: 12, color: "var(--ink-3)", margin: "5px 0 0" }}>
               di solito {phase.share}
             </p>
           </motion.div>
@@ -269,16 +272,16 @@ export function HrvCard({
         whileHover={{ y: -3, scale: 1.012 }}
         transition={{ type: "spring", stiffness: 400, damping: 25 }}
         style={{
-          background: "var(--crema-card)",
-          border: "var(--border-airbnb)",
-          boxShadow: "var(--shadow-airbnb-subtle)",
+          background: "var(--surface)",
+          border: "var(--border-subtle)",
+          boxShadow: "none",
           borderRadius: "var(--radius-card)",
           padding: 16,
         }}
       >
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
           <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-            <span aria-hidden="true" style={{ width: 28, height: 28, borderRadius: "50%", background: "var(--lilla)", color: "var(--lilla-testo)", display: "grid", placeItems: "center" }}>
+            <span aria-hidden="true" style={{ width: 28, height: 28, borderRadius: "50%", background: "var(--sport-cali-soft)", color: "var(--sport-cali-ink)", display: "grid", placeItems: "center" }}>
               <PulseIcon size={15} />
             </span>
             <span style={{ fontSize: 14, fontWeight: 700 }}>Variabilità cardiaca</span>
@@ -288,8 +291,8 @@ export function HrvCard({
 
         <div style={{ display: "flex", alignItems: "baseline", gap: 7, marginTop: 10 }}>
           <span className="font-mono" style={{ fontSize: 30, fontWeight: 600, letterSpacing: "-.02em" }}>{lastNight ?? "—"}</span>
-          <span style={{ fontSize: 12.5, color: "var(--inchiostro-50)" }}>ms stanotte</span>
-          <span className="font-mono" style={{ fontSize: 12, color: "var(--inchiostro-50)", marginLeft: "auto" }}>
+          <span style={{ fontSize: 12.5, color: "var(--ink-3)" }}>ms stanotte</span>
+          <span className="font-mono" style={{ fontSize: 12, color: "var(--ink-3)", marginLeft: "auto" }}>
             {hasNorm && norm
               ? `norma ${Math.round(norm.normal_min)}–${Math.round(norm.normal_max)}`
               : baseline != null
@@ -323,7 +326,7 @@ export function HrvCard({
                 left: 0,
                 right: 0,
                 bottom: `${scale(baseline)}px`,
-                borderTop: "1px dashed var(--inchiostro-35)",
+                borderTop: "1px dashed var(--ink-3)",
               }}
             />
           ) : null}
@@ -347,8 +350,8 @@ export function HrvCard({
                       : value != null && hasNorm && norm && value < norm.normal_min
                         ? STATUS_STYLE.attenzione.stroke
                         : value != null && hasNorm && norm && value > norm.normal_max
-                          ? "var(--azzurro-tratto)"
-                          : "var(--neutro-barra)",
+                          ? "var(--info-stroke)"
+                          : "var(--line)",
                     opacity: isLast ? 1 : 0.75,
                     borderRadius: 3,
                     transformOrigin: "bottom",
@@ -368,7 +371,7 @@ export function HrvCard({
                 flex: 1,
                 textAlign: "center",
                 fontSize: 12,
-                color: i === points.length - 1 ? "var(--inchiostro)" : "var(--inchiostro-35)",
+                color: i === points.length - 1 ? "var(--ink)" : "var(--ink-3)",
                 fontWeight: i === points.length - 1 ? 700 : 400,
               }}
             >
@@ -416,21 +419,21 @@ export function ReadinessFactorList({ factors }: { factors: ReadinessFactor[] })
           key={factor.key}
           whileHover={{ y: -2, scale: 1.01 }}
           transition={{ type: "spring", stiffness: 400, damping: 25 }}
-          style={{ background: "var(--crema-card)", borderRadius: "var(--radius-row)", padding: "12px 15px", border: "var(--border-airbnb)", boxShadow: "var(--shadow-airbnb-subtle)" }}
+          style={{ background: "var(--surface)", borderRadius: "var(--radius-control)", padding: "12px 15px", border: "var(--border-subtle)", boxShadow: "none" }}
         >
           <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 10 }}>
             <span style={{ fontSize: 14, fontWeight: 600 }}>{factor.label}</span>
-            <span className="font-mono" style={{ fontSize: 12.5, color: "var(--inchiostro-50)", flex: "none" }}>
+            <span className="font-mono" style={{ fontSize: 12.5, color: "var(--ink-3)", flex: "none" }}>
               {factor.verdict ?? (factor.percent != null ? `${factor.percent}%` : "—")}
             </span>
           </div>
           {factor.percent != null && (
-            <div style={{ height: 5, borderRadius: 100, background: "var(--sabbia-chip)", marginTop: 9, overflow: "hidden" }}>
+            <div style={{ height: 5, borderRadius: 100, background: "var(--surface-sunk)", marginTop: 9, overflow: "hidden" }}>
               <div
                 style={{
                   height: "100%",
                   width: `${Math.max(0, Math.min(100, factor.percent))}%`,
-                  background: "var(--verde-tratto-scuro)",
+                  background: "var(--ok)",
                   borderRadius: 100,
                 }}
               />

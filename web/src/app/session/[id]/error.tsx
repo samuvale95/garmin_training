@@ -14,8 +14,8 @@ export default function SessionError({ error, reset }: { error: Error & { digest
     <div
       style={{
         minHeight: "100dvh",
-        background: "var(--inchiostro)",
-        color: "var(--crema)",
+        background: "var(--ink)",
+        color: "var(--bg)",
         padding: "24px 22px",
         display: "flex",
         flexDirection: "column",
@@ -35,10 +35,10 @@ export default function SessionError({ error, reset }: { error: Error & { digest
           onClick={() => reset()}
           className="tap-target"
           style={{
-            background: "var(--corallo)",
-            color: "var(--corallo-testo)",
+            background: "var(--accent-mark)",
+            color: "var(--accent-ink)",
             border: "none",
-            borderRadius: "var(--radius-row)",
+            borderRadius: "var(--radius-control)",
             padding: "10px 20px",
             fontSize: 14,
             fontWeight: 600,
@@ -53,9 +53,9 @@ export default function SessionError({ error, reset }: { error: Error & { digest
           className="tap-target"
           style={{
             background: "none",
-            color: "var(--crema)",
+            color: "var(--bg)",
             border: "1px solid rgba(246,238,218,.3)",
-            borderRadius: "var(--radius-row)",
+            borderRadius: "var(--radius-control)",
             padding: "10px 20px",
             fontSize: 14,
             fontWeight: 600,

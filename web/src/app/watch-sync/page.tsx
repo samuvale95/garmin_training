@@ -87,7 +87,7 @@ export default function WatchSyncPage() {
         <span
           aria-hidden="true"
           className={reduced ? undefined : "anim-dot-pulse"}
-          style={{ width: 8, height: 8, borderRadius: "50%", background: "var(--azzurro-tratto)", flex: "none" }}
+          style={{ width: 8, height: 8, borderRadius: "50%", background: "var(--info-stroke)", flex: "none" }}
         />
         <span
           style={{ font: "600 12px var(--font-sans)", color: "var(--ink-2)" }}
@@ -123,9 +123,9 @@ export default function WatchSyncPage() {
         delayMs={180}
         className="card"
         style={{
-          background: "var(--azzurro)",
-          color: "var(--azzurro-testo)",
-          borderRadius: "var(--radius-card-lg)",
+          background: "var(--info-soft)",
+          color: "var(--info-ink)",
+          borderRadius: "var(--radius-hero)",
           padding: 20,
           display: "flex",
           flexWrap: "wrap",
@@ -136,14 +136,14 @@ export default function WatchSyncPage() {
         }}
       >
         <div style={{ flex: "1 1 180px", minWidth: 0 }}>
-          <p style={{ font: "600 12px var(--font-sans)", color: "var(--azzurro-testo)", margin: 0 }}>
+          <p style={{ font: "600 12px var(--font-sans)", color: "var(--info-ink)", margin: 0 }}>
             ultimo sync
           </p>
           <p style={{ font: "600 22px/1.1 var(--font-sans)", letterSpacing: "-.02em", margin: "4px 0 0" }}>
             {watch.ready ? lastSyncLabel(watch.lastSyncedAt) : "—"}
           </p>
           {note && (
-            <p style={{ font: "500 13px/1.5 var(--font-sans)", color: "var(--azzurro-testo)", margin: "10px 0 0" }}>{note}</p>
+            <p style={{ font: "500 13px/1.5 var(--font-sans)", color: "var(--info-ink)", margin: "10px 0 0" }}>{note}</p>
           )}
         </div>
         <div style={{ flex: "0 0 auto", marginLeft: "auto" }}>
@@ -157,9 +157,9 @@ export default function WatchSyncPage() {
         <SlideUp active={animate} delayMs={400}>
           <PrimaryButton data-track="watch-sync.opengarminconnect"
             onClick={openGarminConnect}
-            background="color-mix(in srgb, var(--azzurro-testo) 72%, var(--azzurro))"
-            fillColor="var(--azzurro-testo)"
-            textColor="var(--azzurro-su-scuro)"
+            background="color-mix(in srgb, var(--info-ink) 72%, var(--info-soft))"
+            fillColor="var(--info-ink)"
+            textColor="var(--info-inverse)"
           >
             Apri Garmin Connect
           </PrimaryButton>

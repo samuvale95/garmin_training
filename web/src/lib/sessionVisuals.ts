@@ -35,12 +35,12 @@ export interface SessionVisual {
 const VISUALS: Record<SessionKind, Omit<SessionVisual, "kind">> = {
   riposo: { label: "Riposo", background: "var(--sport-rest-soft)", foreground: "var(--ink-2)", accent: "var(--sport-rest)", illustration: "riposo" },
   ripetute: { label: "Ripetute", background: "var(--sport-run-soft)", foreground: "var(--accent-ink)", accent: "var(--sport-run)", illustration: "corsa" },
-  fondo_lento: { label: "Fondo lento", background: "var(--sport-easy-soft)", foreground: "var(--azzurro-testo)", accent: "var(--sport-easy)", illustration: "fondo_lento" },
-  forza: { label: "Forza", background: "var(--sport-strength-soft)", foreground: "var(--giallo-testo)", accent: "var(--sport-strength)", illustration: "forza" },
-  calisthenics: { label: "Calisthenics", background: "var(--sport-cali-soft)", foreground: "var(--lilla-testo)", accent: "var(--sport-cali)", illustration: "forza" },
-  nuoto: { label: "Nuoto", background: "var(--sport-easy-soft)", foreground: "var(--azzurro-testo)", accent: "var(--sport-easy)", illustration: null },
-  bici: { label: "Bici", background: "var(--sport-bike-soft)", foreground: "#0f4440", accent: "var(--sport-bike)", illustration: "bici" },
-  lungo: { label: "Lungo", background: "var(--sport-long-soft)", foreground: "var(--verde-testo)", accent: "var(--sport-long)", illustration: "corsa" },
+  fondo_lento: { label: "Fondo lento", background: "var(--sport-easy-soft)", foreground: "var(--info-ink)", accent: "var(--sport-easy)", illustration: "fondo_lento" },
+  forza: { label: "Forza", background: "var(--sport-strength-soft)", foreground: "var(--warn-ink)", accent: "var(--sport-strength)", illustration: "forza" },
+  calisthenics: { label: "Calisthenics", background: "var(--sport-cali-soft)", foreground: "var(--sport-cali-ink)", accent: "var(--sport-cali)", illustration: "forza" },
+  nuoto: { label: "Nuoto", background: "var(--sport-easy-soft)", foreground: "var(--info-ink)", accent: "var(--sport-easy)", illustration: null },
+  bici: { label: "Bici", background: "var(--sport-bike-soft)", foreground: "var(--sport-bike-ink)", accent: "var(--sport-bike)", illustration: "bici" },
+  lungo: { label: "Lungo", background: "var(--sport-long-soft)", foreground: "var(--ok-ink)", accent: "var(--sport-long)", illustration: "corsa" },
 };
 
 /** Returns effective steps honoring is_short_active. */

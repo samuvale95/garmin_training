@@ -11,7 +11,7 @@ interface PageHeaderProps { backHref?: string; color?: string }
 function BackLink({ backHref, color, contextual = false }: PageHeaderProps & { contextual?: boolean }) {
   const router = useRouter();
   const href = backHref ?? "/today";
-  const isInverse = color === "var(--crema)" || color === "var(--ink-inverse)" || color === "#fff" || color === "#ffffff";
+  const isInverse = color === "var(--bg)" || color === "var(--ink-inverse)" || color === "#fff" || color === "#ffffff";
   return <Link href={href} className="page-back" style={color ? { color } : undefined} data-inverse={isInverse ? "true" : undefined} aria-label={backHref ? "Indietro" : "Torna a Oggi"} data-track="page-header.back" onClick={(event) => {
     if (!contextual || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
     try {

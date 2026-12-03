@@ -264,10 +264,10 @@ export default function LoadPage() {
           </SlideUp>
 
           <div className="stats" style={{ gridTemplateColumns: "repeat(2, minmax(0, 1fr))" }}>
-            <SlideUp active={animate} delayMs={250} className="card stat" style={{ background: "var(--verde)", color: "var(--verde-testo)" }}>
-              <span className="stat-label" style={{ color: "var(--verde-testo)" }}>Stato</span>
+            <SlideUp active={animate} delayMs={250} className="card stat" style={{ background: "var(--ok-soft)", color: "var(--ok-ink)" }}>
+              <span className="stat-label" style={{ color: "var(--ok-ink)" }}>Stato</span>
               <span className="stat-value" style={{ fontSize: 20 }}>{loadState(data?.acute_chronic_ratio ?? null).label}</span>
-              <span style={{ fontSize: 12, color: "var(--verde-testo)" }}>{loadState(data?.acute_chronic_ratio ?? null).caption}</span>
+              <span style={{ fontSize: 12, color: "var(--ok-ink)" }}>{loadState(data?.acute_chronic_ratio ?? null).caption}</span>
             </SlideUp>
             <SlideUp active={animate} delayMs={280} className="card stat">
               <span className="stat-label">VO₂ max</span>
@@ -275,7 +275,7 @@ export default function LoadPage() {
             </SlideUp>
           </div>
 
-          <SlideUp active={animate} delayMs={320} className="card" style={{ background: "var(--giallo)", color: "var(--giallo-testo)" }}>
+          <SlideUp active={animate} delayMs={320} className="card" style={{ background: "var(--warn-soft)", color: "var(--warn-ink)" }}>
             <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 10 }}>
               <p style={{ fontSize: 12, fontWeight: 600, margin: 0 }}>Acuto su cronico</p>
               <p className="font-mono" style={{ fontSize: 18, fontWeight: 600, margin: 0 }}>{data?.acute_chronic_ratio?.toFixed(2) ?? "—"}</p>
@@ -289,13 +289,13 @@ export default function LoadPage() {
                     width: 10,
                     height: 10,
                     borderRadius: "50%",
-                    background: "var(--giallo-testo)",
+                    background: "var(--warn-ink)",
                     left: `calc(${Math.min(100, Math.max(0, (data.acute_chronic_ratio / 2) * 100))}% - 5px)`,
                   }}
                 />
               </div>
             )}
-            <p className="font-serif-italic" style={{ fontSize: 13.5, margin: "12px 0 0", color: "var(--giallo-testo)" }}>
+            <p className="font-serif-italic" style={{ fontSize: 13.5, margin: "12px 0 0", color: "var(--warn-ink)" }}>
               {acwrNote(data?.acute_chronic_ratio ?? null)}
             </p>
           </SlideUp>

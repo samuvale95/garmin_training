@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { ShareIcon, DownloadIcon, CloseIcon } from "@/components/Icons";
 
@@ -9,37 +9,37 @@ interface BeforeInstallPromptEvent extends Event {
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 }
 
+const emptySubscribe = () => () => {};
+
+function readStandalone(): boolean {
+  return (
+    window.matchMedia("(display-mode: standalone)").matches ||
+    (navigator as unknown as { standalone?: boolean }).standalone === true
+  );
+}
+
+function readIOS(): boolean {
+  const ua = window.navigator.userAgent;
+  return /iPad|iPhone|iPod/.test(ua) && !(window as unknown as { MSStream?: unknown }).MSStream;
+}
+
 export function InstallPrompt() {
   const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
-  const [isIOS, setIsIOS] = useState(false);
-  const [isStandalone, setIsStandalone] = useState(false);
+  const isIOS = useSyncExternalStore(emptySubscribe, readIOS, () => false);
+  const isStandalone = useSyncExternalStore(emptySubscribe, readStandalone, () => false);
   const [dismissed, setDismissed] = useState(true);
 
   useEffect(() => {
-    // Check if already installed / running standalone
-    const isStandaloneMode =
-      window.matchMedia("(display-mode: standalone)").matches ||
-      (navigator as unknown as { standalone?: boolean }).standalone === true;
-    setIsStandalone(isStandaloneMode);
+    if (isStandalone) return;
 
-    if (isStandaloneMode) return;
-
-    // Check if user dismissed previously in this session/store
     const hasDismissed = localStorage.getItem("passo_pwa_dismissed");
     if (hasDismissed) return;
 
-    // Detect iOS
-    const ua = window.navigator.userAgent;
-    const isIOSDevice = /iPad|iPhone|iPod/.test(ua) && !(window as unknown as { MSStream?: unknown }).MSStream;
-    setIsIOS(isIOSDevice);
-
-    if (isIOSDevice) {
-      // Delay showing iOS prompt slightly to not bombard user immediately
+    if (isIOS) {
       const timer = setTimeout(() => setDismissed(false), 2500);
       return () => clearTimeout(timer);
     }
 
-    // Android / Desktop Chromium beforeinstallprompt
     const handleBeforeInstall = (e: Event) => {
       e.preventDefault();
       setDeferredPrompt(e as BeforeInstallPromptEvent);
@@ -48,7 +48,7 @@ export function InstallPrompt() {
 
     window.addEventListener("beforeinstallprompt", handleBeforeInstall);
     return () => window.removeEventListener("beforeinstallprompt", handleBeforeInstall);
-  }, []);
+  }, [isIOS, isStandalone]);
 
   const handleInstallClick = async () => {
     if (!deferredPrompt) return;
@@ -82,8 +82,8 @@ export function InstallPrompt() {
           maxWidth: 440,
           margin: "0 auto",
           zIndex: 9998,
-          background: "var(--inchiostro)",
-          color: "var(--crema)",
+          background: "var(--ink)",
+          color: "var(--bg)",
           borderRadius: "var(--radius-card)",
           padding: "14px 16px",
           boxShadow: "0 12px 36px rgba(0,0,0,0.28)",
@@ -97,7 +97,7 @@ export function InstallPrompt() {
           <p style={{ margin: 0, fontSize: 13.5, fontWeight: 600, letterSpacing: "-.01em" }}>
             Installa Passo come App
           </p>
-          <p style={{ margin: "2px 0 0", fontSize: 12, color: "var(--inchiostro-su-scuro)", lineHeight: 1.35 }}>
+          <p style={{ margin: "2px 0 0", fontSize: 12, color: "var(--ink-inverse-muted)", lineHeight: 1.35 }}>
             {isIOS ? (
               <>
                 Tocca <ShareIcon size={12} style={{ display: "inline", verticalAlign: "-1px", margin: "0 2px" }} /> e poi <strong>&ldquo;Aggiungi alla schermata Home&rdquo;</strong>
@@ -114,8 +114,8 @@ export function InstallPrompt() {
               whileTap={{ scale: 0.94 }}
               onClick={handleInstallClick}
               style={{
-                background: "var(--corallo-accent)",
-                color: "#ffffff",
+                background: "var(--accent)",
+                color: "var(--ink-inverse)",
                 border: "none",
                 borderRadius: 12,
                 padding: "8px 12px",
@@ -138,7 +138,7 @@ export function InstallPrompt() {
             style={{
               background: "transparent",
               border: "none",
-              color: "var(--inchiostro-su-scuro)",
+              color: "var(--ink-inverse-muted)",
               padding: 4,
               cursor: "pointer",
               display: "flex",

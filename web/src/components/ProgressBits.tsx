@@ -25,8 +25,8 @@ export function Tokens({ tokens, max }: { tokens: number; max: number }) {
             width: 9,
             height: 9,
             borderRadius: "50%",
-            background: i < tokens ? "var(--corallo)" : "transparent",
-            border: "1.5px solid var(--corallo)",
+            background: i < tokens ? "var(--accent-mark)" : "transparent",
+            border: "1.5px solid var(--accent-mark)",
           }}
         />
       ))}

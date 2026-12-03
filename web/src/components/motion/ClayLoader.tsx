@@ -122,7 +122,7 @@ export function ClayLoader({
                 width: 8,
                 height: 8,
                 borderRadius: "50%",
-                background: "#ffffff",
+                background: "var(--surface)",
                 boxShadow: "0 2px 6px rgba(0,0,0,0.15)",
               }}
             />
@@ -160,7 +160,7 @@ export function ClayLoader({
           className="font-serif-italic"
           style={{
             fontSize: 14,
-            color: "var(--inchiostro-70)",
+            color: "var(--ink-2)",
             margin: 0,
             textAlign: "center",
           }}

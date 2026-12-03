@@ -25,12 +25,12 @@ function ModeTab({ active, onClick, children }: { active: boolean; onClick: () =
       style={{
         flex: 1,
         border: "none",
-        background: active ? "var(--crema)" : "transparent",
+        background: active ? "var(--bg)" : "transparent",
         borderRadius: "var(--radius-pill)",
         padding: "8px 14px",
         fontSize: 13,
         fontWeight: active ? 700 : 500,
-        color: active ? "var(--inchiostro)" : "var(--inchiostro-50)",
+        color: active ? "var(--ink)" : "var(--ink-3)",
         cursor: "pointer",
         boxShadow: active ? "0 2px 8px rgba(0,0,0,0.06)" : "none",
         transition: "all 0.15s ease",
@@ -43,8 +43,8 @@ function ModeTab({ active, onClick, children }: { active: boolean; onClick: () =
 
 export function ReviewMacroField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
   return (
-    <div style={{ flex: 1, background: "var(--crema-card)", borderRadius: "var(--radius-card)", padding: 14 }}>
-      <p style={{ fontSize: 12, color: "var(--inchiostro-50)", margin: "0 0 6px" }}>{label}</p>
+    <div style={{ flex: 1, background: "var(--surface)", borderRadius: "var(--radius-card)", padding: 14 }}>
+      <p style={{ fontSize: 12, color: "var(--ink-3)", margin: "0 0 6px" }}>{label}</p>
       <div style={{ display: "flex", alignItems: "baseline", gap: 4 }}>
         <input
           inputMode="numeric"
@@ -52,9 +52,9 @@ export function ReviewMacroField({ label, value, onChange }: { label: string; va
           onChange={(e) => onChange(e.target.value.replace(/\D/g, ""))}
           placeholder="—"
           className="font-mono"
-          style={{ width: "100%", border: "none", background: "none", fontSize: 24, fontWeight: 500, padding: 0, color: "var(--inchiostro)" }}
+          style={{ width: "100%", border: "none", background: "none", fontSize: 24, fontWeight: 500, padding: 0, color: "var(--ink)" }}
         />
-        <span style={{ fontSize: 13, color: "var(--inchiostro-50)" }}>g</span>
+        <span style={{ fontSize: 13, color: "var(--ink-3)" }}>g</span>
       </div>
     </div>
   );
@@ -92,21 +92,21 @@ export function ComposeScreen({
   }
 
   return (
-    <div style={{ minHeight: "100dvh", background: "var(--crema)", padding: "22px 20px 28px", display: "flex", flexDirection: "column" }}>
+    <div style={{ minHeight: "100dvh", background: "var(--bg)", padding: "22px 20px 28px", display: "flex", flexDirection: "column" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
         <button data-track="meal-flow-screens.indietro"
           type="button"
           onClick={onCancel}
           aria-label="Indietro"
           className="tap-target"
-          style={{ background: "none", border: "none", display: "inline-flex", alignItems: "center", cursor: "pointer", color: "var(--inchiostro)", padding: 4 }}
+          style={{ background: "none", border: "none", display: "inline-flex", alignItems: "center", cursor: "pointer", color: "var(--ink)", padding: 4 }}
         >
           <ChevronLeft size={20} strokeWidth={2.4} />
         </button>
         <h1 style={{ font: "600 20px/1 var(--font-sans)", letterSpacing: "-.02em", margin: 0 }}><ScreenSymbol className="heading-symbol" aria-hidden="true" />Aggiungi un pasto</h1>
       </div>
 
-      <div style={{ display: "flex", gap: 4, background: "var(--sabbia)", borderRadius: "var(--radius-pill)", padding: 4, marginTop: 16 }}>
+      <div style={{ display: "flex", gap: 4, background: "var(--surface-sunk)", borderRadius: "var(--radius-pill)", padding: 4, marginTop: 16 }}>
         <ModeTab active={mode === "stima"} onClick={() => change({ mode: "stima" })}>
           Lo stimo io
         </ModeTab>
@@ -117,11 +117,11 @@ export function ComposeScreen({
 
       {mode === "stima" ? (
         <>
-          <p className="font-serif-italic" style={{ fontSize: 16, lineHeight: 1.35, color: "var(--inchiostro-70)", margin: "18px 0 0" }}>
+          <p className="font-serif-italic" style={{ fontSize: 16, lineHeight: 1.35, color: "var(--ink-2)", margin: "18px 0 0" }}>
             Dimmi cosa hai mangiato, con le quantità se le sai. Ai numeri ci penso io.
           </p>
 
-          <div style={{ background: "var(--crema-card)", borderRadius: "var(--radius-card-lg)", padding: 16, marginTop: 16 }}>
+          <div style={{ background: "var(--surface)", borderRadius: "var(--radius-hero)", padding: 16, marginTop: 16 }}>
             <textarea
               value={text}
               onChange={(e) => change({ text: e.target.value })}
@@ -138,33 +138,33 @@ export function ComposeScreen({
                 fontSize: 17,
                 lineHeight: 1.4,
                 fontFamily: "inherit",
-                color: "var(--inchiostro)",
+                color: "var(--ink)",
               }}
             />
-            <p className="font-mono" style={{ fontSize: 12, color: "var(--inchiostro-35)", margin: "10px 0 0", textAlign: "right" }}>
+            <p className="font-mono" style={{ fontSize: 12, color: "var(--ink-3)", margin: "10px 0 0", textAlign: "right" }}>
               {text.length}/400
             </p>
           </div>
 
-          <p style={{ fontSize: 12.5, color: "var(--inchiostro-50)", margin: "12px 0 0", lineHeight: 1.4 }}>
+          <p style={{ fontSize: 12.5, color: "var(--ink-3)", margin: "12px 0 0", lineHeight: 1.4 }}>
             Con una quantità dichiarata la stima è molto più precisa di una foto. Senza,
             tiro a una porzione normale e te lo dico.
           </p>
         </>
       ) : (
         <>
-          <p className="font-serif-italic" style={{ fontSize: 16, lineHeight: 1.35, color: "var(--inchiostro-70)", margin: "18px 0 0" }}>
+          <p className="font-serif-italic" style={{ fontSize: 16, lineHeight: 1.35, color: "var(--ink-2)", margin: "18px 0 0" }}>
             I numeri li sai già: scrivili e li tengo esattamente così.
           </p>
 
-          <div style={{ background: "var(--crema-card)", borderRadius: "var(--radius-card)", padding: 14, marginTop: 16 }}>
-            <p style={{ fontSize: 12, color: "var(--inchiostro-50)", margin: "0 0 4px" }}>descrizione</p>
+          <div style={{ background: "var(--surface)", borderRadius: "var(--radius-card)", padding: 14, marginTop: 16 }}>
+            <p style={{ fontSize: 12, color: "var(--ink-3)", margin: "0 0 4px" }}>descrizione</p>
             <input
               value={description}
               onChange={(e) => change({ description: e.target.value })}
               autoFocus
               placeholder="Cos'era?"
-              style={{ width: "100%", border: "none", background: "none", padding: 0, fontSize: 17, fontWeight: 600, color: "var(--inchiostro)" }}
+              style={{ width: "100%", border: "none", background: "none", padding: 0, fontSize: 17, fontWeight: 600, color: "var(--ink)" }}
             />
           </div>
 
@@ -174,8 +174,8 @@ export function ComposeScreen({
             <ReviewMacroField label="grassi" value={fat} onChange={(v) => change({ fat: v })} />
           </div>
 
-          <div style={{ background: "var(--crema-card)", borderRadius: "var(--radius-card)", padding: 14, marginTop: 10, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-            <span style={{ fontSize: 12, color: "var(--inchiostro-50)" }}>energia</span>
+          <div style={{ background: "var(--surface)", borderRadius: "var(--radius-card)", padding: 14, marginTop: 10, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <span style={{ fontSize: 12, color: "var(--ink-3)" }}>energia</span>
             <div style={{ display: "flex", alignItems: "baseline", gap: 5 }}>
               <input
                 inputMode="numeric"
@@ -183,13 +183,13 @@ export function ComposeScreen({
                 onChange={(e) => change({ kcal: e.target.value.replace(/\D/g, "") })}
                 placeholder="—"
                 className="font-mono"
-                style={{ width: 70, textAlign: "right", border: "none", background: "none", fontSize: 20, fontWeight: 600, color: "var(--inchiostro)" }}
+                style={{ width: 70, textAlign: "right", border: "none", background: "none", fontSize: 20, fontWeight: 600, color: "var(--ink)" }}
               />
-              <span className="font-mono" style={{ fontSize: 14, color: "var(--inchiostro-50)" }}>kcal</span>
+              <span className="font-mono" style={{ fontSize: 14, color: "var(--ink-3)" }}>kcal</span>
             </div>
           </div>
 
-          <p style={{ fontSize: 12.5, color: "var(--inchiostro-50)", margin: "12px 0 0", lineHeight: 1.4 }}>
+          <p style={{ fontSize: 12.5, color: "var(--ink-3)", margin: "12px 0 0", lineHeight: 1.4 }}>
             Anche uno solo dei valori va bene. Quello che scrivi tu non lo ritocco più.
           </p>
         </>
@@ -204,8 +204,8 @@ export function ComposeScreen({
         style={{
           marginTop: "auto",
           width: "100%",
-          background: ready && !saving ? "var(--inchiostro)" : "var(--sabbia-chip)",
-          color: ready && !saving ? "var(--crema)" : "var(--inchiostro-35)",
+          background: ready && !saving ? "var(--ink)" : "var(--surface-sunk)",
+          color: ready && !saving ? "var(--bg)" : "var(--ink-3)",
           border: "none",
           borderRadius: "var(--radius-pill)",
           padding: "17px 22px",
@@ -230,9 +230,9 @@ function DarkSkeleton({ width = "100%", height = 14 }: { width?: number | string
 
 export function EstimatingScreen({ preview, onCancel }: { preview: Preview; onCancel: () => void }) {
   return (
-    <div style={{ minHeight: "100dvh", background: "var(--inchiostro)", color: "var(--crema)", padding: "22px 20px 28px", display: "flex", flexDirection: "column" }}>
+    <div style={{ minHeight: "100dvh", background: "var(--ink)", color: "var(--bg)", padding: "22px 20px 28px", display: "flex", flexDirection: "column" }}>
       {preview.kind === "photo" ? (
-        <div style={{ position: "relative", borderRadius: "var(--radius-card-lg)", overflow: "hidden", border: "2px dashed rgba(246,238,218,.35)", aspectRatio: "1 / 1" }}>
+        <div style={{ position: "relative", borderRadius: "var(--radius-hero)", overflow: "hidden", border: "2px dashed rgba(246,238,218,.35)", aspectRatio: "1 / 1" }}>
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={preview.url} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
           <div style={{ position: "absolute", bottom: 16, left: 16 }}>
@@ -240,7 +240,7 @@ export function EstimatingScreen({ preview, onCancel }: { preview: Preview; onCa
           </div>
         </div>
       ) : (
-        <div style={{ position: "relative", borderRadius: "var(--radius-card-lg)", border: "2px dashed rgba(246,238,218,.35)", padding: "22px 20px 20px" }}>
+        <div style={{ position: "relative", borderRadius: "var(--radius-hero)", border: "2px dashed rgba(246,238,218,.35)", padding: "22px 20px 20px" }}>
           <p style={{ fontSize: 18, lineHeight: 1.4, margin: 0 }}>{preview.text}</p>
           <div style={{ marginTop: 18 }}>
             <PulseRing size={14} />
@@ -278,7 +278,7 @@ export function EstimatingScreen({ preview, onCancel }: { preview: Preview; onCa
         Porzioni e condimenti sono la parte difficile: quello che esce è una stima, e la potrai correggere.
       </p>
 
-      <button data-track="meal-flow-screens.oncancel" type="button" onClick={onCancel} className="tap-target" style={{ marginTop: "auto", alignSelf: "center", background: "none", border: "none", color: "var(--inchiostro-su-scuro)", fontSize: 14, fontWeight: 600, cursor: "pointer" }}>
+      <button data-track="meal-flow-screens.oncancel" type="button" onClick={onCancel} className="tap-target" style={{ marginTop: "auto", alignSelf: "center", background: "none", border: "none", color: "var(--ink-inverse-muted)", fontSize: 14, fontWeight: 600, cursor: "pointer" }}>
         Annulla
       </button>
     </div>
@@ -334,15 +334,15 @@ export function ReviewScreen({ entry, preview, onDiscard, onSaved }: { entry: Fo
   const low = entry.confidence === "low";
 
   return (
-    <div style={{ minHeight: "100dvh", background: "var(--crema)", padding: "22px 20px 28px" }}>
+    <div style={{ minHeight: "100dvh", background: "var(--bg)", padding: "22px 20px 28px" }}>
       <div
         style={{
           position: "relative",
-          borderRadius: "var(--radius-card-lg)",
+          borderRadius: "var(--radius-hero)",
           overflow: "hidden",
           ...(preview.kind === "photo"
             ? { aspectRatio: "1 / 1" }
-            : { background: "var(--inchiostro)", color: "var(--crema)", padding: "22px 20px" }),
+            : { background: "var(--ink)", color: "var(--bg)", padding: "22px 20px" }),
         }}
       >
         {preview.kind === "photo" ? (
@@ -350,7 +350,7 @@ export function ReviewScreen({ entry, preview, onDiscard, onSaved }: { entry: Fo
           <img src={preview.url} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />
         ) : (
           <>
-            <p className="font-mono" style={{ fontSize: 12, color: "var(--inchiostro-su-scuro)", margin: 0 }}>
+            <p className="font-mono" style={{ fontSize: 12, color: "var(--ink-inverse-muted)", margin: 0 }}>
               hai scritto
             </p>
             <p style={{ fontSize: 17, lineHeight: 1.4, margin: "8px 0 0", paddingRight: 90 }}>{preview.text}</p>
@@ -358,19 +358,19 @@ export function ReviewScreen({ entry, preview, onDiscard, onSaved }: { entry: Fo
         )}
         {entry.confidence && (
           <span
-            style={{ position: "absolute", top: 14, right: 14, background: low ? "var(--rosa-avviso)" : "var(--crema-card)", color: low ? "var(--rosso-testo)" : "var(--inchiostro)", borderRadius: "var(--radius-pill)", padding: "7px 14px", fontSize: 12.5, fontWeight: 700 }}
+            style={{ position: "absolute", top: 14, right: 14, background: low ? "var(--danger-soft)" : "var(--surface)", color: low ? "var(--danger-ink)" : "var(--ink)", borderRadius: "var(--radius-pill)", padding: "7px 14px", fontSize: 12.5, fontWeight: 700 }}
           >
             confidenza {confidenceLabel(entry.confidence)}
           </span>
         )}
       </div>
 
-      <div style={{ background: "var(--crema-card)", borderRadius: "var(--radius-card)", padding: 14, marginTop: 14 }}>
-        <p style={{ fontSize: 12, color: "var(--inchiostro-50)", margin: "0 0 4px" }}>descrizione</p>
+      <div style={{ background: "var(--surface)", borderRadius: "var(--radius-card)", padding: 14, marginTop: 14 }}>
+        <p style={{ fontSize: 12, color: "var(--ink-3)", margin: "0 0 4px" }}>descrizione</p>
         <input
           value={description}
           onChange={(e) => setDescription(e.target.value)}
-          style={{ width: "100%", border: "none", background: "none", padding: 0, fontSize: 17, fontWeight: 600, color: "var(--inchiostro)" }}
+          style={{ width: "100%", border: "none", background: "none", padding: 0, fontSize: 17, fontWeight: 600, color: "var(--ink)" }}
         />
       </div>
 
@@ -384,34 +384,34 @@ export function ReviewScreen({ entry, preview, onDiscard, onSaved }: { entry: Fo
         <PortionPicker value={portion} onChange={choosePortion} disabled={updateEntry.isPending} />
       </div>
 
-      <div style={{ background: "var(--crema-card)", borderRadius: "var(--radius-card)", padding: 14, marginTop: 10, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-        <span style={{ fontSize: 12, color: "var(--inchiostro-50)" }}>energia</span>
+      <div style={{ background: "var(--surface)", borderRadius: "var(--radius-card)", padding: 14, marginTop: 10, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <span style={{ fontSize: 12, color: "var(--ink-3)" }}>energia</span>
         <div style={{ display: "flex", alignItems: "baseline", gap: 5 }}>
           <input
             inputMode="numeric"
             value={kcal}
             onChange={(e) => edit(setKcal)(e.target.value.replace(/\D/g, ""))}
             className="font-mono"
-            style={{ width: 70, textAlign: "right", border: "none", background: "none", fontSize: 20, fontWeight: 600, color: "var(--inchiostro)" }}
+            style={{ width: 70, textAlign: "right", border: "none", background: "none", fontSize: 20, fontWeight: 600, color: "var(--ink)" }}
           />
-          <span className="font-mono" style={{ fontSize: 14, color: "var(--inchiostro-50)" }}>kcal</span>
+          <span className="font-mono" style={{ fontSize: 14, color: "var(--ink-3)" }}>kcal</span>
         </div>
       </div>
 
       {low && (
-        <div style={{ background: "var(--rosa-avviso)", borderRadius: "var(--radius-card)", padding: 14, marginTop: 12 }}>
-          <p style={{ fontWeight: 700, color: "var(--rosso-testo)", fontSize: 14.5, margin: "0 0 4px" }}>Non sono sicuro delle porzioni</p>
-          <p className="font-serif-italic" style={{ fontSize: 13.5, color: "var(--rosso-testo)", margin: 0 }}>Sistemale tu: tocca un numero e cambialo, tengo il tuo.</p>
+        <div style={{ background: "var(--danger-soft)", borderRadius: "var(--radius-card)", padding: 14, marginTop: 12 }}>
+          <p style={{ fontWeight: 700, color: "var(--danger-ink)", fontSize: 14.5, margin: "0 0 4px" }}>Non sono sicuro delle porzioni</p>
+          <p className="font-serif-italic" style={{ fontSize: 13.5, color: "var(--danger-ink)", margin: 0 }}>Sistemale tu: tocca un numero e cambialo, tengo il tuo.</p>
         </div>
       )}
 
       {updateEntry.error && <p className="ux-error" role="alert">{updateEntry.error.message || "Salvataggio non riuscito. Riprova."}</p>}
 
       <div style={{ display: "flex", gap: 10, marginTop: 24 }}>
-        <button data-track="meal-flow-screens.ondiscard" type="button" onClick={onDiscard} className="tap-target" style={{ background: "var(--sabbia)", border: "none", borderRadius: "var(--radius-pill)", padding: "16px 22px", fontSize: 15, fontWeight: 700, cursor: "pointer" }}>
+        <button data-track="meal-flow-screens.ondiscard" type="button" onClick={onDiscard} className="tap-target" style={{ background: "var(--surface-sunk)", border: "none", borderRadius: "var(--radius-pill)", padding: "16px 22px", fontSize: 15, fontWeight: 700, cursor: "pointer" }}>
           <TrashIcon className="action-symbol" aria-hidden="true" />Scarta
         </button>
-        <button data-track="meal-flow-screens.save" type="button" onClick={save} {...dis(updateEntry.isPending, "in_caricamento")} className="tap-target" style={{ flex: 1, background: "var(--inchiostro)", color: "var(--crema)", border: "none", borderRadius: "var(--radius-pill)", padding: "16px 22px", fontSize: 15, fontWeight: 700, cursor: "pointer" }}>
+        <button data-track="meal-flow-screens.save" type="button" onClick={save} {...dis(updateEntry.isPending, "in_caricamento")} className="tap-target" style={{ flex: 1, background: "var(--ink)", color: "var(--bg)", border: "none", borderRadius: "var(--radius-pill)", padding: "16px 22px", fontSize: 15, fontWeight: 700, cursor: "pointer" }}>
           <CheckIcon className="action-symbol" aria-hidden="true" />Salva
         </button>
       </div>
@@ -438,9 +438,9 @@ export function FailedScreen({ entryId, preview, onRetake, onSaved, error, retak
   }
 
   return (
-    <div style={{ minHeight: "100dvh", background: "var(--rosa-avviso)", padding: "22px 20px 28px", display: "flex", flexDirection: "column" }}>
-      <p style={{ fontSize: 12, fontWeight: 700, color: "var(--rosso-avviso)", margin: 0 }}><AlertTriangleIcon className="action-symbol" aria-hidden="true" />Stima non riuscita</p>
-      <p style={{ font: "700 30px/1.1 var(--font-sans)", color: "var(--rosso-testo)", margin: "10px 0 0" }}>
+    <div style={{ minHeight: "100dvh", background: "var(--danger-soft)", padding: "22px 20px 28px", display: "flex", flexDirection: "column" }}>
+      <p style={{ fontSize: 12, fontWeight: 700, color: "var(--danger)", margin: 0 }}><AlertTriangleIcon className="action-symbol" aria-hidden="true" />Stima non riuscita</p>
+      <p style={{ font: "700 30px/1.1 var(--font-sans)", color: "var(--danger-ink)", margin: "10px 0 0" }}>
         {preview.kind === "photo" ? (
           <>
             Da questa foto
@@ -455,20 +455,20 @@ export function FailedScreen({ entryId, preview, onRetake, onSaved, error, retak
           </>
         )}
       </p>
-      <p className="font-serif-italic" style={{ fontSize: 15, color: "var(--rosa-testo-50)", margin: "14px 0 0" }}>
+      <p className="font-serif-italic" style={{ fontSize: 15, color: "var(--ink-2)", margin: "14px 0 0" }}>
         {preview.kind === "photo"
           ? "Troppo poca luce, o il piatto è coperto. Non voglio inventarti dei numeri."
           : "Non ho capito cosa hai mangiato, o il modello non risponde. Non voglio inventarti dei numeri."}
       </p>
 
-      <div style={{ background: "var(--crema-card)", borderRadius: "var(--radius-card-lg)", padding: 18, marginTop: 20 }}>
+      <div style={{ background: "var(--surface)", borderRadius: "var(--radius-hero)", padding: 18, marginTop: 20 }}>
         <p style={{ fontWeight: 700, fontSize: 15, margin: "0 0 12px" }}><PencilIcon className="action-symbol" aria-hidden="true" />Scrivili tu, se li sai</p>
         <div style={{ display: "flex", gap: 10 }}>
           <ReviewMacroField label="carbo" value={carb} onChange={setCarb} />
           <ReviewMacroField label="proteine" value={protein} onChange={setProtein} />
           <ReviewMacroField label="grassi" value={fat} onChange={setFat} />
         </div>
-        <p style={{ fontSize: 12.5, color: "var(--inchiostro-50)", marginTop: 12 }}>Anche uno solo dei tre va bene. Meglio un dato tuo che una foto buttata.</p>
+        <p style={{ fontSize: 12.5, color: "var(--ink-3)", marginTop: 12 }}>Anche uno solo dei tre va bene. Meglio un dato tuo che una foto buttata.</p>
       </div>
 
       {(error || updateEntry.error) && <p className="ux-error" role="alert">{error || updateEntry.error?.message || "Operazione non riuscita. Riprova."}</p>}
@@ -477,11 +477,11 @@ export function FailedScreen({ entryId, preview, onRetake, onSaved, error, retak
         onClick={save}
         {...dis(updateEntry.isPending, "in_caricamento")}
         className="tap-target"
-        style={{ marginTop: "auto", background: "var(--rosso-forte)", color: "var(--crema)", border: "none", borderRadius: "var(--radius-pill)", padding: "16px 22px", fontSize: 15, fontWeight: 700, cursor: "pointer" }}
+        style={{ marginTop: "auto", background: "var(--danger)", color: "var(--bg)", border: "none", borderRadius: "var(--radius-pill)", padding: "16px 22px", fontSize: 15, fontWeight: 700, cursor: "pointer" }}
       >
         <CheckIcon className="action-symbol" aria-hidden="true" />Salva quello che ho scritto
       </button>
-      <button data-track="meal-flow-screens.onretake" type="button" onClick={onRetake} {...dis(!!retaking, "in_caricamento")} className="tap-target" style={{ marginTop: 12, alignSelf: "center", background: "none", border: "none", color: "var(--rosso-testo)", fontSize: 14, fontWeight: 600, cursor: "pointer" }}>
+      <button data-track="meal-flow-screens.onretake" type="button" onClick={onRetake} {...dis(!!retaking, "in_caricamento")} className="tap-target" style={{ marginTop: 12, alignSelf: "center", background: "none", border: "none", color: "var(--danger-ink)", fontSize: 14, fontWeight: 600, cursor: "pointer" }}>
         <SyncIcon className="action-symbol" aria-hidden="true" />{preview.kind === "photo" ? "Rifai la foto" : "Riscrivilo"}
       </button>
     </div>

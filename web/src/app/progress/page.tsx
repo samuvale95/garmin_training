@@ -41,9 +41,9 @@ export default function ProgressPage() {
         </div>
       ) : (
         <>
-          <SlideUp active={animate} delayMs={80} className="card" style={{ background: "var(--inchiostro)", color: "var(--crema)", display: "flex", gap: 14, alignItems: "center" }}>
+          <SlideUp active={animate} delayMs={80} className="card" style={{ background: "var(--ink)", color: "var(--bg)", display: "flex", gap: 14, alignItems: "center" }}>
             <div style={{ flex: 1 }}>
-              <p className="font-mono" style={{ fontSize: 12, color: "var(--inchiostro-su-scuro)", margin: 0 }}>
+              <p className="font-mono" style={{ fontSize: 12, color: "var(--ink-inverse-muted)", margin: 0 }}>
                 serie
               </p>
               <p style={{ font: "600 40px/1 var(--font-sans)", letterSpacing: "-.03em", margin: "8px 0 0" }}>
@@ -52,9 +52,9 @@ export default function ProgressPage() {
               </p>
               <div style={{ display: "flex", alignItems: "center", gap: 8, marginTop: 10 }}>
                 <Tokens tokens={data.tokens} max={data.max_tokens} />
-                <span style={{ fontSize: 12, color: "var(--inchiostro-su-scuro)" }}>salva-serie</span>
+                <span style={{ fontSize: 12, color: "var(--ink-inverse-muted)" }}>salva-serie</span>
               </div>
-              <p className="font-serif-italic" style={{ fontSize: 14, lineHeight: 1.35, margin: "12px 0 0", color: "var(--crema)" }}>
+              <p className="font-serif-italic" style={{ fontSize: 14, lineHeight: 1.35, margin: "12px 0 0", color: "var(--bg)" }}>
                 {data.mascot.sentence}
               </p>
             </div>
@@ -132,14 +132,14 @@ function BadgeCard({ badge, animate, delayMs }: { badge: Badge; animate: boolean
       delayMs={delayMs}
       className="card"
       style={{
-        background: badge.earned ? "var(--corallo)" : undefined,
-        color: badge.earned ? "var(--corallo-testo)" : undefined,
+        background: badge.earned ? "var(--accent-mark)" : undefined,
+        color: badge.earned ? "var(--accent-ink)" : undefined,
         padding: 14,
       }}
     >
       <p className="card-title" style={{ fontSize: 14 }}><TargetIcon className="action-symbol" aria-hidden="true" />{badge.title}</p>
       <p className="card-text" style={{ fontSize: 12, lineHeight: 1.35, marginTop: 4 }}>{badge.description}</p>
-      <p className="font-mono field-hint" style={{ fontSize: 12, margin: "8px 0 0", color: badge.earned ? "var(--corallo-testo)" : "var(--ink-2)" }}>
+      <p className="font-mono field-hint" style={{ fontSize: 12, margin: "8px 0 0", color: badge.earned ? "var(--accent-ink)" : "var(--ink-2)" }}>
         {badge.earned ? (badge.earned_on ? formatFullDate(badge.earned_on) : "raggiunto") : `${badge.progress}/${badge.target}`}
       </p>
     </SlideUp>

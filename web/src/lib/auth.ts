@@ -19,25 +19,33 @@ export function useSession(): SessionState {
   const [state, setState] = useState<SessionState>({ session: null, loading: true });
 
   useEffect(() => {
+    let active = true;
     const devToken = typeof window !== "undefined" ? localStorage.getItem("passo_dev_token") : null;
     if (devToken) {
       const mockSession = {
         access_token: devToken,
         user: { id: "dev-athlete", email: "dev@passo.app" },
       } as unknown as Session;
-      setState({ session: mockSession, loading: false });
-      return;
+      Promise.resolve().then(() => {
+        if (active) setState({ session: mockSession, loading: false });
+      });
+      return () => {
+        active = false;
+      };
     }
 
     supabase.auth.getSession().then(({ data }) => {
-      setState({ session: data.session, loading: false });
+      if (active) setState({ session: data.session, loading: false });
     });
 
     const { data: subscription } = supabase.auth.onAuthStateChange((_event, session) => {
-      setState({ session, loading: false });
+      if (active) setState({ session, loading: false });
     });
 
-    return () => subscription.subscription.unsubscribe();
+    return () => {
+      active = false;
+      subscription.subscription.unsubscribe();
+    };
   }, []);
 
   return state;

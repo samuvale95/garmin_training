@@ -76,14 +76,14 @@ function SessionStrip({ fuel, training, animate }: { fuel: FuelTargets; training
     <SlideUp active={animate} delayMs={40}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
         <div style={{ minWidth: 0 }}>
-          <p className="font-mono" style={{ fontSize: 12, fontWeight: 700, color: "var(--inchiostro-50)", margin: 0 }}>
+          <p className="font-mono" style={{ fontSize: 12, fontWeight: 700, color: "var(--ink-3)", margin: 0 }}>
             Oggi
           </p>
           <p style={{ fontSize: 15, fontWeight: 700, margin: "2px 0 0", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{title}</p>
         </div>
         {carbs && (
           <div style={{ textAlign: "right", flexShrink: 0 }}>
-            <p className="font-mono" style={{ fontSize: 12, fontWeight: 700, color: "var(--inchiostro-50)", margin: 0 }}>
+            <p className="font-mono" style={{ fontSize: 12, fontWeight: 700, color: "var(--ink-3)", margin: 0 }}>
               Carboidrati
             </p>
             <p className="font-mono" style={{ fontSize: 14, fontWeight: 700, margin: "2px 0 0" }}>{carbs}</p>
@@ -94,19 +94,19 @@ function SessionStrip({ fuel, training, animate }: { fuel: FuelTargets; training
       {!rest && (
         <div style={{ marginTop: 12 }}>
           <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8, margin: "0 0 6px" }}>
-            <p style={{ fontSize: 12, fontWeight: 600, color: "var(--inchiostro-70)", margin: 0 }}>Quando ti alleni oggi?</p>
+            <p style={{ fontSize: 12, fontWeight: 600, color: "var(--ink-2)", margin: 0 }}>Quando ti alleni oggi?</p>
             {training.source === "abitudine" && (
-              <span style={{ fontSize: 12, fontWeight: 700, color: "var(--verde-testo)", background: "var(--verde)", borderRadius: "var(--radius-pill)", padding: "2px 8px" }}>
+              <span style={{ fontSize: 12, fontWeight: 700, color: "var(--ok-ink)", background: "var(--ok-soft)", borderRadius: "var(--radius-pill)", padding: "2px 8px" }}>
                 automatico
               </span>
             )}
             {training.source === "oggi" && (
-              <span style={{ fontSize: 12, fontWeight: 700, color: "var(--inchiostro-70)", background: "var(--sabbia-chip)", borderRadius: "var(--radius-pill)", padding: "2px 8px" }}>
+              <span style={{ fontSize: 12, fontWeight: 700, color: "var(--ink-2)", background: "var(--surface-sunk)", borderRadius: "var(--radius-pill)", padding: "2px 8px" }}>
                 solo per oggi
               </span>
             )}
           </div>
-          <div role="radiogroup" aria-label="Quando ti alleni oggi" style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 4, background: "var(--sabbia)", padding: 4, borderRadius: 14 }}>
+          <div role="radiogroup" aria-label="Quando ti alleni oggi" style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 4, background: "var(--surface-sunk)", padding: 4, borderRadius: 14 }}>
             {SLOT_ORDER.map((slot) => {
               const active = slot === training.slot;
               return (
@@ -132,21 +132,21 @@ function SessionStrip({ fuel, training, animate }: { fuel: FuelTargets; training
                     fontWeight: 600,
                     lineHeight: 1.15,
                     cursor: "pointer",
-                    background: active ? "var(--crema)" : "transparent",
-                    color: active ? "var(--inchiostro)" : "var(--inchiostro-70)",
+                    background: active ? "var(--bg)" : "transparent",
+                    color: active ? "var(--ink)" : "var(--ink-2)",
                     boxShadow: active ? "0 2px 6px rgba(0,0,0,.07)" : "none",
                     transition: "background .15s var(--ease)",
                   }}
                 >
                   <span>{SLOT_LABEL[slot]}</span>
                   {active && fuel.session_clock && (
-                    <span className="font-mono" style={{ fontSize: 12, color: "var(--inchiostro-50)" }}>{fuel.session_clock}</span>
+                    <span className="font-mono" style={{ fontSize: 12, color: "var(--ink-3)" }}>{fuel.session_clock}</span>
                   )}
                 </button>
               );
             })}
           </div>
-          <p style={{ fontSize: 12, lineHeight: 1.4, color: "var(--inchiostro-50)", margin: "6px 2px 0" }}>
+          <p style={{ fontSize: 12, lineHeight: 1.4, color: "var(--ink-3)", margin: "6px 2px 0" }}>
             {training.source === "abitudine" && sentence
               ? `${sentence} I pasti sono messi in base a questo.`
               : training.source === "oggi"
@@ -175,11 +175,11 @@ function NextMealHero({
   animate: boolean;
 }) {
   const card = {
-    background: "var(--inchiostro)",
-    color: "var(--crema)",
-    borderRadius: "var(--radius-card-lg)",
+    background: "var(--surface-dark)",
+    color: "var(--ink-on-dark)",
+    borderRadius: "var(--radius-hero)",
     padding: "20px 20px 18px",
-    boxShadow: "var(--shadow-airbnb-card)",
+    boxShadow: "var(--shadow-1)",
   } as const;
 
   if (moment.kind === "session") {
@@ -188,20 +188,20 @@ function NextMealHero({
     return (
       <SlideUp active={animate} delayMs={80} style={card}>
         <HeroOverline accent>Allenamento previsto · dalle {fuel.session_clock}</HeroOverline>
-        <p style={{ font: "700 22px/1.2 var(--font-outfit)", letterSpacing: "-.02em", margin: "10px 0 0" }}>
+        <p style={{ font: "700 22px/1.2 var(--font-sans)", letterSpacing: "-.02em", margin: "10px 0 0" }}>
           {during ? `${during.carb_g_per_hour[0]}–${during.carb_g_per_hour[1]} g di carboidrati all'ora` : "Solo acqua"}
         </p>
-        <p style={{ fontSize: 14.5, lineHeight: 1.4, color: "var(--inchiostro-su-scuro)", margin: "8px 0 0" }}>
+        <p style={{ fontSize: 14.5, lineHeight: 1.4, color: "var(--ink-on-dark-muted)", margin: "8px 0 0" }}>
           {during ? capitalize(during.note) : "Per questa seduta basta l'acqua: bevi a sete, mangi dopo."}
         </p>
         {after && (
-          <div style={{ marginTop: 14, paddingTop: 12, borderTop: "1px solid rgba(255,255,255,.12)" }}>
-            <p className="font-mono" style={{ fontSize: 12, fontWeight: 700, color: "var(--inchiostro-su-scuro)", margin: 0 }}>
+          <div style={{ marginTop: 14, paddingTop: 12, borderTop: "1px solid var(--surface-dark-line)" }}>
+            <p className="font-mono" style={{ fontSize: 12, fontWeight: 700, color: "var(--ink-on-dark-muted)", margin: 0 }}>
               Dopo · alle {after.clock}
             </p>
             <p style={{ fontSize: 16, fontWeight: 600, margin: "6px 0 0" }}>{after.name}</p>
             {after.portions.length > 0 && (
-              <p style={{ fontSize: 13.5, lineHeight: 1.4, color: "var(--inchiostro-su-scuro)", margin: "4px 0 0" }}>{portionsInline(after.portions)}</p>
+              <p style={{ fontSize: 13.5, lineHeight: 1.4, color: "var(--ink-on-dark-muted)", margin: "4px 0 0" }}>{portionsInline(after.portions)}</p>
             )}
           </div>
         )}
@@ -215,8 +215,8 @@ function NextMealHero({
     return (
       <SlideUp active={animate} delayMs={80} style={card}>
         <HeroOverline>Per oggi i pasti sono finiti</HeroOverline>
-        <p style={{ font: "700 22px/1.2 var(--font-outfit)", letterSpacing: "-.02em", margin: "10px 0 0" }}>Domani: {tomorrowTitle}</p>
-        <p style={{ fontSize: 14.5, lineHeight: 1.4, color: "var(--inchiostro-su-scuro)", margin: "8px 0 0" }}>{narrative ?? fuel.advice}</p>
+        <p style={{ font: "700 22px/1.2 var(--font-sans)", letterSpacing: "-.02em", margin: "10px 0 0" }}>Domani: {tomorrowTitle}</p>
+        <p style={{ fontSize: 14.5, lineHeight: 1.4, color: "var(--ink-on-dark-muted)", margin: "8px 0 0" }}>{narrative ?? fuel.advice}</p>
       </SlideUp>
     );
   }
@@ -230,15 +230,15 @@ function NextMealHero({
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
         <HeroOverline accent={moment.now}>{when}</HeroOverline>
         {roleLabel && (
-          <span style={{ fontSize: 12, fontWeight: 700, background: "var(--corallo-accent)", color: "#fff", borderRadius: "var(--radius-pill)", padding: "3px 10px", whiteSpace: "nowrap" }}>
+          <span style={{ fontSize: 12, fontWeight: 700, background: "var(--accent-solid)", color: "var(--ink-on-dark)", borderRadius: "var(--radius-pill)", padding: "3px 10px", whiteSpace: "nowrap" }}>
             {roleLabel}
           </span>
         )}
       </div>
 
       <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 10, marginTop: 10 }}>
-        <h2 style={{ font: "700 26px/1.1 var(--font-outfit)", letterSpacing: "-.025em", margin: 0 }}>{meal.name}</h2>
-        <span className="font-mono" style={{ fontSize: 18, fontWeight: 600, color: "var(--inchiostro-su-scuro)", flexShrink: 0 }}>{meal.clock}</span>
+        <h2 style={{ font: "700 26px/1.1 var(--font-sans)", letterSpacing: "-.025em", margin: 0 }}>{meal.name}</h2>
+        <span className="font-mono" style={{ fontSize: 18, fontWeight: 600, color: "var(--ink-on-dark-muted)", flexShrink: 0 }}>{meal.clock}</span>
       </div>
 
       {meal.portions.length > 0 && (
@@ -248,11 +248,11 @@ function NextMealHero({
             return (
               <li
                 key={portion.food}
-                style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12, padding: "8px 0", borderBottom: "1px solid rgba(255,255,255,.1)" }}
+                style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 12, padding: "8px 0", borderBottom: "1px solid var(--surface-dark-line)" }}
               >
                 <span style={{ fontSize: 17, fontWeight: 600 }}>{capitalize(portion.food)}</span>
                 {amount && (
-                  <span className="font-mono" style={{ fontSize: 15, fontWeight: 600, color: "var(--crema)", whiteSpace: "nowrap" }}>
+                  <span className="font-mono" style={{ fontSize: 15, fontWeight: 600, color: "var(--ink-on-dark)", whiteSpace: "nowrap" }}>
                     {amount}
                   </span>
                 )}
@@ -263,10 +263,10 @@ function NextMealHero({
       )}
 
       {meal.note && (
-        <p style={{ fontSize: 14, lineHeight: 1.4, color: "var(--inchiostro-su-scuro)", margin: "12px 0 0" }}>{capitalize(meal.note)}</p>
+        <p style={{ fontSize: 14, lineHeight: 1.4, color: "var(--ink-on-dark-muted)", margin: "12px 0 0" }}>{capitalize(meal.note)}</p>
       )}
 
-      <p className="font-mono" style={{ fontSize: 12, color: "var(--inchiostro-su-scuro)", margin: "12px 0 0" }}>
+      <p className="font-mono" style={{ fontSize: 12, color: "var(--ink-on-dark-muted)", margin: "12px 0 0" }}>
         ≈ {meal.carb_g} g carboidrati · {meal.protein_g} g proteine
       </p>
     </SlideUp>
@@ -283,10 +283,10 @@ function HeroOverline({ children, accent = false }: { children: ReactNode; accen
         gap: 7,
         fontSize: 12,
         fontWeight: 700,
-        color: accent ? "#ff8fa6" : "var(--inchiostro-su-scuro)",
+        color: accent ? "var(--accent-on-dark)" : "var(--ink-on-dark-muted)",
       }}
     >
-      {accent && <span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: "50%", background: "#ff8fa6" }} />}
+      {accent && <span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: "50%", background: "var(--accent-on-dark)" }} />}
       {children}
     </span>
   );
@@ -317,12 +317,12 @@ function DayTimeline({
 
   return (
     <SlideUp active={animate} delayMs={140}>
-      <p className="font-mono" style={{ fontSize: 12, fontWeight: 700, color: "var(--inchiostro-50)", margin: "8px 0 10px 2px" }}>
+      <p className="font-mono" style={{ fontSize: 12, fontWeight: 700, color: "var(--ink-3)", margin: "8px 0 10px 2px" }}>
         La giornata
       </p>
       <ol style={{ listStyle: "none", padding: 0, margin: 0, position: "relative" }}>
         {/* the rail */}
-        <span aria-hidden="true" style={{ position: "absolute", left: 51, top: 10, bottom: 10, width: 2, background: "var(--sabbia-bordo)", borderRadius: 1 }} />
+        <span aria-hidden="true" style={{ position: "absolute", left: 51, top: 10, bottom: 10, width: 2, background: "var(--line)", borderRadius: 1 }} />
         {rows.map((row) => {
           if (row.kind === "session") {
             return <SessionRow key="session" fuel={fuel} past={now != null && now > row.at + (fuel.today.duration_minutes ?? 60)} />;
@@ -337,7 +337,7 @@ function DayTimeline({
 
 function TimelineClock({ clock, strong }: { clock: string | null; strong: boolean }) {
   return (
-    <span className="font-mono" style={{ width: 42, flexShrink: 0, fontSize: 12.5, fontWeight: strong ? 700 : 500, color: strong ? "var(--inchiostro)" : "var(--inchiostro-50)", paddingTop: 2 }}>
+    <span className="font-mono" style={{ width: 42, flexShrink: 0, fontSize: 12.5, fontWeight: strong ? 700 : 500, color: strong ? "var(--ink)" : "var(--ink-3)", paddingTop: 2 }}>
       {clock}
     </span>
   );
@@ -352,7 +352,7 @@ function TimelineDot({ color, ring = false }: { color: string; ring?: boolean })
           height: ring ? 12 : 9,
           borderRadius: "50%",
           background: color,
-          boxShadow: ring ? `0 0 0 4px var(--corallo-chiaro)` : "0 0 0 3px var(--crema)",
+          boxShadow: ring ? `0 0 0 4px var(--accent-soft)` : "0 0 0 3px var(--bg)",
         }}
       />
     </span>
@@ -360,18 +360,18 @@ function TimelineDot({ color, ring = false }: { color: string; ring?: boolean })
 }
 
 function MealRowItem({ meal, focus, past }: { meal: MealSlot; focus: boolean; past: boolean }) {
-  const roleColor = meal.role ? "var(--corallo-accent)" : "var(--inchiostro-35)";
+  const roleColor = meal.role ? "var(--accent)" : "var(--ink-3)";
   return (
     <li style={{ display: "flex", gap: 0, padding: "0 0 12px", opacity: past ? 0.5 : 1 }}>
       <TimelineClock clock={meal.clock} strong={focus} />
-      <TimelineDot color={focus ? "var(--corallo-accent)" : roleColor} ring={focus} />
+      <TimelineDot color={focus ? "var(--accent)" : roleColor} ring={focus} />
       <div
         style={{
           flex: 1,
           minWidth: 0,
           marginLeft: 8,
-          background: focus ? "var(--corallo-chiaro)" : "var(--crema-card)",
-          border: focus ? "1px solid var(--corallo)" : "var(--border-airbnb)",
+          background: focus ? "var(--accent-soft)" : "var(--surface)",
+          border: focus ? "1px solid var(--accent-mark)" : "var(--border-subtle)",
           borderRadius: 16,
           padding: "11px 13px",
         }}
@@ -379,21 +379,21 @@ function MealRowItem({ meal, focus, past }: { meal: MealSlot; focus: boolean; pa
         <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8 }}>
           <span style={{ fontSize: 14.5, fontWeight: 700 }}>
             {meal.name}
-            {meal.role === "pre" && <span style={{ fontSize: 12.5, fontWeight: 600, color: "var(--corallo-accent)", marginLeft: 6 }}>{meal.timing}</span>}
+            {meal.role === "pre" && <span style={{ fontSize: 12.5, fontWeight: 600, color: "var(--accent)", marginLeft: 6 }}>{meal.timing}</span>}
           </span>
-          <span className="font-mono" style={{ fontSize: 12.5, color: "var(--inchiostro-50)", whiteSpace: "nowrap" }}>
+          <span className="font-mono" style={{ fontSize: 12.5, color: "var(--ink-3)", whiteSpace: "nowrap" }}>
             {meal.carb_g} g C
           </span>
         </div>
         {/* The focused meal is the card above in full: here it only marks its place in
             the day, instead of repeating the same portions twice on one screen. */}
         {focus ? (
-          <p style={{ fontSize: 12, color: "var(--corallo-testo)", margin: "4px 0 0" }}>È il pasto qui sopra</p>
+          <p style={{ fontSize: 12, color: "var(--accent-ink)", margin: "4px 0 0" }}>È il pasto qui sopra</p>
         ) : meal.portions.length > 0 && (
-          <p style={{ fontSize: 13.5, lineHeight: 1.4, color: "var(--inchiostro-70)", margin: "4px 0 0" }}>{portionsInline(meal.portions)}</p>
+          <p style={{ fontSize: 13.5, lineHeight: 1.4, color: "var(--ink-2)", margin: "4px 0 0" }}>{portionsInline(meal.portions)}</p>
         )}
         {meal.note && !past && !focus && (
-          <p style={{ fontSize: 12.5, lineHeight: 1.35, color: meal.role ? "var(--corallo-testo)" : "var(--inchiostro-50)", margin: "5px 0 0" }}>
+          <p style={{ fontSize: 12.5, lineHeight: 1.35, color: meal.role ? "var(--accent-ink)" : "var(--ink-3)", margin: "5px 0 0" }}>
             {capitalize(meal.note)}
           </p>
         )}
@@ -410,15 +410,15 @@ function SessionRow({ fuel, past }: { fuel: FuelTargets; past: boolean }) {
   return (
     <li style={{ display: "flex", padding: "0 0 12px", opacity: past ? 0.5 : 1 }}>
       <TimelineClock clock={fuel.session_clock} strong={false} />
-      <span style={{ width: 20, flexShrink: 0, display: "flex", justifyContent: "center", paddingTop: 1, position: "relative", zIndex: 1, color: "var(--corallo-accent)" }}>
-        <RunnerIcon size={16} strokeWidth={2.2} style={{ background: "var(--crema)", borderRadius: 4 }} />
+      <span style={{ width: 20, flexShrink: 0, display: "flex", justifyContent: "center", paddingTop: 1, position: "relative", zIndex: 1, color: "var(--accent)" }}>
+        <RunnerIcon size={16} strokeWidth={2.2} style={{ background: "var(--bg)", borderRadius: 4 }} />
       </span>
-      <div style={{ flex: 1, minWidth: 0, marginLeft: 8, border: "1.5px dashed var(--corallo-accent)", borderRadius: 16, padding: "10px 13px" }}>
+      <div style={{ flex: 1, minWidth: 0, marginLeft: 8, border: "1.5px dashed var(--accent)", borderRadius: 16, padding: "10px 13px" }}>
         <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8 }}>
-          <span style={{ fontSize: 14, fontWeight: 700, color: "var(--corallo-testo)", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{title}</span>
-          {minutes && <span className="font-mono" style={{ fontSize: 12.5, color: "var(--corallo-testo)", whiteSpace: "nowrap" }}>{minutes}</span>}
+          <span style={{ fontSize: 14, fontWeight: 700, color: "var(--accent-ink)", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{title}</span>
+          {minutes && <span className="font-mono" style={{ fontSize: 12.5, color: "var(--accent-ink)", whiteSpace: "nowrap" }}>{minutes}</span>}
         </div>
-        <p style={{ fontSize: 13, lineHeight: 1.35, color: "var(--corallo-testo)", margin: "4px 0 0" }}>
+        <p style={{ fontSize: 13, lineHeight: 1.35, color: "var(--accent-ink)", margin: "4px 0 0" }}>
           {during
             ? `Durante: ${during.carb_g_per_hour[0]}–${during.carb_g_per_hour[1]} g/h (in tutto ${during.total_carb_g[0]}–${during.total_carb_g[1]} g). ${capitalize(during.note)}.`
             : "Durante: solo acqua."}
@@ -439,23 +439,23 @@ function TomorrowNote({ fuel, narrative, animate }: { fuel: FuelTargets; narrati
       active={animate}
       delayMs={200}
       style={{
-        background: hard ? "var(--corallo-chiaro)" : "var(--crema-card)",
-        border: hard ? "1px solid var(--corallo)" : "var(--border-airbnb)",
+        background: hard ? "var(--accent-soft)" : "var(--surface)",
+        border: hard ? "1px solid var(--accent-mark)" : "var(--border-subtle)",
         borderRadius: 18,
         padding: "14px 16px",
       }}
     >
       <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 10 }}>
-        <span className="font-mono" style={{ fontSize: 12, fontWeight: 700, color: hard ? "var(--corallo-testo)" : "var(--inchiostro-50)" }}>
+        <span className="font-mono" style={{ fontSize: 12, fontWeight: 700, color: hard ? "var(--accent-ink)" : "var(--ink-3)" }}>
           Domani · {title}
         </span>
         {t.carb_g && (
-          <span className="font-mono" style={{ fontSize: 12, fontWeight: 700, color: hard ? "var(--corallo-testo)" : "var(--inchiostro-70)", whiteSpace: "nowrap" }}>
+          <span className="font-mono" style={{ fontSize: 12, fontWeight: 700, color: hard ? "var(--accent-ink)" : "var(--ink-2)", whiteSpace: "nowrap" }}>
             {t.carb_g[0]}–{t.carb_g[1]} g C
           </span>
         )}
       </div>
-      <p style={{ fontSize: 13.5, lineHeight: 1.45, color: "var(--inchiostro)", margin: "6px 0 0" }}>{narrative ?? fuel.advice}</p>
+      <p style={{ fontSize: 13.5, lineHeight: 1.45, color: "var(--ink)", margin: "6px 0 0" }}>{narrative ?? fuel.advice}</p>
     </SlideUp>
   );
 }
@@ -468,8 +468,8 @@ function DayProgress({ status, animate }: { status: FuelStatus; animate: boolean
   const lines = status.lines.filter((line) => line.macro !== "fat");
   const flagged = status.lines.find((line) => line.flagged);
   return (
-    <SlideUp active={animate} delayMs={240} style={{ background: "var(--crema-card)", border: "var(--border-airbnb)", borderRadius: 18, padding: "14px 16px" }}>
-      <p className="font-mono" style={{ fontSize: 12, fontWeight: 700, color: "var(--inchiostro-50)", margin: "0 0 10px" }}>
+    <SlideUp active={animate} delayMs={240} style={{ background: "var(--surface)", border: "var(--border-subtle)", borderRadius: 18, padding: "14px 16px" }}>
+      <p className="font-mono" style={{ fontSize: 12, fontWeight: 700, color: "var(--ink-3)", margin: "0 0 10px" }}>
         Finora oggi
       </p>
       <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
@@ -477,25 +477,25 @@ function DayProgress({ status, animate }: { status: FuelStatus; animate: boolean
           const top = (line.target_g && line.target_g[1]) || 1;
           const fill = Math.min(1, line.logged_g / top);
           const low = (line.target_g ? line.target_g[0] : 0) / top;
-          const color = line.status === "sotto" ? (line.flagged ? "var(--corallo-accent)" : "var(--inchiostro-35)") : "var(--verde-tratto-scuro)";
+          const color = line.status === "sotto" ? (line.flagged ? "var(--accent)" : "var(--ink-3)") : "var(--ok)";
           return (
             <div key={line.macro}>
               <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12.5, marginBottom: 4 }}>
                 <span style={{ fontWeight: 600 }}>{MACRO_LABEL[line.macro] ?? line.macro}</span>
-                <span className="font-mono" style={{ color: "var(--inchiostro-70)" }}>
+                <span className="font-mono" style={{ color: "var(--ink-2)" }}>
                   {Math.round(line.logged_g)} / {line.target_g ? `${line.target_g[0]}–${line.target_g[1]} g` : "—"}
                 </span>
               </div>
-              <div style={{ position: "relative", height: 6, background: "var(--sabbia)", borderRadius: 3, overflow: "hidden" }}>
+              <div style={{ position: "relative", height: 6, background: "var(--surface-sunk)", borderRadius: 3, overflow: "hidden" }}>
                 <span style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: `${fill * 100}%`, background: color, borderRadius: 3 }} />
-                <span aria-hidden="true" style={{ position: "absolute", left: `${low * 100}%`, top: 0, bottom: 0, width: 2, background: "var(--inchiostro-35)" }} />
+                <span aria-hidden="true" style={{ position: "absolute", left: `${low * 100}%`, top: 0, bottom: 0, width: 2, background: "var(--ink-3)" }} />
               </div>
             </div>
           );
         })}
       </div>
       {flagged && (
-        <p style={{ fontSize: 13, fontWeight: 600, color: "var(--corallo-testo)", margin: "10px 0 0" }}>
+        <p style={{ fontSize: 13, fontWeight: 600, color: "var(--accent-ink)", margin: "10px 0 0" }}>
           {capitalize(flagged.message)}
         </p>
       )}

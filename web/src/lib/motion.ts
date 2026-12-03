@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useSyncExternalStore } from "react";
+import { useSyncExternalStore } from "react";
 import { usePassoStore } from "./store";
 
 /** MOTION.md §1.2 -- canonical durations, in ms. */
@@ -49,14 +49,13 @@ export function useMotionEnabled(stillZone = false): { reduced: boolean } {
   return { reduced: stillZone || systemReduced || menoMovimento };
 }
 
-const noopSubscribe = () => () => {};
-
 /**
  * Fluid entrance animation signal for page opens.
  * Returns true unless reduced motion is active, ensuring every page open and tab switch
  * cascades in with silky-smooth spring physics.
  */
-export function useMountOnce(_key?: string): boolean {
+export function useMountOnce(key?: string): boolean {
+  void key;
   const { reduced } = useMotionEnabled();
   return !reduced;
 }

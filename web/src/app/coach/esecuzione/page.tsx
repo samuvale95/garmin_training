@@ -92,18 +92,18 @@ export default function ExecutionPage() {
             active={animate}
             delayMs={80}
             className="card"
-            style={{ background: "var(--inchiostro)", color: "var(--crema)" }}
+            style={{ background: "var(--ink)", color: "var(--bg)" }}
           >
-            <p className="font-mono" style={{ fontSize: 12, color: "var(--inchiostro-su-scuro)", margin: 0 }}>
+            <p className="font-mono" style={{ fontSize: 12, color: "var(--ink-inverse-muted)", margin: 0 }}>
               {formatShortDate(data.block.from_date)} – {formatShortDate(data.block.to_date)} · {data.block.sessions} sedute
             </p>
             <p style={{ font: "600 34px/1 var(--font-sans)", letterSpacing: "-.03em", margin: "12px 0 0" }}>
               {Math.round(data.block.easy_share * 100)}%
             </p>
-            <p style={{ fontSize: 13.5, color: "var(--inchiostro-su-scuro)", margin: "4px 0 0" }}>
+            <p style={{ fontSize: 13.5, color: "var(--ink-inverse-muted)", margin: "4px 0 0" }}>
               del tempo sotto la soglia aerobica
             </p>
-            <p style={{ fontSize: 15, lineHeight: 1.35, margin: "14px 0 0", color: "var(--crema)" }}>
+            <p style={{ fontSize: 15, lineHeight: 1.35, margin: "14px 0 0", color: "var(--bg)" }}>
               Il riferimento dell&apos;allenamento polarizzato è circa l&apos;80%. È la base aerobica a
               crescere lì, non nella fascia intermedia.
             </p>

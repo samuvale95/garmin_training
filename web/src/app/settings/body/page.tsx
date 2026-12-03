@@ -75,10 +75,10 @@ export default function BodySettingsPage() {
     fontSize: 26,
     fontWeight: 500,
     border: "none",
-    background: "var(--sabbia)",
-    borderRadius: "var(--radius-chip)",
+    background: "var(--surface-sunk)",
+    borderRadius: "var(--radius-sm)",
     padding: "12px 16px",
-    color: "var(--inchiostro)",
+    color: "var(--ink)",
   };
 
   return (

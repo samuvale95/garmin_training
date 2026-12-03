@@ -95,15 +95,15 @@ function SummaryBody({ data, narrative, animate }: { data: WeekSummary; narrativ
 
   return (
     <div className="stack">
-      <SlideUp active={animate} delayMs={80} className="card" style={{ background: "var(--inchiostro)", color: "var(--crema)" }}>
+      <SlideUp active={animate} delayMs={80} className="card" style={{ background: "var(--ink)", color: "var(--bg)" }}>
         <p style={{ font: "600 20px/1.25 var(--font-sans)", margin: 0 }}>{data.headline}</p>
         {narrative && (
-          <p style={{ fontSize: 15, lineHeight: 1.4, margin: "12px 0 0", color: "var(--crema)" }}>
+          <p style={{ fontSize: 15, lineHeight: 1.4, margin: "12px 0 0", color: "var(--bg)" }}>
             {narrative}
           </p>
         )}
         {!data.complete && (
-          <p className="font-mono" style={{ fontSize: 12, color: "var(--inchiostro-su-scuro)", margin: "12px 0 0" }}>
+          <p className="font-mono" style={{ fontSize: 12, color: "var(--ink-inverse-muted)", margin: "12px 0 0" }}>
             settimana in corso
           </p>
         )}
@@ -142,7 +142,7 @@ function SummaryBody({ data, narrative, animate }: { data: WeekSummary; narrativ
                 : "Nessuna seduta valutata"}
             </p>
             {data.pain_days.map((pain) => (
-              <p key={pain.date} style={{ fontSize: 13, margin: "6px 0 0", color: "var(--rosso-avviso)" }}>
+              <p key={pain.date} style={{ fontSize: 13, margin: "6px 0 0", color: "var(--danger)" }}>
                 Dolore {pain.area ? `(${pain.area})` : ""} {formatWeekday(pain.date)}
               </p>
             ))}
@@ -167,7 +167,7 @@ function SummaryBody({ data, narrative, animate }: { data: WeekSummary; narrativ
             ))}
           </ul>
           {data.badges.length > 0 && (
-            <p style={{ fontSize: 13, fontWeight: 600, margin: "10px 0 0", color: "var(--corallo-testo)" }}>
+            <p style={{ fontSize: 13, fontWeight: 600, margin: "10px 0 0", color: "var(--accent-ink)" }}>
               Traguardi: {data.badges.join(", ")}
             </p>
           )}
@@ -203,8 +203,8 @@ function SummaryBody({ data, narrative, animate }: { data: WeekSummary; narrativ
 
 function Figure({ label, value, accent = false }: { label: string; value: string; accent?: boolean }) {
   return (
-    <div className="card stat" style={{ padding: 13, background: accent ? "var(--corallo)" : undefined, color: accent ? "var(--corallo-testo)" : undefined }}>
-      <span className="stat-label" style={{ color: accent ? "var(--corallo-testo)" : undefined }}>{label}</span>
+    <div className="card stat" style={{ padding: 13, background: accent ? "var(--accent-mark)" : undefined, color: accent ? "var(--accent-ink)" : undefined }}>
+      <span className="stat-label" style={{ color: accent ? "var(--accent-ink)" : undefined }}>{label}</span>
       <span className="stat-value" style={{ fontSize: 24, marginTop: 4 }}>{value}</span>
     </div>
   );

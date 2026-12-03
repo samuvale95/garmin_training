@@ -7,7 +7,7 @@ import { Illustration } from "@/components/Illustration";
 import { TiltCard } from "@/components/motion/TiltCard";
 import { SlideUp, StatusDot } from "@/components/motion/primitives";
 import { formatFullDate, relativeDayLabel, stepGroupLine, type StepGroup } from "@/lib/format";
-import { classifySession, effectiveSteps, effectiveTitle, sessionDurationMinutes, type DisplaySession } from "@/lib/sessionVisuals";
+import { classifySession, effectiveTitle, sessionDurationMinutes, type DisplaySession } from "@/lib/sessionVisuals";
 import { useToggleSessionShort } from "@/lib/queries";
 import type { DayVerdict } from "@/lib/types";
 
@@ -25,9 +25,9 @@ interface TodayHeroUnifiedProps {
 }
 
 const STATE_BADGE: Record<string, { label: string; bg: string; color: string; dot: "active" | "queued" | "in_progress" }> = {
-  pronto: { label: "Pronto", bg: "rgba(16, 185, 129, 0.12)", color: "var(--verde-tratto-scuro)", dot: "active" },
-  cauto: { label: "Cauto", bg: "rgba(245, 158, 11, 0.14)", color: "var(--giallo-testo)", dot: "queued" },
-  scarico: { label: "Scarico", bg: "rgba(239, 68, 68, 0.14)", color: "var(--corallo-testo)", dot: "in_progress" },
+  pronto: { label: "Pronto", bg: "rgba(16, 185, 129, 0.12)", color: "var(--ok)", dot: "active" },
+  cauto: { label: "Cauto", bg: "rgba(245, 158, 11, 0.14)", color: "var(--warn-ink)", dot: "queued" },
+  scarico: { label: "Scarico", bg: "rgba(239, 68, 68, 0.14)", color: "var(--accent-ink)", dot: "in_progress" },
 };
 
 export function TodayHeroUnified({
@@ -57,7 +57,6 @@ export function TodayHeroUnified({
       : [];
   const toggleShort = useToggleSessionShort();
   const currentTitle = heroSession ? effectiveTitle(heroSession) : "";
-  const isStrength = heroSession?.sport === "calisthenics" || heroSession?.sport === "strength_training";
   const durationMin = heroSession ? Math.round(sessionDurationMinutes(heroSession)) : 0;
   const hasMultipleSessions = todaySessions && todaySessions.length > 1;
 
@@ -67,11 +66,11 @@ export function TodayHeroUnified({
         maxTilt={4}
         className="today-hero"
         style={{
-          background: "var(--crema-card)",
-          border: isWorkout ? "1.5px solid rgba(255, 111, 89, 0.25)" : "var(--border-airbnb)",
-          boxShadow: "var(--shadow-airbnb-subtle)",
-          color: "var(--inchiostro)",
-          borderRadius: "var(--radius-card-lg)",
+          background: "var(--surface)",
+          border: isWorkout ? "1.5px solid rgba(255, 111, 89, 0.25)" : "var(--border-subtle)",
+          boxShadow: "none",
+          color: "var(--ink)",
+          borderRadius: "var(--radius-hero)",
           padding: "20px 20px 18px",
           marginTop: 16,
           position: "relative",
@@ -85,7 +84,7 @@ export function TodayHeroUnified({
       >
         {/* Top bar: Subtitle date on left, Readiness/Verdict badge on right */}
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, marginBottom: 10 }}>
-          <p className="font-mono" style={{ fontSize: 12.5, color: "var(--inchiostro-50)", margin: 0, letterSpacing: ".02em" }}>
+          <p className="font-mono" style={{ fontSize: 12.5, color: "var(--ink-3)", margin: 0, letterSpacing: ".02em" }}>
             {heroSession ? `${relativeDayLabel(heroSession.date, today)} · ${formatFullDate(heroSession.date)}` : "Oggi"}
           </p>
 
@@ -112,7 +111,7 @@ export function TodayHeroUnified({
         </div>
 
         {reasons.length > 0 && (
-          <p style={{ margin: "-4px 0 10px", fontSize: 12, color: badge?.color ?? "var(--inchiostro-70)", textAlign: "right" }}>
+          <p style={{ margin: "-4px 0 10px", fontSize: 12, color: badge?.color ?? "var(--ink-2)", textAlign: "right" }}>
             {reasons.join(" · ")}
           </p>
         )}
@@ -133,9 +132,9 @@ export function TodayHeroUnified({
                     fontSize: 12.5,
                     padding: "3px 9px",
                     borderRadius: "var(--radius-pill)",
-                    border: active ? "1.5px solid var(--inchiostro)" : "1px solid var(--sabbia-bordo)",
-                    background: active ? "var(--inchiostro)" : "var(--sabbia-chip)",
-                    color: active ? "var(--crema)" : "var(--inchiostro-70)",
+                    border: active ? "1.5px solid var(--ink)" : "1px solid var(--line)",
+                    background: active ? "var(--ink)" : "var(--surface-sunk)",
+                    color: active ? "var(--bg)" : "var(--ink-2)",
                     fontWeight: 600,
                     cursor: "pointer",
                     whiteSpace: "nowrap",
@@ -158,8 +157,8 @@ export function TodayHeroUnified({
                     style={{
                       fontSize: 12,
                       fontWeight: 700,
-                      background: "var(--sabbia-chip)",
-                      color: "var(--inchiostro-70)",
+                      background: "var(--surface-sunk)",
+                      color: "var(--ink-2)",
                       padding: "2px 7px",
                       borderRadius: "var(--radius-pill)",
                     }}
@@ -167,17 +166,17 @@ export function TodayHeroUnified({
                     {heroSession.sport === "cycling" ? "Bici" : heroSession.sport === "calisthenics" ? "Calisthenics" : heroSession.sport === "strength_training" ? "Forza" : "Corsa"}
                   </span>
                   {durationMin > 0 && (
-                    <span className="font-mono" style={{ fontSize: 12, color: "var(--inchiostro-50)" }}>
+                    <span className="font-mono" style={{ fontSize: 12, color: "var(--ink-3)" }}>
                       ~{durationMin} min
                     </span>
                   )}
                 </div>
 
-                <h2 style={{ font: "600 23px/1.16 var(--font-sans)", letterSpacing: "-.025em", margin: "0 0 6px", color: "var(--inchiostro)" }}>
+                <h2 style={{ font: "600 23px/1.16 var(--font-sans)", letterSpacing: "-.025em", margin: "0 0 6px", color: "var(--ink)" }}>
                   {currentTitle}
                 </h2>
                 {heroMainGroup && (
-                  <p className="font-mono" style={{ fontSize: 13, color: "var(--inchiostro-70)", margin: 0, lineHeight: 1.35 }}>
+                  <p className="font-mono" style={{ fontSize: 13, color: "var(--ink-2)", margin: 0, lineHeight: 1.35 }}>
                     {stepGroupLine(heroMainGroup)}
                   </p>
                 )}
@@ -188,12 +187,12 @@ export function TodayHeroUnified({
                         display: "inline-flex",
                         alignItems: "center",
                         gap: 5,
-                        background: heroSession.is_short_active ? "rgba(232, 93, 78, 0.15)" : "var(--sabbia)",
+                        background: heroSession.is_short_active ? "rgba(232, 93, 78, 0.15)" : "var(--surface-sunk)",
                         padding: "3px 8px",
                         borderRadius: "var(--radius-pill)",
                       }}
                     >
-                      <span style={{ fontSize: 12, fontWeight: 700, color: heroSession.is_short_active ? "var(--corallo-testo)" : "var(--inchiostro-70)" }}>
+                      <span style={{ fontSize: 12, fontWeight: 700, color: heroSession.is_short_active ? "var(--accent-ink)" : "var(--ink-2)" }}>
                         {heroSession.is_short_active ? "⚡ Salva-tempo attiva" : "⚡ Poco tempo?"}
                       </span>
                     </div>
@@ -208,8 +207,8 @@ export function TodayHeroUnified({
                       }}
                       className="press-soft"
                       style={{
-                        background: heroSession.is_short_active ? "var(--corallo)" : "var(--inchiostro)",
-                        color: heroSession.is_short_active ? "var(--corallo-testo)" : "var(--crema)",
+                        background: heroSession.is_short_active ? "var(--accent-mark)" : "var(--ink)",
+                        color: heroSession.is_short_active ? "var(--accent-ink)" : "var(--bg)",
                         border: "none",
                         borderRadius: "var(--radius-pill)",
                         padding: "2px 8px",
@@ -223,11 +222,11 @@ export function TodayHeroUnified({
                   </div>
                 )}
                 {heroMatch?.matched && heroMatch.distance_km != null && (
-                  <div style={{ display: "inline-flex", alignItems: "center", gap: 6, marginTop: 8, background: "var(--sabbia)", padding: "3px 8px", borderRadius: 8 }}>
-                    <span style={{ display: "inline-flex", alignItems: "center", gap: 3, fontSize: 12, color: "var(--verde-tratto-scuro)", fontWeight: 600 }}>
+                  <div style={{ display: "inline-flex", alignItems: "center", gap: 6, marginTop: 8, background: "var(--surface-sunk)", padding: "3px 8px", borderRadius: 8 }}>
+                    <span style={{ display: "inline-flex", alignItems: "center", gap: 3, fontSize: 12, color: "var(--ok)", fontWeight: 600 }}>
                       <CheckIcon size={12} strokeWidth={2.8} /> Strava
                     </span>
-                    <span className="font-mono" style={{ fontSize: 12.5, color: "var(--inchiostro-70)" }}>
+                    <span className="font-mono" style={{ fontSize: 12.5, color: "var(--ink-2)" }}>
                       {heroMatch.distance_km.toFixed(1)} km svolti
                     </span>
                   </div>
@@ -235,10 +234,10 @@ export function TodayHeroUnified({
               </>
             ) : (
               <div>
-                <h2 style={{ font: "600 22px/1.2 var(--font-sans)", letterSpacing: "-.02em", margin: "0 0 6px", color: "var(--inchiostro)" }}>
+                <h2 style={{ font: "600 22px/1.2 var(--font-sans)", letterSpacing: "-.02em", margin: "0 0 6px", color: "var(--ink)" }}>
                   Giorno di riposo
                 </h2>
-                <p style={{ fontSize: 13.5, color: "var(--inchiostro-70)", margin: 0, lineHeight: 1.4 }}>
+                <p style={{ fontSize: 13.5, color: "var(--ink-2)", margin: 0, lineHeight: 1.4 }}>
                   Nessun allenamento in programma. Il corpo assorbe il carico e rigenera le fibre.
                 </p>
               </div>
@@ -270,8 +269,8 @@ export function TodayHeroUnified({
             gap: 6,
             marginTop: 18,
             paddingTop: 12,
-            borderTop: "1px solid var(--sabbia)",
-            color: "var(--inchiostro)",
+            borderTop: "1px solid var(--surface-sunk)",
+            color: "var(--ink)",
             textDecoration: "none",
             fontWeight: 600,
             fontSize: 13.5,
@@ -283,11 +282,11 @@ export function TodayHeroUnified({
               width: 26,
               height: 26,
               borderRadius: "50%",
-              background: "var(--sabbia)",
+              background: "var(--surface-sunk)",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
-              color: "var(--inchiostro)",
+              color: "var(--ink)",
             }}
           >
             <ArrowUpRight size={14} />

@@ -37,7 +37,7 @@ export function GarminSportProbe() {
   return (
     <div>
       <p style={{ fontWeight: 600, fontSize: 14, margin: 0 }}>Sport degli allenamenti su Garmin</p>
-      <p style={{ fontSize: 12, color: "var(--inchiostro-50)", margin: "2px 0 10px" }}>
+      <p style={{ fontSize: 12, color: "var(--ink-3)", margin: "2px 0 10px" }}>
         Legge i codici che Garmin usa per ogni sport. Non crea e non modifica niente.
       </p>
       <button type="button" className="ux-button" data-track="settings.garmin-probe" onClick={run} {...dis(state === "busy", "in_caricamento")}>
@@ -45,13 +45,13 @@ export function GarminSportProbe() {
       </button>
       {error && <p role="alert" className="ux-error">{error}</p>}
       {result && (
-        <div style={{ fontSize: 12.5, marginTop: 10, color: "var(--inchiostro-70)" }}>
+        <div style={{ fontSize: 12.5, marginTop: 10, color: "var(--ink-2)" }}>
           {result.types_error && <p role="alert">Tipi: {result.types_error}</p>}
           {sports.length > 0 && <p>Tipi di allenamento: {sports.map((s) => `${s.sportTypeKey} (${s.sportTypeId})`).join(", ")}</p>}
           {result.saved_workout_sports && (
             <p>Nei tuoi allenamenti salvati: {result.saved_workout_sports.map((s) => `${s.sportType.sportTypeKey} (${s.sportType.sportTypeId}) ×${s.count}`).join(", ") || "nessuno"}</p>
           )}
-          <p style={{ color: "var(--inchiostro-50)" }}>Il risultato completo è nei log del server: posso leggerlo da lì.</p>
+          <p style={{ color: "var(--ink-3)" }}>Il risultato completo è nei log del server: posso leggerlo da lì.</p>
         </div>
       )}
     </div>

@@ -9,12 +9,12 @@ const CATEGORY_STYLE: Record<
   CausalFinding["category"],
   { background: string; color: string; label: string }
 > = {
-  sensore: { background: "var(--lilla)", color: "var(--inchiostro)", label: "Sensore / Strumento" },
-  meccanica: { background: "var(--azzurro)", color: "var(--azzurro-testo)", label: "Biomeccanica" },
-  pacing: { background: "var(--corallo)", color: "var(--corallo-testo)", label: "Gestione Ritmo" },
-  metabolica: { background: "var(--giallo)", color: "var(--giallo-testo)", label: "Energia & Nutrizione" },
-  fisiologica: { background: "var(--sabbia-chip)", color: "var(--inchiostro-70)", label: "Recupero & Vigilia" },
-  salita: { background: "var(--verde)", color: "var(--verde-testo)", label: "Pendenze & Salita" },
+  sensore: { background: "var(--sport-cali-soft)", color: "var(--ink)", label: "Sensore / Strumento" },
+  meccanica: { background: "var(--info-soft)", color: "var(--info-ink)", label: "Biomeccanica" },
+  pacing: { background: "var(--accent-mark)", color: "var(--accent-ink)", label: "Gestione Ritmo" },
+  metabolica: { background: "var(--warn-soft)", color: "var(--warn-ink)", label: "Energia & Nutrizione" },
+  fisiologica: { background: "var(--surface-sunk)", color: "var(--ink-2)", label: "Recupero & Vigilia" },
+  salita: { background: "var(--ok-soft)", color: "var(--ok-ink)", label: "Pendenze & Salita" },
 };
 
 export function WorkoutAnalysisSection({
@@ -45,12 +45,12 @@ export function WorkoutAnalysisSection({
           style={{
             fontSize: 12,
             fontWeight: 700,
-            color: "var(--inchiostro-50)",
+            color: "var(--ink-3)",
           }}
         >
           Analisi Profonda & Correlazioni
         </span>
-        <span className="font-mono" style={{ fontSize: 12, color: "var(--inchiostro-50)" }}>
+        <span className="font-mono" style={{ fontSize: 12, color: "var(--ink-3)" }}>
           secondo per secondo
         </span>
       </div>
@@ -60,9 +60,9 @@ export function WorkoutAnalysisSection({
         active={animate}
         delayMs={120}
         style={{
-          background: "var(--inchiostro)",
-          color: "var(--crema)",
-          borderRadius: "var(--radius-card-lg)",
+          background: "var(--ink)",
+          color: "var(--bg)",
+          borderRadius: "var(--radius-hero)",
           padding: 22,
           position: "relative",
           overflow: "hidden",
@@ -71,8 +71,8 @@ export function WorkoutAnalysisSection({
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <span
             style={{
-              background: hasAnomalies ? "var(--corallo)" : "var(--verde)",
-              color: hasAnomalies ? "var(--corallo-testo)" : "var(--verde-testo)",
+              background: hasAnomalies ? "var(--accent-mark)" : "var(--ok-soft)",
+              color: hasAnomalies ? "var(--accent-ink)" : "var(--ok-ink)",
               borderRadius: "var(--radius-pill)",
               padding: "3px 10px",
               fontSize: 12,
@@ -87,7 +87,7 @@ export function WorkoutAnalysisSection({
           {analysis.headline}
         </p>
 
-        <p style={{ fontSize: 15.5, lineHeight: 1.4, margin: "12px 0 0", color: "var(--crema)", opacity: 0.92 }}>
+        <p style={{ fontSize: 15.5, lineHeight: 1.4, margin: "12px 0 0", color: "var(--bg)", opacity: 0.92 }}>
           {narrativeText ?? analysis.summary_deterministic}
         </p>
 
@@ -139,7 +139,7 @@ export function WorkoutAnalysisSection({
             style={{
               fontSize: 12,
               fontWeight: 700,
-              color: "var(--inchiostro-50)",
+              color: "var(--ink-3)",
               display: "block",
               marginBottom: 8,
             }}
@@ -173,7 +173,7 @@ export function WorkoutAnalysisSection({
             style={{
               fontSize: 12,
               fontWeight: 700,
-              color: "var(--inchiostro-50)",
+              color: "var(--ink-3)",
               display: "block",
               marginBottom: 8,
             }}
@@ -201,8 +201,8 @@ export function WorkoutAnalysisSection({
               alignItems: "center",
               justifyContent: "space-between",
               width: "100%",
-              background: "var(--crema-card)",
-              border: "1px solid var(--border-airbnb)",
+              background: "var(--surface)",
+              border: "1px solid var(--border-subtle)",
               borderRadius: "var(--radius-card)",
               padding: "13px 16px",
               cursor: "pointer",
@@ -210,10 +210,10 @@ export function WorkoutAnalysisSection({
             }}
           >
             <div>
-              <span style={{ fontSize: 13.5, fontWeight: 600, color: "var(--inchiostro)", display: "block" }}>
+              <span style={{ fontSize: 13.5, fontWeight: 600, color: "var(--ink)", display: "block" }}>
                 Progressione Meccanica (Passo, Cadenza, Falcata)
               </span>
-              <span style={{ fontSize: 12.5, color: "var(--inchiostro-50)" }}>
+              <span style={{ fontSize: 12.5, color: "var(--ink-3)" }}>
                 {analysis.segments.length} blocchi analizzati
               </span>
             </div>
@@ -252,8 +252,8 @@ function BreakpointCard({
       delayMs={delayMs}
       row
       style={{
-        background: "var(--crema-card)",
-        border: "1px solid var(--border-airbnb)",
+        background: "var(--surface)",
+        border: "1px solid var(--border-subtle)",
         borderRadius: "var(--radius-card)",
         padding: "14px 16px",
       }}
@@ -262,8 +262,8 @@ function BreakpointCard({
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <span
             style={{
-              background: "var(--corallo)",
-              color: "var(--corallo-testo)",
+              background: "var(--accent-mark)",
+              color: "var(--accent-ink)",
               borderRadius: "var(--radius-pill)",
               padding: "2px 8px",
               fontSize: 12,
@@ -272,13 +272,13 @@ function BreakpointCard({
           >
             Minuto {min} · {breakpoint.distance_km} km
           </span>
-          <p style={{ fontWeight: 600, fontSize: 14, margin: 0, color: "var(--inchiostro)" }}>
+          <p style={{ fontWeight: 600, fontSize: 14, margin: 0, color: "var(--ink)" }}>
             {breakpoint.headline}
           </p>
         </div>
       </div>
 
-      <p className="font-serif-italic" style={{ fontSize: 13, color: "var(--inchiostro-70)", margin: "8px 0 0", lineHeight: 1.4 }}>
+      <p className="font-serif-italic" style={{ fontSize: 13, color: "var(--ink-2)", margin: "8px 0 0", lineHeight: 1.4 }}>
         {breakpoint.detail}
       </p>
 
@@ -289,15 +289,15 @@ function BreakpointCard({
             key={k}
             style={{
               flex: 1,
-              background: "var(--sabbia)",
-              borderRadius: "var(--radius-chip)",
+              background: "var(--surface-sunk)",
+              borderRadius: "var(--radius-sm)",
               padding: "8px 10px",
             }}
           >
-            <span style={{ fontSize: 12, color: "var(--inchiostro-50)", display: "block" }}>
+            <span style={{ fontSize: 12, color: "var(--ink-3)", display: "block" }}>
               Prima ({k})
             </span>
-            <span className="font-mono" style={{ fontSize: 12.5, fontWeight: 600, color: "var(--inchiostro)" }}>
+            <span className="font-mono" style={{ fontSize: 12.5, fontWeight: 600, color: "var(--ink)" }}>
               {v}
             </span>
           </div>
@@ -308,14 +308,14 @@ function BreakpointCard({
             style={{
               flex: 1,
               background: "rgba(232, 93, 78, 0.12)",
-              borderRadius: "var(--radius-chip)",
+              borderRadius: "var(--radius-sm)",
               padding: "8px 10px",
             }}
           >
-            <span style={{ fontSize: 12, color: "var(--corallo-testo)", display: "block" }}>
+            <span style={{ fontSize: 12, color: "var(--accent-ink)", display: "block" }}>
               Dopo ({k})
             </span>
-            <span className="font-mono" style={{ fontSize: 12.5, fontWeight: 700, color: "var(--corallo-testo)" }}>
+            <span className="font-mono" style={{ fontSize: 12.5, fontWeight: 700, color: "var(--accent-ink)" }}>
               {v}
             </span>
           </div>
@@ -342,14 +342,14 @@ function FindingDetailCard({
       delayMs={delayMs}
       row
       style={{
-        background: "var(--crema-card)",
-        border: "1px solid var(--border-airbnb)",
+        background: "var(--surface)",
+        border: "1px solid var(--border-subtle)",
         borderRadius: "var(--radius-card)",
         padding: "16px 18px",
       }}
     >
       <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 10 }}>
-        <p style={{ fontWeight: 700, fontSize: 15, margin: 0, color: "var(--inchiostro)" }}>
+        <p style={{ fontWeight: 700, fontSize: 15, margin: 0, color: "var(--ink)" }}>
           {finding.title}
         </p>
         <span
@@ -369,12 +369,12 @@ function FindingDetailCard({
       </div>
 
       {/* What happened */}
-      <p style={{ fontSize: 13, color: "var(--inchiostro)", margin: "8px 0 0", lineHeight: 1.45 }}>
+      <p style={{ fontSize: 13, color: "var(--ink)", margin: "8px 0 0", lineHeight: 1.45 }}>
         <strong style={{ fontWeight: 600 }}>Cosa è successo:</strong> {finding.what_happened}
       </p>
 
       {/* Why it happened */}
-      <p className="font-serif-italic" style={{ fontSize: 13.5, color: "var(--inchiostro-70)", margin: "6px 0 0", lineHeight: 1.4 }}>
+      <p className="font-serif-italic" style={{ fontSize: 13.5, color: "var(--ink-2)", margin: "6px 0 0", lineHeight: 1.4 }}>
         <strong style={{ fontWeight: 600, fontStyle: "normal" }}>Perché:</strong> {finding.why_it_happened}
       </p>
 
@@ -385,14 +385,14 @@ function FindingDetailCard({
             <div
               key={i}
               style={{
-                background: "var(--sabbia-chip)",
-                borderRadius: "var(--radius-chip)",
+                background: "var(--surface-sunk)",
+                borderRadius: "var(--radius-sm)",
                 padding: "6px 10px",
                 fontSize: 12.5,
               }}
             >
-              <span style={{ color: "var(--inchiostro-50)" }}>{sm.label}: </span>
-              <strong className="font-mono" style={{ color: "var(--inchiostro)", fontWeight: 600 }}>
+              <span style={{ color: "var(--ink-3)" }}>{sm.label}: </span>
+              <strong className="font-mono" style={{ color: "var(--ink)", fontWeight: 600 }}>
                 {sm.value}
               </strong>
             </div>
@@ -404,8 +404,8 @@ function FindingDetailCard({
       {finding.how_to_improve && (
         <div
           style={{
-            background: "var(--sabbia)",
-            borderRadius: "var(--radius-chip)",
+            background: "var(--surface-sunk)",
+            borderRadius: "var(--radius-sm)",
             padding: "11px 13px",
             marginTop: 12,
           }}
@@ -415,13 +415,13 @@ function FindingDetailCard({
               display: "block",
               fontSize: 12,
               fontWeight: 700,
-              color: "var(--inchiostro-50)",
+              color: "var(--ink-3)",
               marginBottom: 3,
             }}
           >
             Cosa fare nella prossima uscita
           </span>
-          <p style={{ fontSize: 13, color: "var(--inchiostro)", margin: 0, lineHeight: 1.4 }}>
+          <p style={{ fontSize: 13, color: "var(--ink)", margin: 0, lineHeight: 1.4 }}>
             {finding.how_to_improve}
           </p>
         </div>
@@ -437,35 +437,35 @@ function SegmentRow({ segment }: { segment: WorkoutSegment }) {
         display: "flex",
         alignItems: "center",
         justifyContent: "space-between",
-        background: "var(--crema-card)",
-        border: "1px solid var(--border-airbnb)",
-        borderRadius: "var(--radius-row)",
+        background: "var(--surface)",
+        border: "1px solid var(--border-subtle)",
+        borderRadius: "var(--radius-control)",
         padding: "10px 14px",
         fontSize: 12,
       }}
     >
       <div style={{ width: 75 }}>
-        <span style={{ fontWeight: 700, color: "var(--inchiostro)" }}>{segment.label}</span>
+        <span style={{ fontWeight: 700, color: "var(--ink)" }}>{segment.label}</span>
       </div>
 
       <div style={{ flex: 1, display: "flex", justifyContent: "space-around", gap: 8 }}>
         <div style={{ textAlign: "center" }}>
-          <span style={{ fontSize: 12, color: "var(--inchiostro-50)", display: "block" }}>Passo</span>
+          <span style={{ fontSize: 12, color: "var(--ink-3)", display: "block" }}>Passo</span>
           <span className="font-mono" style={{ fontWeight: 600 }}>{segment.avg_pace_formatted}</span>
         </div>
 
         <div style={{ textAlign: "center" }}>
-          <span style={{ fontSize: 12, color: "var(--inchiostro-50)", display: "block" }}>FC</span>
+          <span style={{ fontSize: 12, color: "var(--ink-3)", display: "block" }}>FC</span>
           <span className="font-mono" style={{ fontWeight: 600 }}>{segment.avg_hr ? `${segment.avg_hr} bpm` : "—"}</span>
         </div>
 
         <div style={{ textAlign: "center" }}>
-          <span style={{ fontSize: 12, color: "var(--inchiostro-50)", display: "block" }}>Cadenza</span>
+          <span style={{ fontSize: 12, color: "var(--ink-3)", display: "block" }}>Cadenza</span>
           <span className="font-mono" style={{ fontWeight: 600 }}>{segment.avg_cadence ? `${segment.avg_cadence} spm` : "—"}</span>
         </div>
 
         <div style={{ textAlign: "center" }}>
-          <span style={{ fontSize: 12, color: "var(--inchiostro-50)", display: "block" }}>Falcata</span>
+          <span style={{ fontSize: 12, color: "var(--ink-3)", display: "block" }}>Falcata</span>
           <span className="font-mono" style={{ fontWeight: 600 }}>{segment.avg_stride_m ? `${segment.avg_stride_m} m` : "—"}</span>
         </div>
       </div>
@@ -488,25 +488,25 @@ function WorkoutTimelineTrack({
   return (
     <div
       style={{
-        background: "var(--crema-card)",
-        border: "1px solid var(--border-airbnb)",
+        background: "var(--surface)",
+        border: "1px solid var(--border-subtle)",
         borderRadius: "var(--radius-card)",
         padding: "14px 16px 12px",
         marginBottom: 10,
       }}
     >
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 12 }}>
-        <span style={{ fontSize: 12, fontWeight: 700, color: "var(--inchiostro-50)" }}>
+        <span style={{ fontSize: 12, fontWeight: 700, color: "var(--ink-3)" }}>
           Mappa temporale della seduta
         </span>
-        <span className="font-mono" style={{ fontSize: 12, color: "var(--inchiostro-50)" }}>
+        <span className="font-mono" style={{ fontSize: 12, color: "var(--ink-3)" }}>
           0&apos; → {totalMin}&apos;
         </span>
       </div>
 
       <div style={{ position: "relative", height: 28, display: "flex", alignItems: "center" }}>
         {/* Track Line */}
-        <div style={{ position: "absolute", left: 0, right: 0, height: 6, borderRadius: 3, background: "var(--sabbia-chip)" }} />
+        <div style={{ position: "absolute", left: 0, right: 0, height: 6, borderRadius: 3, background: "var(--surface-sunk)" }} />
 
         {/* Stable Green Base */}
         <div
@@ -516,7 +516,7 @@ function WorkoutTimelineTrack({
             width: `${Math.min(100, Math.max(5, ((breakpoints[0]?.time_sec ?? maxSec) / maxSec) * 100))}%`,
             height: 6,
             borderRadius: 3,
-            background: "var(--verde)",
+            background: "var(--ok-soft)",
           }}
         />
 
@@ -542,9 +542,9 @@ function WorkoutTimelineTrack({
                 style={{
                   fontSize: 12,
                   fontWeight: 700,
-                  fontFamily: "var(--font-dm-mono)",
-                  background: "var(--corallo)",
-                  color: "var(--corallo-testo)",
+                  fontFamily: "var(--font-sans)",
+                  background: "var(--accent-mark)",
+                  color: "var(--accent-ink)",
                   padding: "1px 5px",
                   borderRadius: 6,
                   whiteSpace: "nowrap",
@@ -558,8 +558,8 @@ function WorkoutTimelineTrack({
                   width: 10,
                   height: 10,
                   borderRadius: "50%",
-                  background: "var(--corallo-accent)",
-                  border: "2px solid #fff",
+                  background: "var(--accent)",
+                  border: "2px solid var(--surface)",
                   boxShadow: "0 0 5px rgba(232, 93, 78, 0.4)",
                 }}
               />

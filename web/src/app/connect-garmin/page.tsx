@@ -233,7 +233,7 @@ function Field({
         placeholder={placeholder}
         inputMode={inputMode}
         autoComplete={autoComplete}
-        style={{ fontFamily: "var(--font-dm-mono)" }}
+        style={{ fontFamily: "var(--font-sans)" }}
       />
     </label>
   );

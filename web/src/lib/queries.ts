@@ -42,7 +42,6 @@ import type {
   PersonalCorrelationsData,
   PlanDiff,
   PlanListResponse,
-  PlanSummary,
   Progress,
   RaceGoal,
   SessionSlot,

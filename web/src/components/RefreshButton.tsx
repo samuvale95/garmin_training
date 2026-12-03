@@ -14,7 +14,7 @@ import { useRefreshServerData } from "@/lib/queries";
  * read as a mystery control, since a successful refresh usually redraws the very same
  * numbers and so looks like nothing happened.
  */
-export function RefreshButton({ color = "var(--inchiostro)" }: { color?: string }) {
+export function RefreshButton({ color = "var(--ink)" }: { color?: string }) {
   const refresh = useRefreshServerData();
 
   return (

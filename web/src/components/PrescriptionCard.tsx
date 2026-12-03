@@ -46,7 +46,7 @@ export function PrescriptionCard({
     <SlideUp
       active={animate}
       delayMs={delayMs}
-      style={{ background: "var(--crema-card)", borderRadius: "var(--radius-card-lg)", padding: 20, marginTop: 12 }}
+      style={{ background: "var(--surface)", borderRadius: "var(--radius-hero)", padding: 20, marginTop: 12 }}
     >
       <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 10 }}>
         <p style={{ font: "600 19px/1.2 var(--font-sans)", letterSpacing: "-.02em", margin: 0 }}>
@@ -54,8 +54,8 @@ export function PrescriptionCard({
         </p>
         <span
           style={{
-            background: "var(--azzurro)",
-            color: "var(--azzurro-testo)",
+            background: "var(--info-soft)",
+            color: "var(--info-ink)",
             borderRadius: "var(--radius-pill)",
             padding: "3px 10px",
             fontSize: 12,
@@ -67,17 +67,17 @@ export function PrescriptionCard({
         </span>
       </div>
 
-      <p style={{ fontSize: 14, color: "var(--inchiostro-70)", margin: "10px 0 0", lineHeight: 1.45 }}>
+      <p style={{ fontSize: 14, color: "var(--ink-2)", margin: "10px 0 0", lineHeight: 1.45 }}>
         {prescription.rationale}
       </p>
 
       {/* The session itself, spelled out in the same row format the plan uses, so it
           reads identically here and after it has been added. */}
-      <div style={{ background: "var(--sabbia)", borderRadius: "var(--radius-card)", padding: 15, marginTop: 14 }}>
+      <div style={{ background: "var(--surface-sunk)", borderRadius: "var(--radius-card)", padding: 15, marginTop: 14 }}>
         <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 10 }}>
           <p style={{ fontWeight: 600, fontSize: 15, margin: 0 }}>{prescription.session.title}</p>
           {prescription.heart_rate_cap && (
-            <span className="font-mono" style={{ fontSize: 12.5, color: "var(--rosso-testo)", fontWeight: 700, flex: "none" }}>
+            <span className="font-mono" style={{ fontSize: 12.5, color: "var(--danger-ink)", fontWeight: 700, flex: "none" }}>
               max {prescription.heart_rate_cap} bpm
             </span>
           )}
@@ -85,21 +85,21 @@ export function PrescriptionCard({
 
         <div style={{ display: "flex", flexDirection: "column", gap: 4, marginTop: 10 }}>
           {groups.map((group, i) => (
-            <p key={i} className="font-mono" style={{ fontSize: 12.5, color: "var(--inchiostro-70)", margin: 0 }}>
+            <p key={i} className="font-mono" style={{ fontSize: 12.5, color: "var(--ink-2)", margin: 0 }}>
               {stepGroupLine(group)}
             </p>
           ))}
         </div>
 
         {prescription.session.description && (
-          <p className="font-serif-italic" style={{ fontSize: 13.5, color: "var(--inchiostro-70)", margin: "11px 0 0", lineHeight: 1.4 }}>
+          <p className="font-serif-italic" style={{ fontSize: 13.5, color: "var(--ink-2)", margin: "11px 0 0", lineHeight: 1.4 }}>
             {prescription.session.description}
           </p>
         )}
       </div>
 
-      <p style={{ fontSize: 13, color: "var(--inchiostro-50)", margin: "12px 0 0", lineHeight: 1.45 }}>
-        <span style={{ fontWeight: 600, color: "var(--inchiostro-70)" }}>Cosa aspettarsi: </span>
+      <p style={{ fontSize: 13, color: "var(--ink-3)", margin: "12px 0 0", lineHeight: 1.45 }}>
+        <span style={{ fontWeight: 600, color: "var(--ink-2)" }}>Cosa aspettarsi: </span>
         {prescription.expected}
       </p>
 
@@ -108,7 +108,7 @@ export function PrescriptionCard({
           type="button"
           onClick={() => router.push("/week")}
           className="press-soft"
-          style={{ width: "100%", background: "var(--verde)", color: "var(--verde-testo)", border: "none", borderRadius: "var(--radius-pill)", padding: "14px 22px", marginTop: 16, fontSize: 14.5, fontWeight: 600, cursor: "pointer" }}
+          style={{ width: "100%", background: "var(--ok-soft)", color: "var(--ok-ink)", border: "none", borderRadius: "var(--radius-pill)", padding: "14px 22px", marginTop: 16, fontSize: 14.5, fontWeight: 600, cursor: "pointer" }}
         >
           Aggiunta al piano · vedi in Settimana
         </button>
@@ -117,7 +117,7 @@ export function PrescriptionCard({
           type="button"
           onClick={add}
           className="press-soft"
-          style={{ width: "100%", background: "var(--inchiostro)", color: "var(--crema)", border: "none", borderRadius: "var(--radius-pill)", padding: "15px 22px", marginTop: 16, fontSize: 15, fontWeight: 600, cursor: "pointer" }}
+          style={{ width: "100%", background: "var(--ink)", color: "var(--bg)", border: "none", borderRadius: "var(--radius-pill)", padding: "15px 22px", marginTop: 16, fontSize: 15, fontWeight: 600, cursor: "pointer" }}
         >
           Aggiungi al piano
         </button>
@@ -136,7 +136,7 @@ export function SensitivityTable({ rows, animate, delayMs }: { rows: Sensitivity
   if (rows.length === 0) return null;
 
   return (
-    <SlideUp active={animate} delayMs={delayMs} style={{ background: "var(--crema-card)", border: "1px solid var(--border-airbnb)", borderRadius: "var(--radius-card)", padding: 16, marginTop: 14 }}>
+    <SlideUp active={animate} delayMs={delayMs} style={{ background: "var(--surface)", border: "1px solid var(--border-subtle)", borderRadius: "var(--radius-card)", padding: 16, marginTop: 14 }}>
       <button data-track="prescription-card.setopen"
         type="button"
         onClick={() => setOpen(!open)}
@@ -154,23 +154,23 @@ export function SensitivityTable({ rows, animate, delayMs }: { rows: Sensitivity
         }}
       >
         <div>
-          <p className="font-mono" style={{ fontSize: 12, color: "var(--inchiostro-50)", margin: 0 }}>
+          <p className="font-mono" style={{ fontSize: 12, color: "var(--ink-3)", margin: 0 }}>
             <PulseIcon className="action-symbol" aria-hidden="true" />sensibilità stima soglia
           </p>
-          <p style={{ font: "600 14px/1.2 var(--font-sans)", margin: "4px 0 0", color: "var(--inchiostro)" }}>
+          <p style={{ font: "600 14px/1.2 var(--font-sans)", margin: "4px 0 0", color: "var(--ink)" }}>
             E se la soglia fosse diversa?
           </p>
         </div>
-        <span style={{ fontSize: 12, fontWeight: 600, color: "var(--inchiostro-70)", background: "var(--sabbia-chip)", padding: "4px 10px", borderRadius: "var(--radius-pill)" }}>
+        <span style={{ fontSize: 12, fontWeight: 600, color: "var(--ink-2)", background: "var(--surface-sunk)", padding: "4px 10px", borderRadius: "var(--radius-pill)" }}>
           {open ? "Nascondi" : "Mostra tabella"}
         </span>
       </button>
 
       {open && (
-        <div style={{ overflowX: "auto", marginTop: 14, paddingTop: 12, borderTop: "1px solid var(--border-airbnb)" }}>
+        <div style={{ overflowX: "auto", marginTop: 14, paddingTop: 12, borderTop: "1px solid var(--border-subtle)" }}>
           <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12.5 }}>
             <thead>
-              <tr style={{ color: "var(--inchiostro-50)" }}>
+              <tr style={{ color: "var(--ink-3)" }}>
                 <th style={{ textAlign: "left", fontWeight: 600, padding: "0 8px 7px 0" }}>soglia</th>
                 <th style={{ textAlign: "right", fontWeight: 600, padding: "0 8px 7px 0" }}>facile</th>
                 <th style={{ textAlign: "right", fontWeight: 600, padding: "0 8px 7px 0" }}>intermedia</th>
@@ -190,7 +190,7 @@ export function SensitivityTable({ rows, animate, delayMs }: { rows: Sensitivity
               ))}
             </tbody>
           </table>
-          <p style={{ fontSize: 12.5, color: "var(--inchiostro-35)", margin: "12px 0 0", lineHeight: 1.45 }}>
+          <p style={{ fontSize: 12.5, color: "var(--ink-3)", margin: "12px 0 0", lineHeight: 1.45 }}>
             La riga in grassetto è la stima di Garmin. Tutto quello che c&apos;è sopra dipende da quel
             numero, quindi prima di riscrivere un blocco di allenamento su questi dati vale la pena
             confermarlo con un test sul campo.
@@ -220,14 +220,14 @@ export function PaceProfileCard({
   ].filter((r) => r.estimate);
 
   return (
-    <SlideUp active={animate} delayMs={delayMs} style={{ background: "var(--crema-card)", borderRadius: "var(--radius-card)", padding: 18, marginTop: 12 }}>
-      <p className="font-mono" style={{ fontSize: 12, color: "var(--inchiostro-50)", margin: 0 }}>
+    <SlideUp active={animate} delayMs={delayMs} style={{ background: "var(--surface)", borderRadius: "var(--radius-card)", padding: 18, marginTop: 12 }}>
+      <p className="font-mono" style={{ fontSize: 12, color: "var(--ink-3)", margin: 0 }}>
         <ClockIcon className="action-symbol" aria-hidden="true" />i tuoi passi, misurati
       </p>
       <div style={{ display: "flex", flexDirection: "column", gap: 10, marginTop: 12 }}>
         {rows.map(({ label, estimate }) => (
           <div key={label} style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 10 }}>
-            <span style={{ fontSize: 13.5, color: "var(--inchiostro-70)" }}>
+            <span style={{ fontSize: 13.5, color: "var(--ink-2)" }}>
               {label} ({estimate!.heart_rate} bpm)
             </span>
             <span className="font-mono" style={{ fontSize: 15, fontWeight: 600, flex: "none" }}>
@@ -236,7 +236,7 @@ export function PaceProfileCard({
           </div>
         ))}
       </div>
-      <p style={{ fontSize: 12.5, color: "var(--inchiostro-35)", margin: "12px 0 0", lineHeight: 1.45 }}>
+      <p style={{ fontSize: 12.5, color: "var(--ink-3)", margin: "12px 0 0", lineHeight: 1.45 }}>
         Non una tabella: la mediana del passo che tieni davvero a quella frequenza, su{" "}
         {(easy?.samples ?? 0) + (threshold?.samples ?? 0)} campioni del tuo storico.
       </p>

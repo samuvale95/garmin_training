@@ -3,6 +3,7 @@
 import { motion } from "framer-motion";
 import { useMotionEnabled } from "@/lib/motion";
 import { Illustration } from "@/components/Illustration";
+import { ModalDialog } from "@/components/ModalDialog";
 import { EVIDENCE_LABELS, clearPendingMove, recordMoveDecision, usePendingMove } from "@/lib/moveWarnings";
 import { useUpdateSession } from "@/lib/queries";
 import { formatFullDate } from "@/lib/format";
@@ -32,28 +33,26 @@ export function MoveWarningSheet() {
   }
 
   return (
-    <motion.div
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="move-warning-title"
-      initial={reduced ? undefined : { opacity: 0 }}
-      animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      style={{ position: "fixed", inset: 0, background: "rgba(28,26,22,.45)", backdropFilter: "blur(4px)", display: "flex", alignItems: "flex-end", zIndex: 40 }}
+    <ModalDialog
+      open={!!move}
+      onClose={() => answer("confermo")}
+      ariaLabelledBy="move-warning-title"
+      variant="sheet"
+      zIndex={40}
     >
       <motion.div
         initial={reduced ? undefined : { y: "100%" }}
         animate={{ y: 0 }}
         transition={{ type: "spring", stiffness: 380, damping: 30 }}
-        style={{ width: "100%", background: "var(--crema)", borderRadius: "24px 24px 0 0", padding: "12px 20px 32px", display: "flex", flexDirection: "column", gap: 14, boxShadow: "0 -8px 32px rgba(28,26,22,0.18)" }}
+        style={{ width: "100%", background: "var(--bg)", borderRadius: "24px 24px 0 0", padding: "12px 20px 32px", display: "flex", flexDirection: "column", gap: 14, boxShadow: "0 -8px 32px rgba(28,26,22,0.18)" }}
       >
-        <div style={{ width: 40, height: 4.5, borderRadius: 100, background: "var(--sabbia-bordo)", margin: "0 auto" }} />
+        <div style={{ width: 40, height: 4.5, borderRadius: 100, background: "var(--line)", margin: "0 auto" }} />
         <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 12 }}>
           <div>
             <p id="move-warning-title" style={{ font: "600 20px/1.2 var(--font-sans)", margin: 0 }}>
               Attenzione a questo spostamento
             </p>
-            <p style={{ fontSize: 13, color: "var(--inchiostro-50)", margin: "4px 0 0" }}>
+            <p style={{ fontSize: 13, color: "var(--ink-3)", margin: "4px 0 0" }}>
               Spostata a {formatFullDate(move.to)}. Puoi tenerla così: decidi tu.
             </p>
           </div>
@@ -67,8 +66,8 @@ export function MoveWarningSheet() {
             <li
               key={warning.fingerprint}
               style={{
-                background: "var(--crema-card)",
-                border: warning.key === "acwr_excessive" ? "1.5px solid var(--corallo)" : "var(--border-airbnb)",
+                background: "var(--surface)",
+                border: warning.key === "acwr_excessive" ? "1.5px solid var(--accent-mark)" : "var(--border-subtle)",
                 borderRadius: "var(--radius-card)",
                 padding: 13,
               }}
@@ -77,8 +76,8 @@ export function MoveWarningSheet() {
                 <span
                   style={{
                     display: "inline-block",
-                    background: "var(--corallo)",
-                    color: "var(--corallo-testo)",
+                    background: "var(--accent-mark)",
+                    color: "var(--accent-ink)",
                     fontSize: 12,
                     fontWeight: 700,
                     padding: "2px 8px",
@@ -93,8 +92,8 @@ export function MoveWarningSheet() {
                 <span
                   style={{
                     display: "inline-block",
-                    background: "var(--giallo)",
-                    color: "var(--giallo-testo)",
+                    background: "var(--warn-soft)",
+                    color: "var(--warn-ink)",
                     fontSize: 12,
                     fontWeight: 700,
                     padding: "2px 8px",
@@ -106,7 +105,7 @@ export function MoveWarningSheet() {
                 </span>
               )}
               <p style={{ fontSize: 14, lineHeight: 1.45, margin: 0 }}>{warning.message}</p>
-              <p className="font-mono" style={{ fontSize: 12, color: "var(--inchiostro-50)", margin: "6px 0 0" }}>
+              <p className="font-mono" style={{ fontSize: 12, color: "var(--ink-3)", margin: "6px 0 0" }}>
                 {EVIDENCE_LABELS[warning.evidence]}
               </p>
             </li>
@@ -148,15 +147,15 @@ export function MoveWarningSheet() {
           </motion.button>
         </div>
       </motion.div>
-    </motion.div>
+    </ModalDialog>
   );
 }
 
 function button(primary: boolean): React.CSSProperties {
   return {
     width: "100%",
-    background: primary ? "var(--inchiostro)" : "var(--sabbia-chip)",
-    color: primary ? "var(--crema)" : "var(--inchiostro)",
+    background: primary ? "var(--ink)" : "var(--surface-sunk)",
+    color: primary ? "var(--bg)" : "var(--ink)",
     border: "none",
     borderRadius: "var(--radius-pill)",
     padding: "12px 16px",

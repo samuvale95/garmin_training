@@ -25,9 +25,9 @@ export interface BodySignal {
 /** One palette for every verdict on the screen: green, amber, coral. `stroke` is for
  * rings, bars and dots; `bg`/`text` for the tinted surfaces and their ink. */
 export const STATUS_STYLE: Record<SignalStatus, { bg: string; text: string; stroke: string; edge: string }> = {
-  ok: { bg: "var(--verde)", text: "var(--verde-testo)", stroke: "var(--verde-tratto-scuro)", edge: "rgba(76, 122, 42, 0.28)" },
-  attenzione: { bg: "var(--giallo)", text: "var(--giallo-testo)", stroke: "var(--rosso-avviso)", edge: "rgba(179, 74, 32, 0.3)" },
-  allerta: { bg: "var(--corallo-chiaro)", text: "var(--corallo-testo)", stroke: "var(--corallo-accent)", edge: "rgba(217, 45, 85, 0.35)" },
+  ok: { bg: "var(--ok-soft)", text: "var(--ok-ink)", stroke: "var(--ok)", edge: "rgba(76, 122, 42, 0.28)" },
+  attenzione: { bg: "var(--warn-soft)", text: "var(--warn-ink)", stroke: "var(--danger)", edge: "rgba(179, 74, 32, 0.3)" },
+  allerta: { bg: "var(--accent-soft)", text: "var(--accent-ink)", stroke: "var(--accent)", edge: "rgba(217, 45, 85, 0.35)" },
 };
 
 const SEVERITY: Record<SignalStatus, number> = { allerta: 0, attenzione: 1, ok: 2 };

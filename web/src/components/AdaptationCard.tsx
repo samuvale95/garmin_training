@@ -38,7 +38,7 @@ export function AdaptationCard({ animate, delayMs = 0 }: { animate: boolean; del
           </p>
           <ul style={{ listStyle: "none", padding: 0, margin: "8px 0 0", display: "flex", flexDirection: "column", gap: 4 }}>
             {adaptation.events.map((event) => (
-              <li key={`${event.kind}-${event.day}`} className="font-serif-italic" style={{ fontSize: 13.5, color: "var(--inchiostro-70)" }}>
+              <li key={`${event.kind}-${event.day}`} className="font-serif-italic" style={{ fontSize: 13.5, color: "var(--ink-2)" }}>
                 {event.message}.
               </li>
             ))}
@@ -53,14 +53,14 @@ export function AdaptationCard({ animate, delayMs = 0 }: { animate: boolean; del
         <ul style={{ listStyle: "none", padding: 0, margin: "12px 0 0", display: "flex", flexDirection: "column", gap: 8 }}>
           {adaptation.changes.map((change) => (
             <li key={change.date} style={{ fontSize: 13, lineHeight: 1.4 }}>
-              <span className="font-mono" style={{ fontSize: 12.5, color: "var(--inchiostro-50)" }}>
+              <span className="font-mono" style={{ fontSize: 12.5, color: "var(--ink-3)" }}>
                 {formatFullDate(change.date)}
               </span>
               <br />
-              <span style={{ textDecoration: change.after.length ? "line-through" : undefined, color: "var(--inchiostro-50)" }}>
+              <span style={{ textDecoration: change.after.length ? "line-through" : undefined, color: "var(--ink-3)" }}>
                 {change.before.join(", ") || "riposo"}
               </span>
-              <ArrowRight size={12} style={{ display: "inline-block", verticalAlign: "middle", margin: "0 6px", color: "var(--inchiostro-50)" }} />
+              <ArrowRight size={12} style={{ display: "inline-block", verticalAlign: "middle", margin: "0 6px", color: "var(--ink-3)" }} />
               <span style={{ fontWeight: 600 }}>{change.after.join(", ") || "riposo"}</span>
             </li>
           ))}
@@ -68,7 +68,7 @@ export function AdaptationCard({ animate, delayMs = 0 }: { animate: boolean; del
       )}
 
       {adaptation.conflicts.map((conflict) => (
-        <p key={conflict} style={{ fontSize: 12.5, color: "var(--rosso-avviso)", margin: "10px 0 0" }}>
+        <p key={conflict} style={{ fontSize: 12.5, color: "var(--danger)", margin: "10px 0 0" }}>
           {conflict}
         </p>
       ))}
@@ -114,7 +114,7 @@ export function AdaptationCard({ animate, delayMs = 0 }: { animate: boolean; del
         )}
       </div>
       {answer.data?.adaptation?.status === "stale" && (
-        <p style={{ fontSize: 12.5, color: "var(--inchiostro-70)", margin: "8px 0 0" }}>
+        <p style={{ fontSize: 12.5, color: "var(--ink-2)", margin: "8px 0 0" }}>
           Nel frattempo hai cambiato il piano: la proposta non vale più.
         </p>
       )}
@@ -138,7 +138,7 @@ function DelayedWait({ startedAt }: { startedAt: number }) {
 }
 
 const card: React.CSSProperties = {
-  background: "var(--crema-card)",
+  background: "var(--surface)",
   borderRadius: "var(--radius-card)",
   padding: 14,
   marginTop: 12,
@@ -146,8 +146,8 @@ const card: React.CSSProperties = {
 
 function pill(primary: boolean): React.CSSProperties {
   return {
-    background: primary ? "var(--inchiostro)" : "var(--sabbia-chip)",
-    color: primary ? "var(--crema)" : "var(--inchiostro-70)",
+    background: primary ? "var(--ink)" : "var(--surface-sunk)",
+    color: primary ? "var(--bg)" : "var(--ink-2)",
     border: "none",
     borderRadius: "var(--radius-pill)",
     padding: "8px 16px",

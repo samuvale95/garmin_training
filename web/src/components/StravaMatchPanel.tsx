@@ -26,7 +26,7 @@ export function StravaMatchPanel({
 
   if (!match || !match.matched) {
     return (
-      <p style={{ fontSize: 14, color: "var(--inchiostro-50)", marginTop: 20, textAlign: "center" }}>
+      <p style={{ fontSize: 14, color: "var(--ink-3)", marginTop: 20, textAlign: "center" }}>
         {isLoading ? "Cerco l'attività su Strava..." : "Nessuna attività Strava corrispondente trovata per questa data."}
       </p>
     );
@@ -38,21 +38,21 @@ export function StravaMatchPanel({
         <div
           style={{
             flex: 1,
-            background: "var(--crema-card)",
-            border: "1px solid var(--border-airbnb)",
+            background: "var(--surface)",
+            border: "1px solid var(--border-subtle)",
             borderRadius: 20,
             padding: 16,
-            boxShadow: "var(--shadow-airbnb-subtle)",
+            boxShadow: "none",
           }}
         >
-          <p style={{ fontSize: 12, fontWeight: 600, color: "var(--inchiostro-50)", margin: "0 0 6px" }}>
+          <p style={{ fontSize: 12, fontWeight: 600, color: "var(--ink-3)", margin: "0 0 6px" }}>
             Pianificato
           </p>
-          <p className="font-mono" style={{ fontSize: 24, fontWeight: 700, color: "var(--inchiostro)", margin: 0 }}>
+          <p className="font-mono" style={{ fontSize: 24, fontWeight: 700, color: "var(--ink)", margin: 0 }}>
             {match.planned_distance_km != null ? match.planned_distance_km.toFixed(1) : "—"}{" "}
-            <span style={{ fontSize: 14, fontWeight: 500, color: "var(--inchiostro-50)" }}>km</span>
+            <span style={{ fontSize: 14, fontWeight: 500, color: "var(--ink-3)" }}>km</span>
           </p>
-          <p style={{ fontSize: 12, color: "var(--inchiostro-50)", margin: "4px 0 0" }}>
+          <p style={{ fontSize: 12, color: "var(--ink-3)", margin: "4px 0 0" }}>
             {match.planned_pace_sec_per_km != null ? `${formatPaceValue(match.planned_pace_sec_per_km)}/km target` : "Passo libero"}
           </p>
         </div>
@@ -60,11 +60,11 @@ export function StravaMatchPanel({
         <div
           style={{
             flex: 1,
-            background: "linear-gradient(135deg, #FF6F61 0%, #E85D4E 100%)",
-            color: "#FFFFFF",
+            background: "linear-gradient(135deg, var(--accent) 0%, var(--accent-hover) 100%)",
+            color: "var(--ink-inverse)",
             borderRadius: 20,
             padding: 16,
-            boxShadow: "0 4px 14px rgba(232, 93, 78, 0.22)",
+            boxShadow: "var(--shadow-1)",
           }}
         >
           <p style={{ fontSize: 12, fontWeight: 600, opacity: 0.85, margin: "0 0 6px" }}>
@@ -100,8 +100,8 @@ export function StravaMatchPanel({
             display: "flex",
             alignItems: "center",
             gap: 12,
-            background: "var(--crema-card)",
-            border: "1px solid var(--border-airbnb)",
+            background: "var(--surface)",
+            border: "1px solid var(--border-subtle)",
             borderRadius: 18,
             padding: "14px 18px",
             marginTop: 10,
@@ -109,8 +109,8 @@ export function StravaMatchPanel({
           }}
         >
           <span style={{ flex: 1 }}>
-            <span style={{ display: "block", fontSize: 13.5, fontWeight: 600, color: "var(--inchiostro)" }}>Scarpe</span>
-            <span className="font-mono" style={{ display: "block", fontSize: 12, color: "var(--inchiostro-50)", marginTop: 2 }}>
+            <span style={{ display: "block", fontSize: 13.5, fontWeight: 600, color: "var(--ink)" }}>Scarpe</span>
+            <span className="font-mono" style={{ display: "block", fontSize: 12, color: "var(--ink-3)", marginTop: 2 }}>
               {match.gear_name ?? "Nessuna scarpa registrata"}
             </span>
           </span>
@@ -119,14 +119,14 @@ export function StravaMatchPanel({
               width: 26,
               height: 26,
               borderRadius: "50%",
-              background: "var(--sabbia-chip)",
+              background: "var(--surface-sunk)",
               display: "flex",
               alignItems: "center",
               justifyContent: "center",
-              color: "var(--inchiostro-50)",
+              color: "var(--ink-3)",
             }}
           >
-            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <polyline points="9 18 15 12 9 6" />
             </svg>
           </div>
@@ -136,8 +136,8 @@ export function StravaMatchPanel({
       {match.plan_note && (
         <div
           style={{
-            background: "var(--azzurro)",
-            color: "var(--azzurro-testo)",
+            background: "var(--info-soft)",
+            color: "var(--info-ink)",
             border: "1px solid rgba(74, 144, 226, 0.2)",
             borderRadius: 18,
             padding: "16px 18px",
@@ -164,18 +164,18 @@ function StravaRow({ label, children }: { label: string; children: React.ReactNo
   return (
     <div
       style={{
-        background: "var(--crema-card)",
-        border: "1px solid var(--border-airbnb)",
+        background: "var(--surface)",
+        border: "1px solid var(--border-subtle)",
         borderRadius: 18,
         padding: "14px 18px",
         marginTop: 10,
         boxShadow: "0 1px 3px rgba(0,0,0,0.02)",
       }}
     >
-      <p style={{ fontSize: 12.5, fontWeight: 600, color: "var(--inchiostro-50)", margin: "0 0 4px" }}>
+      <p style={{ fontSize: 12.5, fontWeight: 600, color: "var(--ink-3)", margin: "0 0 4px" }}>
         {label}
       </p>
-      <p className="font-mono" style={{ fontSize: 13.5, fontWeight: 500, color: "var(--inchiostro)", margin: 0 }}>
+      <p className="font-mono" style={{ fontSize: 13.5, fontWeight: 500, color: "var(--ink)", margin: 0 }}>
         {children}
       </p>
     </div>

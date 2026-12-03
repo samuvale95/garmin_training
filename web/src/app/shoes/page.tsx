@@ -125,15 +125,15 @@ function ShoeCard({
         }}
       >
         <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 10 }}>
-          <span className="card-title" style={{ color: highlight ? "var(--rosso-testo)" : undefined }}>{shoe.name}</span>
-          <span className="font-mono" style={{ fontSize: 13, color: highlight ? "var(--rosso-avviso)" : "var(--ink-2)" }}>
+          <span className="card-title" style={{ color: highlight ? "var(--danger-ink)" : undefined }}>{shoe.name}</span>
+          <span className="font-mono" style={{ fontSize: 13, color: highlight ? "var(--danger)" : "var(--ink-2)" }}>
             {shoe.distance_km.toFixed(0)} km
           </span>
         </div>
         <div style={{ marginTop: 10 }}>
-          <BarGrow value={shoe.wear_percent / 100} color={highlight ? "var(--rosso-avviso)" : "var(--accent)"} trackColor={highlight ? "var(--corallo-chiaro)" : "var(--surface-sunk)"} active={active} delayMs={delay} />
+          <BarGrow value={shoe.wear_percent / 100} color={highlight ? "var(--danger)" : "var(--accent)"} trackColor={highlight ? "var(--accent-soft)" : "var(--surface-sunk)"} active={active} delayMs={delay} />
         </div>
-        <p className="card-meta" style={{ fontSize: 12, color: highlight ? "var(--rosso-testo)" : "var(--ink-2)", margin: "8px 0 0" }}>
+        <p className="card-meta" style={{ fontSize: 12, color: highlight ? "var(--danger-ink)" : "var(--ink-2)", margin: "8px 0 0" }}>
           <DistanceIcon className="action-symbol" aria-hidden="true" />{shoe.wear_percent.toFixed(0)}% dei 700 km
           {shoe.weeks_remaining != null && ` · a questo ritmo si esauriscono in ${shoe.weeks_remaining} settiman${shoe.weeks_remaining === 1 ? "a" : "e"}`}
         </p>

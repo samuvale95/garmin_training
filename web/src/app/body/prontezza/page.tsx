@@ -63,24 +63,24 @@ export default function ReadinessPage() {
             delayMs={80}
             className="card"
             style={{
-              background: "var(--verde)",
-              color: "var(--verde-testo)",
+              background: "var(--ok-soft)",
+              color: "var(--ok-ink)",
               display: "flex",
               alignItems: "center",
               gap: 18,
             }}
           >
-            <ProgressRing value={score / 100} size={96} strokeWidth={10} trackColor="rgba(31,51,16,.15)" color="var(--verde-testo)">
+            <ProgressRing value={score / 100} size={96} strokeWidth={10} trackColor="rgba(31,51,16,.15)" color="var(--ok-ink)">
               <p className="font-mono" style={{ fontSize: 25, fontWeight: 500, margin: 0 }}>{score}</p>
             </ProgressRing>
             <div style={{ minWidth: 0 }}>
-              <p className="font-mono" style={{ fontSize: 12, color: "var(--verde-testo)", margin: 0 }}>
+              <p className="font-mono" style={{ fontSize: 12, color: "var(--ok-ink)", margin: 0 }}>
                 su 100
               </p>
               <p style={{ font: "600 22px/1.15 var(--font-sans)", letterSpacing: "-.02em", margin: "6px 0 0" }}>
                 Prontezza {band?.label}
               </p>
-              <p className="font-serif-italic" style={{ fontSize: 15, lineHeight: 1.35, margin: "8px 0 0", color: "var(--verde-testo)" }}>
+              <p className="font-serif-italic" style={{ fontSize: 15, lineHeight: 1.35, margin: "8px 0 0", color: "var(--ok-ink)" }}>
                 {band?.meaning}
               </p>
             </div>
@@ -109,8 +109,8 @@ export default function ReadinessPage() {
                     className="row"
                     style={{
                       alignItems: "baseline",
-                      background: current ? "var(--verde)" : undefined,
-                      color: current ? "var(--verde-testo)" : undefined,
+                      background: current ? "var(--ok-soft)" : undefined,
+                      color: current ? "var(--ok-ink)" : undefined,
                     }}
                   >
                     <span className="font-mono" style={{ fontSize: 12.5, width: 52, flex: "none" }}>
@@ -119,7 +119,7 @@ export default function ReadinessPage() {
                     <span style={{ fontSize: 14, fontWeight: current ? 700 : 600, flex: "none", width: 88 }}>
                       {entry.label}
                     </span>
-                    <span style={{ fontSize: 12.5, color: current ? "var(--verde-testo)" : "var(--ink-2)", lineHeight: 1.35 }}>
+                    <span style={{ fontSize: 12.5, color: current ? "var(--ok-ink)" : "var(--ink-2)", lineHeight: 1.35 }}>
                       {entry.meaning}
                     </span>
                   </li>

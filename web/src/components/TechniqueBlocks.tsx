@@ -20,10 +20,10 @@ import type {
 // exactly the kind of number people take on faith and then train badly on.
 
 const VERDICT_STYLE: Record<FormVerdict, { background: string; color: string }> = {
-  buono: { background: "var(--verde)", color: "var(--verde-testo)" },
-  "nella norma": { background: "var(--sabbia-chip)", color: "var(--inchiostro-70)" },
-  "da lavorarci": { background: "var(--giallo)", color: "var(--giallo-testo)" },
-  "da leggere": { background: "var(--sabbia-chip)", color: "var(--inchiostro-50)" },
+  buono: { background: "var(--ok-soft)", color: "var(--ok-ink)" },
+  "nella norma": { background: "var(--surface-sunk)", color: "var(--ink-2)" },
+  "da lavorarci": { background: "var(--warn-soft)", color: "var(--warn-ink)" },
+  "da leggere": { background: "var(--surface-sunk)", color: "var(--ink-3)" },
 };
 
 function VerdictChip({ verdict }: { verdict: FormVerdict }) {
@@ -48,7 +48,7 @@ function VerdictChip({ verdict }: { verdict: FormVerdict }) {
 
 export function MetricRow({ metric, animate, delayMs }: { metric: FormMetric; animate: boolean; delayMs: number }) {
   return (
-    <SlideUp active={animate} delayMs={delayMs} row style={{ background: "var(--crema-card)", borderRadius: "var(--radius-row)", padding: "14px 16px" }}>
+    <SlideUp active={animate} delayMs={delayMs} row style={{ background: "var(--surface)", borderRadius: "var(--radius-control)", padding: "14px 16px" }}>
       <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 10 }}>
         <p style={{ fontWeight: 600, fontSize: 14.5, margin: 0 }}>{metric.label}</p>
         <VerdictChip verdict={metric.verdict} />
@@ -58,17 +58,17 @@ export function MetricRow({ metric, animate, delayMs }: { metric: FormMetric; an
         <span className="font-mono" style={{ fontSize: 21, fontWeight: 500, letterSpacing: "-.02em" }}>
           {metric.display}
         </span>
-        <span className="font-mono" style={{ fontSize: 12.5, color: "var(--inchiostro-35)" }}>
+        <span className="font-mono" style={{ fontSize: 12.5, color: "var(--ink-3)" }}>
           rif. {metric.reference}
         </span>
       </div>
 
-      <p className="font-serif-italic" style={{ fontSize: 13.5, color: "var(--inchiostro-70)", margin: "8px 0 0", lineHeight: 1.35 }}>
+      <p className="font-serif-italic" style={{ fontSize: 13.5, color: "var(--ink-2)", margin: "8px 0 0", lineHeight: 1.35 }}>
         {metric.meaning}
       </p>
 
       {metric.cue && (
-        <p style={{ background: "var(--sabbia)", borderRadius: "var(--radius-chip)", padding: "10px 12px", fontSize: 13, margin: "10px 0 0", lineHeight: 1.4 }}>
+        <p style={{ background: "var(--surface-sunk)", borderRadius: "var(--radius-sm)", padding: "10px 12px", fontSize: 13, margin: "10px 0 0", lineHeight: 1.4 }}>
           {metric.cue}
         </p>
       )}
@@ -78,9 +78,9 @@ export function MetricRow({ metric, animate, delayMs }: { metric: FormMetric; an
 
 export function PacingBlock({ pacing, animate, delayMs }: { pacing: PacingRead; animate: boolean; delayMs: number }) {
   return (
-    <SlideUp active={animate} delayMs={delayMs} style={{ background: "var(--sabbia)", borderRadius: "var(--radius-card)", padding: 18, marginTop: 12 }}>
+    <SlideUp active={animate} delayMs={delayMs} style={{ background: "var(--surface-sunk)", borderRadius: "var(--radius-card)", padding: 18, marginTop: 12 }}>
       <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 10 }}>
-        <p className="font-mono" style={{ fontSize: 12, color: "var(--inchiostro-50)", margin: 0 }}>
+        <p className="font-mono" style={{ fontSize: 12, color: "var(--ink-3)", margin: 0 }}>
           come l&apos;hai distribuita
         </p>
         <VerdictChip verdict={pacing.verdict} />
@@ -93,7 +93,7 @@ export function PacingBlock({ pacing, animate, delayMs }: { pacing: PacingRead; 
         <Half label="seconda metà" pace={pacing.second_half_pace_sec_per_km} />
       </div>
 
-      <p className="font-serif-italic" style={{ fontSize: 14, color: "var(--inchiostro-70)", margin: "12px 0 0", lineHeight: 1.35 }}>
+      <p className="font-serif-italic" style={{ fontSize: 14, color: "var(--ink-2)", margin: "12px 0 0", lineHeight: 1.35 }}>
         {pacing.detail}
       </p>
     </SlideUp>
@@ -102,8 +102,8 @@ export function PacingBlock({ pacing, animate, delayMs }: { pacing: PacingRead; 
 
 function Half({ label, pace }: { label: string; pace: number | null }) {
   return (
-    <div style={{ flex: 1, background: "var(--crema-card)", borderRadius: "var(--radius-chip)", padding: "12px 14px" }}>
-      <p style={{ fontSize: 12, color: "var(--inchiostro-50)", margin: 0 }}>{label}</p>
+    <div style={{ flex: 1, background: "var(--surface)", borderRadius: "var(--radius-sm)", padding: "12px 14px" }}>
+      <p style={{ fontSize: 12, color: "var(--ink-3)", margin: 0 }}>{label}</p>
       <p className="font-mono" style={{ fontSize: 18, fontWeight: 500, letterSpacing: "-.02em", margin: "5px 0 0" }}>
         {formatPaceOrDash(pace)}
       </p>
@@ -119,17 +119,17 @@ export function FocusBlock({ form, animate, narrativeText }: { form: ActivityFor
     <SlideUp
       active={animate}
       delayMs={100}
-      style={{ background: "var(--inchiostro)", color: "var(--crema)", borderRadius: "var(--radius-card-lg)", padding: 22, marginTop: 18 }}
+      style={{ background: "var(--ink)", color: "var(--bg)", borderRadius: "var(--radius-hero)", padding: 22, marginTop: 18 }}
     >
-      <p className="font-mono" style={{ fontSize: 12, color: "var(--inchiostro-su-scuro)", margin: 0 }}>
+      <p className="font-mono" style={{ fontSize: 12, color: "var(--ink-inverse-muted)", margin: 0 }}>
         il tuo allenatore
       </p>
-      <p style={{ font: "600 24px/1.15 var(--font-sans)", letterSpacing: "-.02em", margin: "10px 0 0", color: "var(--crema)" }}>{form.headline}</p>
-      <p style={{ fontSize: 16, lineHeight: 1.45, margin: "12px 0 0", color: "var(--crema)", opacity: 0.95 }}>
+      <p style={{ font: "600 24px/1.15 var(--font-sans)", letterSpacing: "-.02em", margin: "10px 0 0", color: "var(--bg)" }}>{form.headline}</p>
+      <p style={{ fontSize: 16, lineHeight: 1.45, margin: "12px 0 0", color: "var(--bg)", opacity: 0.95 }}>
         {narrativeText ?? form.focus ?? "Le misure qui sotto sono tutte dentro le loro fasce di riferimento."}
       </p>
       {narrativeText && form.focus && (
-        <p style={{ background: "rgba(246,238,218,.12)", color: "var(--crema)", borderRadius: "var(--radius-chip)", padding: "12px 14px", fontSize: 13.5, margin: "14px 0 0", lineHeight: 1.4, opacity: 0.9 }}>
+        <p style={{ background: "rgba(246,238,218,.12)", color: "var(--bg)", borderRadius: "var(--radius-sm)", padding: "12px 14px", fontSize: 13.5, margin: "14px 0 0", lineHeight: 1.4, opacity: 0.9 }}>
           {form.focus}
         </p>
       )}
@@ -148,12 +148,12 @@ export function FocusBlock({ form, animate, narrativeText }: { form: ActivityFor
 // pick: the history is the de-emphasis grey, the latest point carries the accent.
 
 const DIRECTION_COLOR: Record<TrendDirection, string> = {
-  "in miglioramento": "var(--verde-testo)",
-  "in peggioramento": "var(--rosso-testo)",
-  stabile: "var(--inchiostro-50)",
+  "in miglioramento": "var(--ok-ink)",
+  "in peggioramento": "var(--danger-ink)",
+  stabile: "var(--ink-3)",
   // The metric moved, and nothing here knows whether that is good -- so it gets ink,
   // not a colour that implies a verdict.
-  cambiato: "var(--inchiostro-70)",
+  cambiato: "var(--ink-2)",
 };
 
 const SPARK_WIDTH = 76;
@@ -186,13 +186,13 @@ function Sparkline({ points, accent }: { points: TrendPoint[]; accent: string })
       <polyline
         points={points.map((p, i) => `${x(i)},${y(p.value)}`).join(" ")}
         fill="none"
-        stroke="var(--neutro-barra)"
+        stroke="var(--line)"
         strokeWidth={2}
         strokeLinecap="round"
         strokeLinejoin="round"
       />
       {points.map((point, i) => (
-        <circle key={point.date} cx={x(i)} cy={y(point.value)} r={i === points.length - 1 ? 3.5 : 1.5} fill={i === points.length - 1 ? accent : "var(--neutro-barra)"}>
+        <circle key={point.date} cx={x(i)} cy={y(point.value)} r={i === points.length - 1 ? 3.5 : 1.5} fill={i === points.length - 1 ? accent : "var(--line)"}>
           <title>{`${point.date}: ${point.value}`}</title>
         </circle>
       ))}
@@ -205,15 +205,15 @@ function TrendTile({ trend, animate, delayMs }: { trend: MetricTrend; animate: b
   const signed = `${trend.delta > 0 ? "+" : ""}${trend.delta}`;
 
   return (
-    <SlideUp active={animate} delayMs={delayMs} row style={{ background: "var(--crema-card)", borderRadius: "var(--radius-row)", padding: "14px 16px" }}>
+    <SlideUp active={animate} delayMs={delayMs} row style={{ background: "var(--surface)", borderRadius: "var(--radius-control)", padding: "14px 16px" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
         <div style={{ flex: 1, minWidth: 0 }}>
-          <p style={{ fontSize: 13.5, color: "var(--inchiostro-70)", margin: 0 }}>{trend.label}</p>
+          <p style={{ fontSize: 13.5, color: "var(--ink-2)", margin: 0 }}>{trend.label}</p>
           <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginTop: 4 }}>
             <span className="font-mono" style={{ fontSize: 20, fontWeight: 600, letterSpacing: "-.02em" }}>
               {trend.current}
             </span>
-            <span style={{ fontSize: 12.5, color: "var(--inchiostro-50)" }}>{trend.unit}</span>
+            <span style={{ fontSize: 12.5, color: "var(--ink-3)" }}>{trend.unit}</span>
             {trend.direction !== "stabile" && (
               <span className="font-mono" style={{ fontSize: 12.5, fontWeight: 700, color }}>
                 {signed} {trend.unit}
@@ -224,7 +224,7 @@ function TrendTile({ trend, animate, delayMs }: { trend: MetricTrend; animate: b
         <Sparkline points={trend.points} accent={color} />
       </div>
 
-      <p style={{ fontSize: 12, color: "var(--inchiostro-50)", margin: "8px 0 0", lineHeight: 1.4 }}>
+      <p style={{ fontSize: 12, color: "var(--ink-3)", margin: "8px 0 0", lineHeight: 1.4 }}>
         <span style={{ color, fontWeight: 600 }}>{trend.direction}</span> · {trend.detail}
       </p>
     </SlideUp>
@@ -236,10 +236,10 @@ export function TrendSection({ trends, sessionsRead, animate }: { trends: Metric
   return (
     <div style={{ marginTop: 22 }}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
-        <span style={{ fontSize: 12, fontWeight: 700, color: "var(--inchiostro-50)" }}>
+        <span style={{ fontSize: 12, fontWeight: 700, color: "var(--ink-3)" }}>
           Come stai cambiando
         </span>
-        <span className="font-mono" style={{ fontSize: 12, color: "var(--inchiostro-50)" }}>
+        <span className="font-mono" style={{ fontSize: 12, color: "var(--ink-3)" }}>
           {sessionsRead} sedute
         </span>
       </div>
@@ -250,7 +250,7 @@ export function TrendSection({ trends, sessionsRead, animate }: { trends: Metric
         ))}
       </div>
 
-      <p style={{ fontSize: 12.5, color: "var(--inchiostro-35)", margin: "12px 0 0", lineHeight: 1.45 }}>
+      <p style={{ fontSize: 12.5, color: "var(--ink-3)", margin: "12px 0 0", lineHeight: 1.45 }}>
         Ogni riga confronta l&apos;ultima seduta con la media di quelle prima. Sotto il 3% di
         differenza non è un cambiamento: è il rumore di terreno, scarpe e come stava
         l&apos;orologio al polso.

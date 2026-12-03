@@ -53,9 +53,9 @@ export function BigEffortCard({
           alignItems: "center",
           gap: 14,
           textDecoration: "none",
-          color: "var(--verde-testo)",
-          background: "linear-gradient(160deg, var(--verde) 0%, var(--verde-chiaro) 100%)",
-          borderRadius: "var(--radius-card-lg)",
+          color: "var(--ok-ink)",
+          background: "linear-gradient(160deg, var(--ok-soft) 0%, var(--ok-soft) 100%)",
+          borderRadius: "var(--radius-hero)",
           padding: "16px 18px",
         }}
       >

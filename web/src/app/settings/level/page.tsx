@@ -49,13 +49,13 @@ export default function LevelSettingsPage() {
             active={animate}
             delayMs={80}
             className="card"
-            style={{ background: "var(--inchiostro)", color: "var(--crema)", padding: 22 }}
+            style={{ background: "var(--ink)", color: "var(--bg)", padding: 22 }}
           >
-            <p className="font-mono" style={{ fontSize: 12, color: "var(--inchiostro-su-scuro)", margin: 0 }}>
+            <p className="font-mono" style={{ fontSize: 12, color: "var(--ink-inverse-muted)", margin: 0 }}>
               livello {data.level} di 3
             </p>
             <p style={{ font: "600 34px/1 var(--font-sans)", letterSpacing: "-.03em", margin: "12px 0 0" }}>{data.level_name}</p>
-            <p className="font-serif-italic" style={{ fontSize: 15, lineHeight: 1.35, margin: "12px 0 0", color: "var(--crema)" }}>
+            <p className="font-serif-italic" style={{ fontSize: 15, lineHeight: 1.35, margin: "12px 0 0", color: "var(--bg)" }}>
               {data.level_meaning}
             </p>
           </SlideUp>
@@ -111,7 +111,7 @@ function CriteriaList({ animate, title, criteria }: { animate: boolean; title: s
             as="li"
             className="row"
           >
-            <span aria-hidden="true" style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 20, height: 20, borderRadius: "50%", background: criterion.met ? "rgba(5, 150, 105, 0.14)" : "var(--surface-sunk)", color: criterion.met ? "var(--verde-testo)" : "var(--ink-3)", flex: "none" }}>
+            <span aria-hidden="true" style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 20, height: 20, borderRadius: "50%", background: criterion.met ? "rgba(5, 150, 105, 0.14)" : "var(--surface-sunk)", color: criterion.met ? "var(--ok-ink)" : "var(--ink-3)", flex: "none" }}>
               {criterion.met ? <CheckIcon size={12} strokeWidth={2.6} /> : <span style={{ width: 6, height: 6, borderRadius: "50%", background: "currentColor" }} />}
             </span>
             <span className="row-main">

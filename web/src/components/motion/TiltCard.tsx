@@ -51,10 +51,6 @@ export function TiltCard({
   const glareX = useTransform(springX, [-0.5, 0.5], ["0%", "100%"]);
   const glareY = useTransform(springY, [-0.5, 0.5], ["0%", "100%"]);
 
-  // Dynamic soft shadow that moves opposite to the tilt
-  const shadowX = useTransform(springX, [-0.5, 0.5], [10, -10]);
-  const shadowY = useTransform(springY, [-0.5, 0.5], [18, 6]);
-
   const handlePointerMove = (e: React.PointerEvent<HTMLDivElement>) => {
     if (reduced || e.pointerType === "touch") return;
     const card = cardRef.current;
@@ -85,7 +81,7 @@ export function TiltCard({
         ref={cardRef}
         className={className}
         style={{
-          borderRadius: "var(--radius-card-lg)",
+          borderRadius: "var(--radius-hero)",
           ...style,
         }}
         onClick={onClick}
@@ -113,8 +109,8 @@ export function TiltCard({
         rotateY: isHovered ? rotateY : 0,
         boxShadow: elevationShadow
           ? isHovered
-            ? "var(--shadow-airbnb-hover)"
-            : "var(--shadow-airbnb-card)"
+            ? "var(--shadow-1)"
+            : "var(--shadow-1)"
           : undefined,
         transition: "box-shadow 0.35s ease, border-color 0.3s ease",
         ...style,

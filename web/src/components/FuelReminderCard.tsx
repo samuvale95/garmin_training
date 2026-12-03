@@ -1,7 +1,7 @@
 "use client";
 
 import { dis } from "@/lib/disabled";
-import { useEffect, useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { SlideUp } from "@/components/motion/primitives";
 import { BellIcon, DropletIcon, UtensilsIcon, CheckIcon } from "@/components/Icons";
 import {
@@ -9,7 +9,6 @@ import {
   getNotificationStatus,
   requestNotificationPermission,
   sendTestReminder,
-  showNotification,
   type NotificationStatus,
 } from "@/lib/notifications";
 import type { DayTarget, MealSlot } from "@/lib/types";
@@ -35,6 +34,9 @@ function subtractMinutes(clock: string, minsToSubtract: number): string {
   return `${h.toString().padStart(2, "0")}:${m.toString().padStart(2, "0")}`;
 }
 
+const emptySubscribe = () => () => {};
+const DEFAULT_NOTIF_STATUS: NotificationStatus = { supported: false, permission: "default" };
+
 export function FuelReminderCard({
   todayTarget,
   sessionClock,
@@ -42,15 +44,11 @@ export function FuelReminderCard({
   animate = true,
   delayMs = 0,
 }: FuelReminderCardProps) {
-  const [mounted, setMounted] = useState(false);
-  const [notifStatus, setNotifStatus] = useState<NotificationStatus>({ supported: false, permission: "default" });
+  const mounted = useSyncExternalStore(emptySubscribe, () => true, () => false);
+  const [notifOverride, setNotifOverride] = useState<NotificationStatus | null>(null);
+  const notifStatus = notifOverride ?? (mounted ? getNotificationStatus() : DEFAULT_NOTIF_STATUS);
   const [testSent, setTestSent] = useState(false);
   const [schedulingFeedback, setSchedulingFeedback] = useState<string | null>(null);
-
-  useEffect(() => {
-    setMounted(true);
-    setNotifStatus(getNotificationStatus());
-  }, []);
 
   if (!todayTarget || todayTarget.load === "riposo" || !sessionClock) {
     return null;
@@ -62,7 +60,7 @@ export function FuelReminderCard({
 
   async function handleEnable() {
     const perm = await requestNotificationPermission();
-    setNotifStatus({ supported: true, permission: perm });
+    setNotifOverride({ supported: true, permission: perm });
     if (perm === "granted") {
       setSchedulingFeedback("Promemoria attivati! Riceverai un avviso prima della corsa.");
       setTimeout(() => setSchedulingFeedback(null), 4000);
@@ -79,7 +77,7 @@ export function FuelReminderCard({
     }
     setTimeout(() => {
       setTestSent(false);
-      setSchedulingFeedback(null), 4000;
+      setSchedulingFeedback(null);
     }, 4000);
   }
 
@@ -88,8 +86,8 @@ export function FuelReminderCard({
       active={animate}
       delayMs={delayMs}
       style={{
-        background: "var(--crema-card)",
-        borderRadius: "var(--radius-card-lg)",
+        background: "var(--surface)",
+        borderRadius: "var(--radius-hero)",
         padding: 20,
         border: "1px solid rgba(34, 34, 34, 0.06)",
         marginTop: 18,
@@ -102,7 +100,7 @@ export function FuelReminderCard({
             fontSize: 12,
             fontWeight: 700,
             margin: 0,
-            color: "var(--inchiostro-50)",
+            color: "var(--ink-3)",
           }}
         >
           Promemoria Merenda & Idratazione
@@ -116,7 +114,7 @@ export function FuelReminderCard({
               padding: "3px 9px",
               borderRadius: "var(--radius-pill)",
               background: "rgba(34, 34, 34, 0.05)",
-              color: "var(--inchiostro-50)",
+              color: "var(--ink-3)",
             }}
           >
             Da abilitare
@@ -131,8 +129,8 @@ export function FuelReminderCard({
               display: "inline-flex",
               alignItems: "center",
               gap: 5,
-              background: "var(--verde)",
-              color: "var(--verde-testo)",
+              background: "var(--ok-soft)",
+              color: "var(--ok-ink)",
             }}
           >
             <BellIcon size={12} strokeWidth={2.4} />
@@ -145,8 +143,8 @@ export function FuelReminderCard({
               fontWeight: 700,
               padding: "3px 9px",
               borderRadius: "var(--radius-pill)",
-              background: "var(--rosa-avviso)",
-              color: "var(--rosso-testo)",
+              background: "var(--danger-soft)",
+              color: "var(--danger-ink)",
             }}
           >
             Notifiche bloccate
@@ -157,7 +155,7 @@ export function FuelReminderCard({
       <p style={{ font: "600 17px/1.2 var(--font-sans)", letterSpacing: "-.01em", margin: "0 0 4px" }}>
         Programma pre-corsa (uscita alle {sessionClock})
       </p>
-      <p className="font-serif-italic" style={{ fontSize: 13, color: "var(--inchiostro-70)", margin: "0 0 14px", lineHeight: 1.4 }}>
+      <p className="font-serif-italic" style={{ fontSize: 13, color: "var(--ink-2)", margin: "0 0 14px", lineHeight: 1.4 }}>
         Il carburante e i liquidi fanno effetto se arrivano con il giusto anticipo rispetto alla partenza.
       </p>
 
@@ -165,21 +163,21 @@ export function FuelReminderCard({
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10, margin: "14px 0" }}>
         {/* Snack block: the plan's pre-session meal, not a second opinion on it */}
         {preMeal ? (
-          <div style={{ background: "var(--giallo)", padding: 12, borderRadius: "var(--radius-card)" }}>
+          <div style={{ background: "var(--warn-soft)", padding: 12, borderRadius: "var(--radius-card)" }}>
             <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between" }}>
-              <span style={{ fontSize: 12, fontWeight: 700, color: "var(--giallo-testo)", display: "inline-flex", alignItems: "center", gap: 4 }}>
+              <span style={{ fontSize: 12, fontWeight: 700, color: "var(--warn-ink)", display: "inline-flex", alignItems: "center", gap: 4 }}>
                 <UtensilsIcon size={11} strokeWidth={2.2} />
                 <span>Prima</span>
               </span>
-              <span className="font-mono" style={{ fontSize: 13, fontWeight: 700, color: "var(--giallo-testo)" }}>
+              <span className="font-mono" style={{ fontSize: 13, fontWeight: 700, color: "var(--warn-ink)" }}>
                 ore {preMeal.clock}
               </span>
             </div>
-            <p className="font-mono" style={{ fontSize: 18, fontWeight: 800, margin: "6px 0 2px", color: "var(--giallo-testo)" }}>
+            <p className="font-mono" style={{ fontSize: 18, fontWeight: 800, margin: "6px 0 2px", color: "var(--warn-ink)" }}>
               ~{preMeal.carb_g} g carbo
             </p>
             {snackFoods && (
-              <span style={{ fontSize: 12, color: "var(--inchiostro-70)", lineHeight: 1.3, display: "block" }}>
+              <span style={{ fontSize: 12, color: "var(--ink-2)", lineHeight: 1.3, display: "block" }}>
                 {snackFoods.charAt(0).toUpperCase() + snackFoods.slice(1)}
               </span>
             )}
@@ -189,20 +187,20 @@ export function FuelReminderCard({
         )}
 
         {/* Hydration block */}
-        <div style={{ background: "var(--azzurro)", padding: 12, borderRadius: "var(--radius-card)" }}>
+        <div style={{ background: "var(--info-soft)", padding: 12, borderRadius: "var(--radius-card)" }}>
           <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between" }}>
-            <span style={{ fontSize: 12, fontWeight: 700, color: "var(--azzurro-testo)", display: "inline-flex", alignItems: "center", gap: 4 }}>
+            <span style={{ fontSize: 12, fontWeight: 700, color: "var(--info-ink)", display: "inline-flex", alignItems: "center", gap: 4 }}>
               <DropletIcon size={11} strokeWidth={2.2} />
               <span>Acqua (−45&apos;)</span>
             </span>
-            <span className="font-mono" style={{ fontSize: 13, fontWeight: 700, color: "var(--azzurro-testo)" }}>
+            <span className="font-mono" style={{ fontSize: 13, fontWeight: 700, color: "var(--info-ink)" }}>
               ore {waterTime}
             </span>
           </div>
-          <p className="font-mono" style={{ fontSize: 18, fontWeight: 800, margin: "6px 0 2px", color: "var(--azzurro-testo)" }}>
+          <p className="font-mono" style={{ fontSize: 18, fontWeight: 800, margin: "6px 0 2px", color: "var(--info-ink)" }}>
             ~{hydrationMl} ml
           </p>
-          <span style={{ fontSize: 12, color: "var(--inchiostro-70)", lineHeight: 1.3, display: "block" }}>
+          <span style={{ fontSize: 12, color: "var(--ink-2)", lineHeight: 1.3, display: "block" }}>
             1–2 bicchieri d&apos;acqua a piccoli sorsi per non appesantire lo stomaco.
           </span>
         </div>
@@ -217,7 +215,7 @@ export function FuelReminderCard({
             {...dis(testSent, "gia_inviato")}
             style={{
               background: "rgba(34, 34, 34, 0.06)",
-              color: "var(--inchiostro)",
+              color: "var(--ink)",
               border: "1px solid rgba(34, 34, 34, 0.12)",
               borderRadius: "var(--radius-pill)",
               padding: "8px 16px",
@@ -233,11 +231,11 @@ export function FuelReminderCard({
             <span>{testSent ? "Invio in corso..." : "Invia notifica di prova"}</span>
           </button>
         ) : notifStatus.permission === "denied" ? (
-          <div style={{ background: "rgba(239, 68, 68, 0.08)", padding: "10px 14px", borderRadius: "var(--radius-card)", marginTop: 6 }}>
-            <p style={{ fontSize: 12.5, fontWeight: 700, color: "#b91c1c", margin: "0 0 4px" }}>
+          <div style={{ background: "var(--danger-soft)", padding: "10px 14px", borderRadius: "var(--radius-card)", marginTop: 6 }}>
+            <p style={{ fontSize: 12.5, fontWeight: 700, color: "var(--danger)", margin: "0 0 4px" }}>
               Le notifiche risultano bloccate dal browser o dal sistema operativo
             </p>
-            <p style={{ fontSize: 12.5, color: "var(--inchiostro-70)", margin: 0, lineHeight: 1.4 }}>
+            <p style={{ fontSize: 12.5, color: "var(--ink-2)", margin: 0, lineHeight: 1.4 }}>
               Per riattivarle: tocca l&apos;icona delle impostazioni del sito (il lucchetto o levetta a sinistra dell&apos;URL nella barra del browser), vai su <strong>Permessi / Notifiche</strong> e seleziona <strong>Consenti</strong>. Poi ricarica la pagina.
             </p>
           </div>
@@ -248,8 +246,8 @@ export function FuelReminderCard({
               onClick={handleEnable}
               style={{
                 alignSelf: "flex-start",
-                background: "var(--inchiostro)",
-                color: "#ffffff",
+                background: "var(--ink)",
+                color: "var(--ink-inverse)",
                 border: "none",
                 borderRadius: "var(--radius-pill)",
                 padding: "10px 18px",
@@ -264,7 +262,7 @@ export function FuelReminderCard({
               <BellIcon size={14} strokeWidth={2.2} />
               <span>Consenti le notifiche</span>
             </button>
-            <p style={{ fontSize: 12, color: "var(--inchiostro-50)", margin: 0 }}>
+            <p style={{ fontSize: 12, color: "var(--ink-3)", margin: 0 }}>
               (Se stai usando un iPhone / Safari, aggiungi l&apos;app alla schermata Home con <em>Condividi → Aggiungi alla schermata Home</em> per ricevere le notifiche push).
             </p>
           </div>
@@ -272,7 +270,7 @@ export function FuelReminderCard({
       </div>
 
       {schedulingFeedback && (
-        <p className="font-mono" style={{ fontSize: 12.5, color: "#047857", marginTop: 10, margin: "10px 0 0", display: "inline-flex", alignItems: "center", gap: 4 }}>
+        <p className="font-mono" style={{ fontSize: 12.5, color: "var(--ok)", marginTop: 10, margin: "10px 0 0", display: "inline-flex", alignItems: "center", gap: 4 }}>
           <CheckIcon size={13} strokeWidth={2.4} />
           <span>{schedulingFeedback}</span>
         </p>

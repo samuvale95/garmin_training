@@ -1,13 +1,18 @@
 "use client";
 
 import { QueryClient, type Query } from "@tanstack/react-query";
-import { ReactQueryDevtools } from "@tanstack/react-query-devtools";
+import dynamic from "next/dynamic";
 import { PersistQueryClientProvider } from "@tanstack/react-query-persist-client";
 import { createSyncStoragePersister } from "@tanstack/query-sync-storage-persister";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { isTransientError } from "@/lib/apiClient";
 import { ServerWaking } from "@/components/ServerWaking";
 import { SaveFailedToast } from "@/components/SaveFailedToast";
+
+const ReactQueryDevtools =
+  process.env.NODE_ENV === "development"
+    ? dynamic(() => import("@tanstack/react-query-devtools").then((m) => m.ReactQueryDevtools), { ssr: false })
+    : () => null;
 
 /** Every answer this app shows comes from Garmin or Strava over the network, and none
  * of it changes second to second: a calendar only changes when this app writes to it,
@@ -78,33 +83,36 @@ export function Providers({ children }: { children: React.ReactNode }) {
   }));
 
   // Register and automatically check for Service Worker updates
-  useState(() => {
-    if (typeof window !== "undefined" && "serviceWorker" in navigator) {
-      // Hydration often finishes after `load` has already fired, so a bare `load`
-      // listener here would never run -- and an installed app would keep its old
-      // service worker forever. Register now if the page is already loaded.
-      const onLoad = (fn: () => void) =>
-        document.readyState === "complete" ? fn() : window.addEventListener("load", fn, { once: true });
-      onLoad(() => {
-        navigator.serviceWorker
-          .register("/sw.js")
-          .then((reg) => {
-            // Check for updates immediately
-            reg.update().catch(() => {});
-
-            // Check for updates whenever user returns to the app
-            document.addEventListener("visibilitychange", () => {
-              if (document.visibilityState === "visible") {
-                reg.update().catch(() => {});
-              }
-            });
-          })
-          .catch((err) => {
-            console.debug("ServiceWorker registration note:", err);
-          });
-      });
+  useEffect(() => {
+    if (typeof window === "undefined" || !("serviceWorker" in navigator)) return;
+    let regRef: ServiceWorkerRegistration | null = null;
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") {
+        regRef?.update().catch(() => {});
+      }
+    };
+    const register = () => {
+      navigator.serviceWorker
+        .register("/sw.js")
+        .then((reg) => {
+          regRef = reg;
+          reg.update().catch(() => {});
+          document.addEventListener("visibilitychange", onVisibility);
+        })
+        .catch((err) => {
+          console.debug("ServiceWorker registration note:", err);
+        });
+    };
+    if (document.readyState === "complete") {
+      register();
+    } else {
+      window.addEventListener("load", register, { once: true });
     }
-  });
+    return () => {
+      window.removeEventListener("load", register);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, []);
 
   return (
     <PersistQueryClientProvider client={queryClient} persistOptions={persistOptions}>

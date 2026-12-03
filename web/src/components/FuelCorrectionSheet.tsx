@@ -8,6 +8,7 @@ import { apiUrl } from "@/lib/apiClient";
 import { formatClockTime } from "@/lib/format";
 import { useDeleteEntry, useUpdateEntry } from "@/lib/queries";
 import { UtensilsIcon } from "@/components/Icons";
+import { ModalDialog } from "@/components/ModalDialog";
 import type { FoodEntry } from "@/lib/types";
 
 /** A meal's thumbnail: the stored photo, or a plain swatch for a manual entry (SPEC.md
@@ -29,7 +30,7 @@ export function FoodThumb({ entry, size = 52 }: { entry: FoodEntry; size?: numbe
   return (
     <div
       aria-hidden="true"
-      style={{ width: size, height: size, borderRadius: 14, background: "var(--sabbia-chip)", color: "var(--inchiostro-50)", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}
+      style={{ width: size, height: size, borderRadius: 14, background: "var(--surface-sunk)", color: "var(--ink-3)", display: "flex", alignItems: "center", justifyContent: "center", flex: "none" }}
     >
       <UtensilsIcon size={Math.round(size * 0.42)} strokeWidth={2} />
     </div>
@@ -136,17 +137,17 @@ export function PortionPicker({ value, onChange, disabled }: { value: number; on
   return (
     <div
       style={{
-        background: "var(--crema-card)",
+        background: "var(--surface)",
         borderRadius: "var(--radius-card)",
         padding: "14px 16px",
         border: "1px solid rgba(0,0,0,0.04)",
       }}
     >
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 8 }}>
-        <span style={{ fontSize: 12, fontWeight: 700, color: "var(--inchiostro-50)" }}>
+        <span style={{ fontSize: 12, fontWeight: 700, color: "var(--ink-3)" }}>
           <UtensilsIcon className="action-symbol" aria-hidden="true" />Quantità Porzione
         </span>
-        <span style={{ fontSize: 12, fontWeight: 600, color: "var(--inchiostro)" }}>
+        <span style={{ fontSize: 12, fontWeight: 600, color: "var(--ink)" }}>
           {portionDescriptor(value)}
         </span>
       </div>
@@ -156,8 +157,8 @@ export function PortionPicker({ value, onChange, disabled }: { value: number; on
         style={{
           position: "relative",
           height: ITEM_HEIGHT * VISIBLE_ITEMS,
-          borderRadius: "var(--radius-chip)",
-          background: "var(--crema)",
+          borderRadius: "var(--radius-sm)",
+          background: "var(--bg)",
           boxShadow: "inset 0 1px 3px rgba(0,0,0,0.04), 0 2px 8px rgba(0,0,0,0.03)",
           overflow: "hidden",
           border: "1px solid rgba(0,0,0,0.06)",
@@ -190,7 +191,7 @@ export function PortionPicker({ value, onChange, disabled }: { value: number; on
             left: 0,
             right: 0,
             height: ITEM_HEIGHT,
-            background: "linear-gradient(to bottom, var(--crema) 30%, transparent 100%)",
+            background: "linear-gradient(to bottom, var(--bg) 30%, transparent 100%)",
             pointerEvents: "none",
             zIndex: 2,
           }}
@@ -205,7 +206,7 @@ export function PortionPicker({ value, onChange, disabled }: { value: number; on
             left: 0,
             right: 0,
             height: ITEM_HEIGHT,
-            background: "linear-gradient(to top, var(--crema) 30%, transparent 100%)",
+            background: "linear-gradient(to top, var(--bg) 30%, transparent 100%)",
             pointerEvents: "none",
             zIndex: 2,
           }}
@@ -250,7 +251,7 @@ export function PortionPicker({ value, onChange, disabled }: { value: number; on
                   style={{
                     fontSize: isSelected ? 22 : 18,
                     fontWeight: isSelected ? 800 : 500,
-                    color: isSelected ? "var(--inchiostro)" : "var(--inchiostro-50)",
+                    color: isSelected ? "var(--ink)" : "var(--ink-3)",
                     letterSpacing: "-0.02em",
                   }}
                 >
@@ -260,7 +261,7 @@ export function PortionPicker({ value, onChange, disabled }: { value: number; on
                   style={{
                     fontSize: 13,
                     fontWeight: isSelected ? 600 : 400,
-                    color: isSelected ? "var(--inchiostro-70)" : "var(--inchiostro-35)",
+                    color: isSelected ? "var(--ink-2)" : "var(--ink-3)",
                   }}
                 >
                   {option === 1 ? "porzione intera" : "porzione"}
@@ -280,8 +281,8 @@ function digitsOnly(raw: string): string {
 
 function MacroField({ label, value, onChange }: { label: string; value: string; onChange: (v: string) => void }) {
   return (
-    <div style={{ flex: 1, background: "var(--crema-card)", borderRadius: "var(--radius-chip)", padding: 12 }}>
-      <p style={{ fontSize: 12, color: "var(--inchiostro-50)", margin: "0 0 4px" }}>{label}</p>
+    <div style={{ flex: 1, background: "var(--surface)", borderRadius: "var(--radius-sm)", padding: 12 }}>
+      <p style={{ fontSize: 12, color: "var(--ink-3)", margin: "0 0 4px" }}>{label}</p>
       <div style={{ display: "flex", alignItems: "baseline", gap: 4 }}>
         <input
           inputMode="numeric"
@@ -289,9 +290,9 @@ function MacroField({ label, value, onChange }: { label: string; value: string; 
           onChange={(e) => onChange(digitsOnly(e.target.value))}
           placeholder="—"
           className="font-mono"
-          style={{ width: "100%", fontSize: 22, fontWeight: 500, border: "none", background: "none", padding: 0, color: "var(--inchiostro)" }}
+          style={{ width: "100%", fontSize: 22, fontWeight: 500, border: "none", background: "none", padding: 0, color: "var(--ink)" }}
         />
-        <span style={{ fontSize: 13, color: "var(--inchiostro-50)" }}>g</span>
+        <span style={{ fontSize: 13, color: "var(--ink-3)" }}>g</span>
       </div>
     </div>
   );
@@ -356,35 +357,28 @@ export function FuelCorrectionSheet({ entry, onClose }: { entry: FoodEntry; onCl
     width: "100%",
     maxHeight: "88dvh",
     overflowY: "auto",
-    background: "var(--crema)",
+    background: "var(--bg)",
     borderRadius: "24px 24px 0 0",
     padding: "12px 20px calc(28px + env(safe-area-inset-bottom, 0px))",
     display: "flex",
     flexDirection: "column",
     gap: 16,
-    boxShadow: "var(--shadow-airbnb-floating)",
+    boxShadow: "var(--shadow-float)",
   };
 
   return (
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(28,26,22,.45)",
-        backdropFilter: "blur(6px)",
-        WebkitBackdropFilter: "blur(6px)",
-        display: "flex",
-        alignItems: "flex-end",
-        zIndex: 40,
-      }}
-      onClick={onClose}
+    <ModalDialog
+      open={true}
+      onClose={onClose}
+      ariaLabel="Correggi voce pasto"
+      variant="sheet"
+      zIndex={40}
     >
       <div
-        onClick={(e) => e.stopPropagation()}
         className={reduced ? undefined : "anim-slide-up"}
         style={sheetStyle}
       >
-        <div style={{ width: 36, height: 4, borderRadius: 100, background: "var(--sabbia-bordo)", margin: "0 auto" }} />
+        <div style={{ width: 36, height: 4, borderRadius: 100, background: "var(--line)", margin: "0 auto" }} />
 
         <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
           <FoodThumb entry={entry} />
@@ -392,12 +386,13 @@ export function FuelCorrectionSheet({ entry, onClose }: { entry: FoodEntry; onCl
             {/* Editable, not a heading: a model's description is a guess like its
                 numbers are, and the diary is where a wrong one gets fixed. */}
             <input
+              aria-label="Descrizione pasto"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Cos'era?"
-              style={{ width: "100%", fontWeight: 600, fontSize: 15, border: "none", background: "none", padding: 0, color: "var(--inchiostro)", marginBottom: 2 }}
+              style={{ width: "100%", fontWeight: 600, fontSize: 15, border: "none", background: "none", padding: 0, color: "var(--ink)", marginBottom: 2 }}
             />
-            <p className="font-mono" style={{ fontSize: 12, color: "var(--inchiostro-50)", margin: 0 }}>
+            <p className="font-mono" style={{ fontSize: 12, color: "var(--ink-3)", margin: 0 }}>
               {formatClockTime(entry.logged_at)} · {SOURCE_LABELS[entry.source] ?? "scritto a mano"}
             </p>
           </div>
@@ -411,7 +406,7 @@ export function FuelCorrectionSheet({ entry, onClose }: { entry: FoodEntry; onCl
 
         <PortionPicker value={portion} onChange={choosePortion} disabled={busy} />
 
-        <p style={{ fontSize: 12.5, color: "var(--inchiostro-50)", margin: 0 }}>
+        <p style={{ fontSize: 12.5, color: "var(--ink-3)", margin: 0 }}>
           Se cambi i numeri, questa voce diventa &quot;corretta da te&quot; e smetto di ritoccarla. La porzione
           li ricalcola e basta.
         </p>
@@ -422,7 +417,7 @@ export function FuelCorrectionSheet({ entry, onClose }: { entry: FoodEntry; onCl
             onClick={remove}
             {...dis(busy, "in_caricamento")}
             className="tap-target"
-            style={{ background: "var(--sabbia-chip)", color: "var(--rosso-avviso)", border: "none", borderRadius: "var(--radius-pill)", padding: "16px 22px", fontSize: 15, fontWeight: 700, cursor: busy ? "default" : "pointer" }}
+            style={{ background: "var(--surface-sunk)", color: "var(--danger)", border: "none", borderRadius: "var(--radius-pill)", padding: "16px 22px", fontSize: 15, fontWeight: 700, cursor: busy ? "default" : "pointer" }}
           >
             Elimina
           </button>
@@ -431,12 +426,12 @@ export function FuelCorrectionSheet({ entry, onClose }: { entry: FoodEntry; onCl
             onClick={save}
             {...dis(busy, "in_caricamento")}
             className="tap-target"
-            style={{ flex: 1, background: "var(--inchiostro)", color: "var(--crema)", border: "none", borderRadius: "var(--radius-pill)", padding: "16px 22px", fontSize: 15, fontWeight: 700, cursor: busy ? "default" : "pointer" }}
+            style={{ flex: 1, background: "var(--ink)", color: "var(--bg)", border: "none", borderRadius: "var(--radius-pill)", padding: "16px 22px", fontSize: 15, fontWeight: 700, cursor: busy ? "default" : "pointer" }}
           >
             Salva
           </button>
         </div>
       </div>
-    </div>
+    </ModalDialog>
   );
 }

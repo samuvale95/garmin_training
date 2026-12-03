@@ -16,9 +16,9 @@ export function DayEnergyCard({ energy, numbers, animate, delayMs = 0 }: { energ
       <TiltCard
         maxTilt={4.5}
         style={{
-          background: "var(--crema)",
-          border: "var(--border-airbnb)",
-          borderRadius: "var(--radius-card-lg)",
+          background: "var(--bg)",
+          border: "var(--border-subtle)",
+          borderRadius: "var(--radius-hero)",
           padding: 18,
         }}
       >
@@ -29,11 +29,11 @@ export function DayEnergyCard({ energy, numbers, animate, delayMs = 0 }: { energ
           {energy.activities.map((activity, i) => (
             <li key={`${activity.title}-${i}`} style={{ display: "flex", justifyContent: "space-between", gap: 10, fontSize: 13.5 }}>
               <span>
-                {activity.title} <span style={{ color: "var(--inchiostro-50)" }}>· {Math.round(activity.minutes)}&apos;</span>
+                {activity.title} <span style={{ color: "var(--ink-3)" }}>· {Math.round(activity.minutes)}&apos;</span>
               </span>
               {numbers && (
-                <span className="font-mono" style={{ fontSize: 12, color: "var(--inchiostro-70)", flex: "none" }}>
-                  {activity.kcal} kcal <span style={{ color: "var(--inchiostro-35)" }}>{SOURCE_LABELS[activity.source]}</span>
+                <span className="font-mono" style={{ fontSize: 12, color: "var(--ink-2)", flex: "none" }}>
+                  {activity.kcal} kcal <span style={{ color: "var(--ink-3)" }}>{SOURCE_LABELS[activity.source]}</span>
                 </span>
               )}
             </li>
@@ -48,14 +48,14 @@ export function DayEnergyCard({ energy, numbers, animate, delayMs = 0 }: { energ
         </div>
       )}
       {numbers && energy.spent_source === "garmin" && (
-        <p className="font-mono" style={{ fontSize: 12, color: "var(--inchiostro-50)", margin: "8px 0 0" }}>
+        <p className="font-mono" style={{ fontSize: 12, color: "var(--ink-3)", margin: "8px 0 0" }}>
           la nostra stima: {energy.estimate_kcal} kcal (riposo {energy.estimate_bmr_kcal}, attività {energy.activities_kcal}, passi {energy.estimate_steps_kcal})
         </p>
       )}
 
       <p
         className="font-serif-italic"
-        style={{ fontSize: 14, lineHeight: 1.4, margin: "12px 0 0", color: energy.missing_kcal ? "var(--inchiostro)" : "var(--inchiostro-70)" }}
+        style={{ fontSize: 14, lineHeight: 1.4, margin: "12px 0 0", color: energy.missing_kcal ? "var(--ink)" : "var(--ink-2)" }}
       >
         {numbers ? energy.message : energy.words}
       </p>
@@ -66,8 +66,8 @@ export function DayEnergyCard({ energy, numbers, animate, delayMs = 0 }: { energ
 
 function Figure({ label, value, muted = false }: { label: string; value: number; muted?: boolean }) {
   return (
-    <div style={{ flex: 1, background: "var(--sabbia)", borderRadius: "var(--radius-card)", padding: 12, opacity: muted ? 0.6 : 1 }}>
-      <p style={{ font: "500 12px var(--font-sans)", color: "var(--inchiostro-50)", margin: 0 }}>{label}</p>
+    <div style={{ flex: 1, background: "var(--surface-sunk)", borderRadius: "var(--radius-card)", padding: 12, opacity: muted ? 0.6 : 1 }}>
+      <p style={{ font: "500 12px var(--font-sans)", color: "var(--ink-3)", margin: 0 }}>{label}</p>
       <p className="font-mono" style={{ fontSize: 20, fontWeight: 500, margin: "6px 0 0" }}>
         {value} <span style={{ fontSize: 12 }}>kcal</span>
       </p>

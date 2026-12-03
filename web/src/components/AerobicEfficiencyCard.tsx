@@ -18,32 +18,26 @@ const TREND_CONFIG = {
   miglioramento: {
     Icon: TrendUpIcon,
     label: "In miglioramento",
-    color: "var(--verde-testo)",
-    bg: "var(--verde)",
-    border: "var(--border-airbnb)",
+    color: "var(--ok-ink)",
+    bg: "var(--ok-soft)",
+    border: "var(--border-subtle)",
   },
   stabile: {
     Icon: TrendFlatIcon,
     label: "Stabile",
-    color: "var(--inchiostro-70)",
-    bg: "var(--crema-card)",
-    border: "var(--border-airbnb)",
+    color: "var(--ink-2)",
+    bg: "var(--surface)",
+    border: "var(--border-subtle)",
   },
   calo: {
     Icon: TrendDownIcon,
     label: "In calo",
-    color: "var(--rosso-testo)",
-    bg: "var(--rosa-avviso)",
-    border: "var(--border-airbnb)",
+    color: "var(--danger-ink)",
+    bg: "var(--danger-soft)",
+    border: "var(--border-subtle)",
   },
 };
 
-
-function formatPace(minPerKm: number): string {
-  const mins = Math.floor(minPerKm);
-  const secs = Math.round((minPerKm - mins) * 60);
-  return `${mins}:${secs.toString().padStart(2, "0")}`;
-}
 
 export function AerobicEfficiencyCard({ data, animate = true, level: levelProp }: AerobicEfficiencyCardProps) {
   const { trend, history, findings } = data;
@@ -104,11 +98,11 @@ export function AerobicEfficiencyCard({ data, animate = true, level: levelProp }
         active={animate}
         delayMs={340}
         style={{
-          background: "var(--crema-card)",
-          borderRadius: "var(--radius-card-lg)",
+          background: "var(--surface)",
+          borderRadius: "var(--radius-hero)",
           padding: 18,
-          border: "var(--border-airbnb)",
-          boxShadow: "var(--shadow-airbnb-subtle)",
+          border: "var(--border-subtle)",
+          boxShadow: "none",
         }}
       >
         <p
@@ -116,12 +110,12 @@ export function AerobicEfficiencyCard({ data, animate = true, level: levelProp }
             fontSize: 12,
             fontWeight: 700,
             margin: "0 0 8px",
-            color: "var(--inchiostro-50)",
+            color: "var(--ink-3)",
           }}
         >
           Efficienza Aerobica
         </p>
-        <p className="font-serif-italic" style={{ fontSize: 13, color: "var(--inchiostro-50)", margin: 0 }}>
+        <p className="font-serif-italic" style={{ fontSize: 13, color: "var(--ink-3)", margin: 0 }}>
           Non ci sono ancora abbastanza corse facili con dati di frequenza cardiaca per calcolare l&apos;efficienza aerobica.
         </p>
       </SlideUp>
@@ -138,11 +132,11 @@ export function AerobicEfficiencyCard({ data, animate = true, level: levelProp }
         active={animate}
         delayMs={340}
         style={{
-          background: "linear-gradient(180deg, #f6fbf7 0%, var(--crema-card) 100%)",
-          borderRadius: "var(--radius-card-lg)",
+          background: "linear-gradient(180deg, var(--ok-surface-tint) 0%, var(--surface) 100%)",
+          borderRadius: "var(--radius-hero)",
           padding: 18,
           border: "1px solid rgba(16, 185, 129, 0.22)",
-          boxShadow: "var(--shadow-airbnb-subtle)",
+          boxShadow: "none",
         }}
       >
         <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", marginBottom: 12 }}>
@@ -153,7 +147,7 @@ export function AerobicEfficiencyCard({ data, animate = true, level: levelProp }
                 fontSize: 12,
                 fontWeight: 700,
                 margin: 0,
-                color: "var(--verde-testo)",
+                color: "var(--ok-ink)",
               }}
             >
               Efficienza & Deriva Cardiaca
@@ -190,7 +184,7 @@ export function AerobicEfficiencyCard({ data, animate = true, level: levelProp }
                 ? "Momento di consolidare il ritmo facile"
                 : "Base aerobica stabile e costante"}
             </p>
-            <p className="font-serif-italic" style={{ fontSize: 13.5, color: "var(--inchiostro-70)", margin: 0, lineHeight: 1.4 }}>
+            <p className="font-serif-italic" style={{ fontSize: 13.5, color: "var(--ink-2)", margin: 0, lineHeight: 1.4 }}>
               {trend?.classification === "miglioramento"
                 ? "A parità di battiti cardiaci stai correndo più velocemente rispetto al mese scorso."
                 : trend?.classification === "calo"
@@ -211,7 +205,7 @@ export function AerobicEfficiencyCard({ data, animate = true, level: levelProp }
                 padding: 0,
                 fontSize: 12,
                 fontWeight: 600,
-                color: "var(--inchiostro-50)",
+                color: "var(--ink-3)",
                 cursor: "pointer",
               }}
             >
@@ -225,14 +219,14 @@ export function AerobicEfficiencyCard({ data, animate = true, level: levelProp }
         {trend && (!isLevel1 || showTechnicalDetails) && (
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10, margin: "14px 0" }}>
             {/* EF attuale */}
-            <div style={{ background: "var(--azzurro)", padding: 12, borderRadius: "var(--radius-card)", border: "var(--border-airbnb)" }}>
-              <span style={{ fontSize: 12, color: "var(--azzurro-testo)", fontWeight: 700, }}>
+            <div style={{ background: "var(--info-soft)", padding: 12, borderRadius: "var(--radius-card)", border: "var(--border-subtle)" }}>
+              <span style={{ fontSize: 12, color: "var(--info-ink)", fontWeight: 700, }}>
                 EF attuale
               </span>
-              <p className="font-mono" style={{ fontSize: 22, fontWeight: 700, margin: "4px 0 2px", color: "var(--inchiostro)" }}>
+              <p className="font-mono" style={{ fontSize: 22, fontWeight: 700, margin: "4px 0 2px", color: "var(--ink)" }}>
                 {(trend.current_ef * 1000).toFixed(1)}
               </p>
-              <span style={{ fontSize: 12, color: "var(--inchiostro-50)" }}>m/s per bpm × 10³</span>
+              <span style={{ fontSize: 12, color: "var(--ink-3)" }}>m/s per bpm × 10³</span>
             </div>
 
             {/* Variazione 4 settimane */}
@@ -244,7 +238,7 @@ export function AerobicEfficiencyCard({ data, animate = true, level: levelProp }
                 {trend.change_pct > 0 ? "+" : ""}
                 {trend.change_pct.toFixed(1)}%
               </p>
-              <span style={{ fontSize: 12, color: "var(--inchiostro-50)" }}>rispetto a 4 sett. fa</span>
+              <span style={{ fontSize: 12, color: "var(--ink-3)" }}>rispetto a 4 sett. fa</span>
             </div>
 
             {/* Decoupling ultimo lungo */}
@@ -252,12 +246,12 @@ export function AerobicEfficiencyCard({ data, animate = true, level: levelProp }
               style={{
                 background: recentDecoupling
                   ? recentDecoupling.decoupling_pct < 5
-                    ? "var(--verde)"
-                    : "var(--rosa-avviso)"
+                    ? "var(--ok-soft)"
+                    : "var(--danger-soft)"
                   : "rgba(34, 34, 34, 0.03)",
                 padding: 12,
                 borderRadius: "var(--radius-card)",
-                border: "var(--border-airbnb)",
+                border: "var(--border-subtle)",
               }}
             >
               <span
@@ -266,9 +260,9 @@ export function AerobicEfficiencyCard({ data, animate = true, level: levelProp }
                   fontWeight: 700,
                   color: recentDecoupling
                     ? recentDecoupling.decoupling_pct < 5
-                      ? "var(--verde-testo)"
-                      : "var(--rosso-testo)"
-                    : "var(--inchiostro-50)",
+                      ? "var(--ok-ink)"
+                      : "var(--danger-ink)"
+                    : "var(--ink-3)",
                 }}
               >
                 Deriva (Decoupling)
@@ -281,14 +275,14 @@ export function AerobicEfficiencyCard({ data, animate = true, level: levelProp }
                   margin: "4px 0 2px",
                   color: recentDecoupling
                     ? recentDecoupling.decoupling_pct < 5
-                      ? "var(--verde-testo)"
-                      : "var(--rosso-testo)"
-                    : "var(--inchiostro-35)",
+                      ? "var(--ok-ink)"
+                      : "var(--danger-ink)"
+                    : "var(--ink-3)",
                 }}
               >
                 {recentDecoupling ? `${recentDecoupling.decoupling_pct.toFixed(1)}%` : "—"}
               </p>
-              <span style={{ fontSize: 12, color: "var(--inchiostro-50)" }}>
+              <span style={{ fontSize: 12, color: "var(--ink-3)" }}>
                 {recentDecoupling ? (recentDecoupling.decoupling_pct < 5 ? "cuore stabile (<5%)" : "deriva alta (>5%)") : "nessun lungo"}
               </span>
             </div>
@@ -311,34 +305,36 @@ export function AerobicEfficiencyCard({ data, animate = true, level: levelProp }
           active={animate}
           delayMs={400}
           style={{
-            background: "var(--crema-card)",
-            borderRadius: "var(--radius-card-lg)",
+            background: "var(--surface)",
+            borderRadius: "var(--radius-hero)",
             padding: 16,
-            border: "var(--border-airbnb)",
-            boxShadow: "var(--shadow-airbnb-subtle)",
+            border: "var(--border-subtle)",
+            boxShadow: "none",
           }}
         >
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 8 }}>
-            <span style={{ fontSize: 12, fontWeight: 600, color: "var(--inchiostro-70)" }}>Andamento EF</span>
-            <div style={{ display: "flex", gap: 10, fontSize: 12, color: "var(--inchiostro-50)" }}>
+            <span style={{ fontSize: 12, fontWeight: 600, color: "var(--ink-2)" }}>Andamento EF</span>
+            <div style={{ display: "flex", gap: 10, fontSize: 12, color: "var(--ink-3)" }}>
               <span style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                <span style={{ width: 8, height: 2.5, background: "var(--azzurro-tratto)" }} /> EF
+                <span style={{ width: 8, height: 2.5, background: "var(--info-stroke)" }} /> EF
               </span>
               <span style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                <span style={{ width: 6, height: 6, borderRadius: "50%", background: "var(--rosso-avviso)" }} /> Lungo
+                <span style={{ width: 6, height: 6, borderRadius: "50%", background: "var(--danger)" }} /> Lungo
               </span>
             </div>
           </div>
 
           <div style={{ width: "100%", overflowX: "auto" }}>
             <svg
+              role="img"
+              aria-label="Andamento dell'efficienza aerobica nel tempo"
               viewBox={`0 0 ${sparkline.width} ${sparkline.height}`}
               style={{ width: "100%", height: "auto", minHeight: 80, display: "block" }}
             >
               {/* Area fill */}
-              <path d={sparkline.areaD} fill="var(--azzurro)" />
+              <path d={sparkline.areaD} fill="var(--info-soft)" />
               {/* Line */}
-              <path d={sparkline.pathD} fill="none" stroke="var(--azzurro-tratto)" strokeWidth={2.5} strokeLinecap="round" />
+              <path d={sparkline.pathD} fill="none" stroke="var(--info-stroke)" strokeWidth={2.5} strokeLinecap="round" />
               {/* Decoupling dots on long runs */}
               {sparkline.decouplingDots.map((dot, i) => (
                 <circle
@@ -346,8 +342,8 @@ export function AerobicEfficiencyCard({ data, animate = true, level: levelProp }
                   cx={dot.x}
                   cy={dot.y}
                   r={4}
-                  fill={dot.pct < 5 ? "var(--verde-tratto-scuro)" : "var(--rosso-avviso)"}
-                  stroke="#fff"
+                  fill={dot.pct < 5 ? "var(--ok)" : "var(--danger)"}
+                  stroke="var(--surface)"
                   strokeWidth={1.5}
                 />
               ))}
@@ -360,7 +356,7 @@ export function AerobicEfficiencyCard({ data, animate = true, level: levelProp }
               justifyContent: "space-between",
               marginTop: 4,
               fontSize: 12,
-              color: "var(--inchiostro-35)",
+              color: "var(--ink-3)",
               fontFamily: "monospace",
             }}
           >
@@ -376,11 +372,11 @@ export function AerobicEfficiencyCard({ data, animate = true, level: levelProp }
           active={animate}
           delayMs={460}
           style={{
-            background: "var(--crema-card)",
-            borderRadius: "var(--radius-card-lg)",
+            background: "var(--surface)",
+            borderRadius: "var(--radius-hero)",
             padding: 18,
-            border: "var(--border-airbnb)",
-            boxShadow: "var(--shadow-airbnb-subtle)",
+            border: "var(--border-subtle)",
+            boxShadow: "none",
           }}
         >
           <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
@@ -392,17 +388,17 @@ export function AerobicEfficiencyCard({ data, animate = true, level: levelProp }
                       width: 6,
                       height: 6,
                       borderRadius: "50%",
-                      background: f.severity === "attenzione" ? "var(--rosso-avviso)" : "var(--verde-tratto-scuro)",
+                      background: f.severity === "attenzione" ? "var(--danger)" : "var(--ok)",
                       flexShrink: 0,
                     }}
                   />
-                  <span style={{ fontSize: 13, fontWeight: 700, color: "var(--inchiostro)" }}>{f.headline}</span>
+                  <span style={{ fontSize: 13, fontWeight: 700, color: "var(--ink)" }}>{f.headline}</span>
                 </div>
-                <p style={{ fontSize: 12, color: "var(--inchiostro-70)", margin: "0 0 2px", paddingLeft: 12 }}>
+                <p style={{ fontSize: 12, color: "var(--ink-2)", margin: "0 0 2px", paddingLeft: 12 }}>
                   {f.measured}
                 </p>
                 {f.action && (
-                  <p className="font-serif-italic" style={{ fontSize: 12, color: "var(--inchiostro-50)", margin: 0, paddingLeft: 12 }}>
+                  <p className="font-serif-italic" style={{ fontSize: 12, color: "var(--ink-3)", margin: 0, paddingLeft: 12 }}>
                     {f.action}
                   </p>
                 )}

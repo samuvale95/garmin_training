@@ -9,7 +9,7 @@ import { ChevronRight } from "@/components/Icons";
 import { classifySession, effectiveDescription, effectiveSteps, effectiveTitle, sessionDistanceKm, sessionDurationMinutes } from "@/lib/sessionVisuals";
 import { useToggleSessionShort, useWorkoutAnalysis } from "@/lib/queries";
 import { capitalize, circuitRows, formatFullDate, formatMinutes, formatPaceRange, formatPaceValue, groupDistanceKm, groupSteps, planStepsSummary, sessionFallbackPaceSecPerKm, stepGroupParts } from "@/lib/format";
-import type { StravaActivityMatch, TrainingSession } from "@/lib/types";
+import { flattenSteps, type StravaActivityMatch, type TrainingSession } from "@/lib/types";
 
 const SPORT_LABEL: Record<string, string> = {
   running: "Corsa",
@@ -52,7 +52,7 @@ export function SessionDetailBody({
   const fallbackPace = sessionFallbackPaceSecPerKm(steps);
   const durationMin = sessionDurationMinutes(session);
   const distanceKm = sessionDistanceKm(session);
-  const hasDistanceSteps = steps.length > 0 && JSON.stringify(steps).includes('"distance"');
+  const hasDistanceSteps = flattenSteps(steps).some((s) => s.duration_type === "distance");
   const main = groups.find((g) => g.kind === "interval") ?? null;
   const mainPace = main?.step.target_pace ? `${formatPaceRange(main.step.target_pace)}/km` : null;
   const description = effectiveDescription(session);
@@ -103,20 +103,14 @@ export function SessionDetailBody({
               className="btn"
               data-size="sm"
               style={{
-                background: "var(--crema, #FFF)",
-                border: "1px solid var(--sabbia-bordo, #DDD)",
+                background: "var(--surface)",
+                border: "1px solid var(--line)",
                 borderRadius: "var(--radius-pill)",
-                fontSize: 12,
-                fontWeight: 600,
-                textDecoration: "none",
-                color: "var(--inchiostro)",
-                padding: "4px 12px",
-                display: "inline-flex",
-                alignItems: "center",
+                fontSize: "var(--text-xs)",
                 gap: 5,
               }}
             >
-              ✏️ Modifica seduta e priorità
+              Modifica seduta e priorità
             </Link>
           </div>
         )}

@@ -73,7 +73,7 @@ export function PlanWaiting({ startedAt }: { startedAt: number }) {
             height: 2,
             opacity: scene.ground ? 0.5 : 0,
             transition: "opacity 300ms var(--ease)",
-            backgroundImage: "linear-gradient(90deg, var(--inchiostro-35) 0 22px, transparent 22px 48px)",
+            backgroundImage: "linear-gradient(90deg, var(--ink-3) 0 22px, transparent 22px 48px)",
             backgroundSize: "48px 2px",
           }}
         />
@@ -81,7 +81,7 @@ export function PlanWaiting({ startedAt }: { startedAt: number }) {
       <p className="font-serif-italic" style={{ fontSize: 14, margin: 0, textAlign: "center" }}>
         {phaseAt(seconds)}…
       </p>
-      <p className="font-mono" style={{ fontSize: 12.5, color: "var(--inchiostro-50)", margin: 0 }}>
+      <p className="font-mono" style={{ fontSize: 12.5, color: "var(--ink-3)", margin: 0 }}>
         {elapsedLabel(seconds)} · di solito meno di un minuto
       </p>
     </div>

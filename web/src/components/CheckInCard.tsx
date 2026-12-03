@@ -85,8 +85,8 @@ export function CheckInCard({
     return (
       <SlideUp active={animate} delayMs={delayMs} style={{ ...cardStyle, display: "flex", flexDirection: "column", gap: 10 }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10, width: "100%" }}>
-          <p style={{ fontSize: 13, margin: 0, flex: 1, color: "var(--inchiostro-70)" }}>
-            <span style={{ fontWeight: 600, color: "var(--inchiostro)" }}>Check-in {dayLabel}:</span> {parts.filter(Boolean).join(" · ")}
+          <p style={{ fontSize: 13, margin: 0, flex: 1, color: "var(--ink-2)" }}>
+            <span style={{ fontWeight: 600, color: "var(--ink)" }}>Check-in {dayLabel}:</span> {parts.filter(Boolean).join(" · ")}
           </p>
           <motion.button data-track="check-in-card.setediting"
             type="button"
@@ -101,13 +101,13 @@ export function CheckInCard({
         </div>
 
         {primaryShoe && (
-          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", paddingTop: 8, borderTop: "1px solid var(--border-airbnb)" }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", paddingTop: 8, borderTop: "1px solid var(--border-subtle)" }}>
             <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-              <ShoeIcon size={14} strokeWidth={2} style={{ color: "var(--inchiostro-50)" }} />
-              <span style={{ fontSize: 12, color: "var(--inchiostro-70)", fontWeight: 500 }}>
+              <ShoeIcon size={14} strokeWidth={2} style={{ color: "var(--ink-3)" }} />
+              <span style={{ fontSize: 12, color: "var(--ink-2)", fontWeight: 500 }}>
                 {primaryShoe.name}
               </span>
-              <span className="font-mono" style={{ fontSize: 12, color: "var(--inchiostro-50)" }}>
+              <span className="font-mono" style={{ fontSize: 12, color: "var(--ink-3)" }}>
                 ({Math.round(primaryShoe.distance_km)} km)
               </span>
             </div>
@@ -116,9 +116,9 @@ export function CheckInCard({
               style={{
                 fontSize: 12.5,
                 fontWeight: 600,
-                color: "var(--inchiostro-70)",
+                color: "var(--ink-2)",
                 textDecoration: "none",
-                background: "var(--sabbia-chip)",
+                background: "var(--surface-sunk)",
                 padding: "3px 8px",
                 borderRadius: "var(--radius-pill)",
               }}
@@ -136,7 +136,7 @@ export function CheckInCard({
       <p style={{ font: "600 16px/1.2 var(--font-sans)", margin: 0 }}>
         {dayLabel === "oggi" ? "Com'è andata oggi?" : "Com'è andata ieri?"}
       </p>
-      <p style={{ fontSize: 12, color: "var(--inchiostro-50)", margin: "3px 0 0" }}>
+      <p style={{ fontSize: 12, color: "var(--ink-3)", margin: "3px 0 0" }}>
         Due risposte: servono a capire come stai oltre a quello che misura l&apos;orologio.
       </p>
 
@@ -173,7 +173,7 @@ export function CheckInCard({
         />
       )}
       {save.isError && (
-        <p role="alert" style={{ fontSize: 12.5, color: "var(--rosso-avviso)", margin: "10px 0 0" }}>
+        <p role="alert" style={{ fontSize: 12.5, color: "var(--danger)", margin: "10px 0 0" }}>
           Non sono riuscito a salvare. Riprova.
         </p>
       )}
@@ -194,7 +194,7 @@ function ChipRow<T extends string>({
 }) {
   return (
     <div style={{ marginTop: 12 }}>
-      <p style={{ font: "500 12px var(--font-sans)", color: "var(--inchiostro-50)", margin: "0 0 6px" }}>{label}</p>
+      <p style={{ font: "500 12px var(--font-sans)", color: "var(--ink-3)", margin: "0 0 6px" }}>{label}</p>
       <div role="radiogroup" aria-label={label} style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
         {options.map(([key, text]) => {
           const selected = value === key;
@@ -209,8 +209,8 @@ function ChipRow<T extends string>({
               transition={{ type: "spring", stiffness: 450, damping: 25 }}
               onClick={() => onChange(key)}
               style={{
-                background: selected ? "var(--inchiostro)" : "var(--sabbia-chip)",
-                color: selected ? "var(--crema)" : "var(--inchiostro-70)",
+                background: selected ? "var(--ink)" : "var(--surface-sunk)",
+                color: selected ? "var(--bg)" : "var(--ink-2)",
                 border: "none",
                 borderRadius: "var(--radius-pill)",
                 padding: "7px 13px",
@@ -230,9 +230,9 @@ function ChipRow<T extends string>({
 }
 
 const cardStyle: React.CSSProperties = {
-  background: "var(--crema)",
-  border: "var(--border-airbnb)",
-  boxShadow: "var(--shadow-airbnb-subtle)",
+  background: "var(--bg)",
+  border: "var(--border-subtle)",
+  boxShadow: "none",
   borderRadius: "var(--radius-card)",
   padding: 16,
   marginTop: 12,
@@ -244,7 +244,7 @@ const linkButton: React.CSSProperties = {
   padding: "4px 2px",
   fontSize: 12.5,
   fontWeight: 600,
-  color: "var(--inchiostro-70)",
+  color: "var(--ink-2)",
   cursor: "pointer",
   textDecoration: "underline",
 };

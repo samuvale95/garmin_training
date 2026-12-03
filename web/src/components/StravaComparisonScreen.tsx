@@ -46,7 +46,7 @@ export function StravaComparisonScreen({
             style={{
               fontSize: 24,
               fontWeight: 700,
-              color: "var(--inchiostro)",
+              color: "var(--ink)",
               margin: "12px 0 16px",
               letterSpacing: "-0.02em",
             }}
@@ -57,7 +57,7 @@ export function StravaComparisonScreen({
 
         {!stravaConnected ? (
           <div style={{ marginTop: 20 }}>
-            <p style={{ fontSize: 14, color: "var(--inchiostro-70)", margin: 0, lineHeight: 1.5 }}>
+            <p style={{ fontSize: 14, color: "var(--ink-2)", margin: 0, lineHeight: 1.5 }}>
               Strava non è collegato, quindi non posso confrontare il pianificato con lo svolto.
             </p>
             <Link data-track="strava-comparison-screen.connect-strava"
@@ -92,11 +92,11 @@ export function StravaComparisonScreen({
               display: "inline-flex",
               alignItems: "center",
               gap: 6,
-              background: "var(--sabbia-chip)",
-              border: "1px solid var(--border-airbnb)",
+              background: "var(--surface-sunk)",
+              border: "1px solid var(--border-subtle)",
               borderRadius: "var(--radius-pill)",
               padding: "10px 20px",
-              color: "var(--inchiostro)",
+              color: "var(--ink)",
               fontSize: 13,
               fontWeight: 600,
               textDecoration: "none",

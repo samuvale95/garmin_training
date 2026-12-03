@@ -14,7 +14,7 @@ export const BAND_STATUS: Record<GoalBand, SignalStatus> = {
   fuori_portata: "allerta",
 };
 
-const NEUTRAL = { bg: "var(--sabbia)", text: "var(--inchiostro-70)", stroke: "var(--inchiostro-35)", edge: "rgba(0,0,0,0.08)" };
+const NEUTRAL = { bg: "var(--surface-sunk)", text: "var(--ink-2)", stroke: "var(--ink-3)", edge: "rgba(0,0,0,0.08)" };
 
 function severityStatus(severity: PredictionFactor["severity"]): SignalStatus | null {
   return severity === "ok" ? "ok" : severity === "attenzione" ? "attenzione" : null;
@@ -63,10 +63,10 @@ export function GoalPredictionCard({
         active={animate}
         delayMs={delayMs}
         style={{
-          background: `linear-gradient(160deg, ${tone.bg} 0%, var(--crema-card) 75%)`,
-          borderRadius: "var(--radius-card-lg)",
+          background: `linear-gradient(160deg, ${tone.bg} 0%, var(--surface) 75%)`,
+          borderRadius: "var(--radius-hero)",
           border: `1.5px solid ${tone.edge}`,
-          boxShadow: "var(--shadow-airbnb-subtle)",
+          boxShadow: "none",
           padding: "18px 18px 16px",
         }}
       >
@@ -83,13 +83,13 @@ export function GoalPredictionCard({
         {predicted && (
           <div style={{ display: "flex", alignItems: "flex-end", flexWrap: "wrap", gap: "6px 18px", marginTop: 14 }}>
             <div>
-              <p style={{ fontSize: 12.5, color: "var(--inchiostro-50)", margin: 0 }}>previsto oggi</p>
+              <p style={{ fontSize: 12.5, color: "var(--ink-3)", margin: 0 }}>previsto oggi</p>
               <p className="font-mono" style={{ fontSize: predicted.length > 9 ? 22 : 30, fontWeight: 700, letterSpacing: "-.02em", margin: "2px 0 0" }}>{predicted}</p>
             </div>
             {p.target_time_formatted && (
               <div>
-                <p style={{ fontSize: 12.5, color: "var(--inchiostro-50)", margin: 0 }}>obiettivo</p>
-                <p className="font-mono" style={{ fontSize: 18, fontWeight: 600, margin: "2px 0 0", color: "var(--inchiostro-70)" }}>{p.target_time_formatted}</p>
+                <p style={{ fontSize: 12.5, color: "var(--ink-3)", margin: 0 }}>obiettivo</p>
+                <p className="font-mono" style={{ fontSize: 18, fontWeight: 600, margin: "2px 0 0", color: "var(--ink-2)" }}>{p.target_time_formatted}</p>
               </div>
             )}
             {p.gap_formatted && status && (
@@ -100,9 +100,9 @@ export function GoalPredictionCard({
           </div>
         )}
 
-        <p style={{ fontSize: 14, lineHeight: 1.4, color: "var(--inchiostro-70)", margin: "12px 0 0" }}>{narrative || p.summary}</p>
+        <p style={{ fontSize: 14, lineHeight: 1.4, color: "var(--ink-2)", margin: "12px 0 0" }}>{narrative || p.summary}</p>
         {p.prediction_basis && (
-          <p style={{ fontSize: 12.5, color: "var(--inchiostro-50)", margin: "8px 0 0" }}>
+          <p style={{ fontSize: 12.5, color: "var(--ink-3)", margin: "8px 0 0" }}>
             Stima {p.prediction_basis}
             {p.predicted_pace_formatted ? ` · passo medio ${p.predicted_pace_formatted}` : ""}
           </p>
@@ -128,7 +128,7 @@ export function GoalPredictionCard({
       <SlideUp
         active={animate}
         delayMs={delayMs + 120}
-        style={{ background: "var(--crema-card)", borderRadius: "var(--radius-card)", border: "var(--border-airbnb)", boxShadow: "var(--shadow-airbnb-subtle)", padding: "6px 14px" }}
+        style={{ background: "var(--surface)", borderRadius: "var(--radius-card)", border: "var(--border-subtle)", boxShadow: "none", padding: "6px 14px" }}
       >
         {details.map((f, i) => {
           const s = severityStatus(f.severity);
@@ -137,8 +137,8 @@ export function GoalPredictionCard({
             <div key={f.key} style={{ display: "flex", gap: 10, padding: "10px 0", borderTop: i ? "1px solid rgba(0,0,0,0.06)" : "none" }}>
               <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: "50%", background: style.stroke, flex: "none", marginTop: 5 }} />
               <div style={{ minWidth: 0 }}>
-                <p style={{ fontSize: 13.5, fontWeight: 600, margin: 0, color: s === "attenzione" ? STATUS_STYLE.attenzione.text : "var(--inchiostro)" }}>{f.label}</p>
-                <p style={{ fontSize: 12, color: "var(--inchiostro-50)", margin: "2px 0 0", lineHeight: 1.4 }}>{f.detail}</p>
+                <p style={{ fontSize: 13.5, fontWeight: 600, margin: 0, color: s === "attenzione" ? STATUS_STYLE.attenzione.text : "var(--ink)" }}>{f.label}</p>
+                <p style={{ fontSize: 12, color: "var(--ink-3)", margin: "2px 0 0", lineHeight: 1.4 }}>{f.detail}</p>
               </div>
             </div>
           );
@@ -164,19 +164,19 @@ function DriverTile({ status, label, value, children }: { status: SignalStatus |
     <div
       style={{
         minWidth: 0,
-        background: flagged ? style.bg : "var(--crema-card)",
-        border: flagged ? `1.5px solid ${style.edge}` : "var(--border-airbnb)",
-        boxShadow: "var(--shadow-airbnb-subtle)",
-        borderRadius: "var(--radius-row)",
+        background: flagged ? style.bg : "var(--surface)",
+        border: flagged ? `1.5px solid ${style.edge}` : "var(--border-subtle)",
+        boxShadow: "none",
+        borderRadius: "var(--radius-control)",
         padding: "10px 11px",
       }}
     >
-      <span style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 12.5, fontWeight: 600, color: flagged ? style.text : "var(--inchiostro-70)" }}>
+      <span style={{ display: "flex", alignItems: "center", gap: 5, fontSize: 12.5, fontWeight: 600, color: flagged ? style.text : "var(--ink-2)" }}>
         <span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: "50%", background: style.stroke }} />
         {label}
       </span>
       <p className="font-mono" style={{ fontSize: 17, fontWeight: 700, margin: "5px 0 0", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{value}</p>
-      <p style={{ fontSize: 12, color: flagged ? style.text : "var(--inchiostro-50)", margin: "3px 0 0", lineHeight: 1.25 }}>{children}</p>
+      <p style={{ fontSize: 12, color: flagged ? style.text : "var(--ink-3)", margin: "3px 0 0", lineHeight: 1.25 }}>{children}</p>
     </div>
   );
 }

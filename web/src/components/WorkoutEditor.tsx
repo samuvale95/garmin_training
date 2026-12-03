@@ -3,12 +3,12 @@ import { ProgramIcon, PlusIcon, LightningIcon } from "@/components/Icons";
 import { PencilIcon as ScreenSymbol } from "@/components/Icons";
 
 import { dis } from "@/lib/disabled";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Reorder } from "framer-motion";
 import { PrimaryButton } from "@/components/motion/primitives";
 import { useMountOnce } from "@/lib/motion";
-import { checkMoveAfterwards, evaluateSessionSchedule } from "@/lib/moveWarnings";
+import { evaluateSessionSchedule } from "@/lib/moveWarnings";
 import { findPlanSession, useSavePlanSession, useIsRewritten, useApplyDeletion, useInvalidateCalendarData, usePlanQuery, useRemoveSession, useStartSync, useSyncJobStatus, useWorkoutsForDate } from "@/lib/queries";
 import { safeReturnHref, withReturnTo } from "@/lib/navigation";
 import { ApiError } from "@/lib/apiClient";
@@ -186,7 +186,7 @@ export function WorkoutEditor(props: WorkoutEditorProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const returnTo = safeReturnHref(searchParams.get("from"), "/week");
-  const animate = useMountOnce(
+  useMountOnce(
     mode === "edit"
       ? `session-edit-${sessionParam}`
       : mode === "garmin"
@@ -306,7 +306,10 @@ export function WorkoutEditor(props: WorkoutEditorProps) {
     }
   }, [jobId, jobSucceeded, successHref, router, invalidateCalendar]);
 
-  const formSnapshot = JSON.stringify({ date, sport, priority, title, description, steps, poolLength });
+  const formSnapshot = useMemo(
+    () => JSON.stringify({ date, sport, priority, title, description, steps, poolLength }),
+    [date, sport, priority, title, description, steps, poolLength]
+  );
   const [initialSnapshot] = useState(formSnapshot);
   const leavingAfterSave = useRef(false);
   const dirty = formSnapshot !== initialSnapshot || !!restored;
@@ -541,7 +544,7 @@ export function WorkoutEditor(props: WorkoutEditorProps) {
           className="icon-btn"
           aria-label="Chiudi"
         >
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <line x1="18" y1="6" x2="6" y2="18" />
             <line x1="6" y1="6" x2="18" y2="18" />
           </svg>
@@ -554,7 +557,7 @@ export function WorkoutEditor(props: WorkoutEditorProps) {
             aria-label="Elimina allenamento"
             style={{ color: "var(--danger)" }}
           >
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <polyline points="3 6 5 6 21 6" />
               <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
               <line x1="10" y1="11" x2="10" y2="17" />
@@ -710,7 +713,7 @@ export function WorkoutEditor(props: WorkoutEditorProps) {
 
         {existing?.short_variant && (
           <div style={{ marginTop: 12, padding: "8px 10px", background: "rgba(232, 93, 78, 0.08)", borderRadius: 10, display: "flex", alignItems: "center", gap: 6 }}>
-            <span style={{ fontSize: 12, color: "var(--corallo-testo)", fontWeight: 600 }}>
+            <span style={{ fontSize: 12, color: "var(--accent-ink)", fontWeight: 600 }}>
               <LightningIcon className="action-symbol" aria-hidden="true" />Variante salva-tempo presente ({existing.short_variant.steps?.length ?? 0} step)
             </span>
           </div>
@@ -719,12 +722,12 @@ export function WorkoutEditor(props: WorkoutEditorProps) {
 
       {sport === "swimming" && <div style={{ marginTop: 14 }}><Field label="Lunghezza vasca (metri, facoltativa)"><input type="number" min="10" max="100" step="any" value={poolLength} onChange={(e) => setPoolLength(e.target.value)} style={selectStyle} data-track="workout-editor.pool-length" /></Field>{!poolIsValid && <p role="alert">Inserisci una lunghezza tra 10 e 100 metri.</p>}</div>}
       <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", marginTop: 20 }}>
-        <span style={{ fontSize: 13, fontWeight: 600, color: "var(--inchiostro-70)" }}><ProgramIcon className="action-symbol" aria-hidden="true" />Struttura</span>
+        <span style={{ fontSize: 13, fontWeight: 600, color: "var(--ink-2)" }}><ProgramIcon className="action-symbol" aria-hidden="true" />Struttura</span>
         <span style={{ display: "flex", gap: 14 }}>
-          <button data-track="workout-editor.addblock" type="button" onClick={addBlock} className="tap-target" style={{ background: "none", border: "none", color: "var(--rosso-avviso)", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
+          <button data-track="workout-editor.addblock" type="button" onClick={addBlock} className="tap-target" style={{ background: "none", border: "none", color: "var(--danger)", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
             <PlusIcon className="action-symbol" aria-hidden="true" />blocco
           </button>
-          <button data-track="workout-editor.addstep" type="button" onClick={addStep} className="tap-target" style={{ background: "none", border: "none", color: "var(--rosso-avviso)", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
+          <button data-track="workout-editor.addstep" type="button" onClick={addStep} className="tap-target" style={{ background: "none", border: "none", color: "var(--danger)", fontSize: 13, fontWeight: 600, cursor: "pointer" }}>
             <PlusIcon className="action-symbol" aria-hidden="true" />step
           </button>
         </span>
@@ -740,8 +743,8 @@ export function WorkoutEditor(props: WorkoutEditorProps) {
               key={item._id}
               value={item}
               style={{
-                background: "var(--sabbia-chip)",
-                borderRadius: "var(--radius-row)",
+                background: "var(--surface-sunk)",
+                borderRadius: "var(--radius-control)",
                 padding: "12px 12px 14px",
                 cursor: "grab",
               }}
@@ -764,18 +767,18 @@ export function WorkoutEditor(props: WorkoutEditorProps) {
                     display: "flex",
                     alignItems: "center",
                     justifyContent: "center",
-                    color: "var(--inchiostro-50)",
+                    color: "var(--ink-3)",
                     cursor: "pointer",
                   }}
                 >
-                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+                  <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <line x1="18" y1="6" x2="6" y2="18" />
                     <line x1="6" y1="6" x2="18" y2="18" />
                   </svg>
                 </button>
               </div>
 
-              <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 10, paddingLeft: 12, borderLeft: "2px solid var(--sabbia-bordo)" }}>
+              <div style={{ display: "flex", flexDirection: "column", gap: 6, marginTop: 10, paddingInlineStart: 12, borderInlineStart: "2px solid var(--line)" }}>
                 {item.steps.map((step) => (
                   <StepRow key={step._id} step={step} onEdit={() => setEditingStep(step)} onRemove={() => removeStep(step._id)} />
                 ))}
@@ -783,7 +786,7 @@ export function WorkoutEditor(props: WorkoutEditorProps) {
                   type="button"
                   onClick={() => addStepToBlock(item._id)}
                   className="tap-target"
-                  style={{ alignSelf: "flex-start", background: "none", border: "none", color: "var(--rosso-avviso)", fontSize: 12, fontWeight: 600, cursor: "pointer", padding: "4px 0" }}
+                  style={{ alignSelf: "flex-start", background: "none", border: "none", color: "var(--danger)", fontSize: 12, fontWeight: 600, cursor: "pointer", padding: "4px 0" }}
                 >
                   + step nel blocco
                 </button>
@@ -796,7 +799,7 @@ export function WorkoutEditor(props: WorkoutEditorProps) {
           )
         )}
         {steps.length === 0 && (
-          <p className="font-serif-italic" style={{ fontSize: 13, color: "var(--inchiostro-50)", padding: "6px 2px" }}>
+          <p className="font-serif-italic" style={{ fontSize: 13, color: "var(--ink-3)", padding: "6px 2px" }}>
             Nessuno step. Aggiungi uno step singolo, o un blocco da ripetere.
           </p>
         )}
@@ -931,8 +934,8 @@ function DayField({
       className="tap-target"
       aria-label={label}
       style={{
-        background: "var(--sabbia-chip)",
-        border: "1px solid var(--border-airbnb)",
+        background: "var(--surface-sunk)",
+        border: "1px solid var(--border-subtle)",
         borderRadius: "var(--radius-pill)",
         width: 32,
         height: 32,
@@ -940,17 +943,17 @@ function DayField({
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        color: "var(--inchiostro)",
+        color: "var(--ink)",
         cursor: isValid ? "pointer" : "not-allowed",
         opacity: isValid ? 1 : 0.35,
       }}
     >
       {delta > 0 ? (
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <polyline points="9 18 15 12 9 6" />
         </svg>
       ) : (
-        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
+        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <polyline points="15 18 9 12 15 6" />
         </svg>
       )}
@@ -958,14 +961,14 @@ function DayField({
   );
 
   return (
-    <div style={{ background: "var(--crema-card)", borderRadius: "var(--radius-card)", padding: 16, marginTop: 18 }}>
-      <span style={{ display: "block", fontSize: 13, fontWeight: 600, color: "var(--inchiostro-70)", marginBottom: 8 }}>
+    <div style={{ background: "var(--surface)", borderRadius: "var(--radius-card)", padding: 16, marginTop: 18 }}>
+      <span style={{ display: "block", fontSize: 13, fontWeight: 600, color: "var(--ink-2)", marginBottom: 8 }}>
         Giorno
       </span>
       <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
         {nudge(-1, "Un giorno prima")}
         <label style={{ position: "relative", flex: 1, display: "block", textAlign: "center", cursor: "pointer" }}>
-          <span style={{ fontSize: 17, fontWeight: 600, color: isValid ? "var(--inchiostro)" : "var(--inchiostro-50)" }}>
+          <span style={{ fontSize: 17, fontWeight: 600, color: isValid ? "var(--ink)" : "var(--ink-3)" }}>
             {isValid ? capitalize(formatFullDate(value)) : "Scegli un giorno"}
           </span>
           {/* Laid over the text, not next to it: the whole date is the tap target, and
@@ -993,7 +996,7 @@ function DayField({
         {nudge(1, "Un giorno dopo")}
       </div>
       {movedFrom && (
-        <p className="font-serif-italic" style={{ fontSize: 12.5, color: "var(--inchiostro-50)", margin: "10px 0 0", textAlign: "center" }}>
+        <p className="font-serif-italic" style={{ fontSize: 12.5, color: "var(--ink-3)", margin: "10px 0 0", textAlign: "center" }}>
           Era {formatFullDate(movedFrom)}. Salvando, l&apos;allenamento si sposta
           {onlyOnGarmin ? " sul calendario Garmin." : " anche sul calendario Garmin."}
         </p>
@@ -1019,9 +1022,9 @@ function StepRow({
   return (
     <div
       style={{
-        background: isKey ? "var(--corallo)" : "var(--crema-card)",
-        color: isKey ? "var(--corallo-testo)" : "var(--inchiostro)",
-        borderRadius: "var(--radius-row)",
+        background: isKey ? "var(--accent-mark)" : "var(--surface)",
+        color: isKey ? "var(--accent-ink)" : "var(--ink)",
+        borderRadius: "var(--radius-control)",
         padding: "12px 14px",
         display: "flex",
         alignItems: "center",
@@ -1042,8 +1045,8 @@ function StepRow({
           width: 28,
           height: 28,
           borderRadius: "50%",
-          background: isKey ? "rgba(255,255,255,0.2)" : "var(--sabbia-chip)",
-          border: isKey ? "none" : "1px solid var(--border-airbnb)",
+          background: isKey ? "rgba(255,255,255,0.2)" : "var(--surface-sunk)",
+          border: isKey ? "none" : "1px solid var(--border-subtle)",
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
@@ -1051,7 +1054,7 @@ function StepRow({
           cursor: "pointer",
         }}
       >
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <path d="M11 4H4a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
           <path d="M18.5 2.5a2.121 2.121 0 0 1 3 3L12 15l-4 1 1-4 9.5-9.5z" />
         </svg>
@@ -1065,8 +1068,8 @@ function StepRow({
           width: 28,
           height: 28,
           borderRadius: "50%",
-          background: isKey ? "rgba(255,255,255,0.2)" : "var(--sabbia-chip)",
-          border: isKey ? "none" : "1px solid var(--border-airbnb)",
+          background: isKey ? "rgba(255,255,255,0.2)" : "var(--surface-sunk)",
+          border: isKey ? "none" : "1px solid var(--border-subtle)",
           display: "flex",
           alignItems: "center",
           justifyContent: "center",
@@ -1074,7 +1077,7 @@ function StepRow({
           cursor: "pointer",
         }}
       >
-        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+        <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
           <line x1="18" y1="6" x2="6" y2="18" />
           <line x1="6" y1="6" x2="18" y2="18" />
         </svg>
@@ -1094,14 +1097,14 @@ function RepsStepper({ reps, onChange }: { reps: number; onChange: (reps: number
       className="tap-target"
       aria-label={label}
       style={{
-        background: "var(--crema-card)",
+        background: "var(--surface)",
         border: "none",
         borderRadius: "var(--radius-pill)",
         width: 30,
         height: 30,
         fontSize: 16,
         lineHeight: 1,
-        color: "var(--inchiostro)",
+        color: "var(--ink)",
         cursor: disabled ? "not-allowed" : "pointer",
         opacity: disabled ? 0.35 : 1,
       }}
@@ -1219,16 +1222,16 @@ function StepEditorModal({
           width: "100%",
           maxHeight: "88dvh",
           overflowY: "auto",
-          background: "var(--crema)",
+          background: "var(--bg)",
           borderRadius: "24px 24px 0 0",
           padding: "16px 20px calc(28px + env(safe-area-inset-bottom, 0px))",
           display: "flex",
           flexDirection: "column",
           gap: 14,
-          boxShadow: "var(--shadow-airbnb-floating)",
+          boxShadow: "var(--shadow-float)",
         }}
       >
-        <div style={{ width: 36, height: 4, borderRadius: 100, background: "var(--sabbia-bordo)", margin: "0 auto" }} />
+        <div style={{ width: 36, height: 4, borderRadius: 100, background: "var(--line)", margin: "0 auto" }} />
         <p style={{ font: "600 18px var(--font-sans)", margin: 0 }}>Modifica step</p>
 
         <Field label="Esercizio o nota step (opzionale)">
@@ -1256,7 +1259,7 @@ function StepEditorModal({
               </option>
             ))}
           </select>
-          <p className="font-serif-italic" style={{ fontSize: 12, color: "var(--inchiostro-50)", margin: "6px 0 0" }}>
+          <p className="font-serif-italic" style={{ fontSize: 12, color: "var(--ink-3)", margin: "6px 0 0" }}>
             {stepTypeHint(type)}
           </p>
         </Field>
@@ -1307,7 +1310,7 @@ function StepEditorModal({
                   />
                 </div>
                 {paceError && (
-                  <p role="alert" style={{ color: "var(--rosso-forte)", fontSize: 12, margin: "6px 0 0" }}>
+                  <p role="alert" style={{ color: "var(--danger)", fontSize: 12, margin: "6px 0 0" }}>
                     {paceError}
                   </p>
                 )}
@@ -1320,7 +1323,7 @@ function StepEditorModal({
           const label = key === "target_power" ? "Potenza (W)" : key === "target_hr" ? "Frequenza cardiaca (bpm)" : sport === "running" ? "Cadenza (passi/min)" : "Cadenza (rpm)";
           return <div key={key}><span style={{ fontSize: 13, fontWeight: 600 }}>{label} · facoltativa</span><div style={{ display: "flex", gap: 8 }}>
             {(["low", "high"] as const).map((bound) => <label key={bound} style={{ flex: 1, fontSize: 12 }}>{bound === "low" ? "Minimo" : "Massimo"}<input type="number" min="0" step="any" value={ranges[key][bound]} onChange={(e) => setRanges((prev) => ({ ...prev, [key]: { ...prev[key], [bound]: e.target.value } }))} style={selectStyle} aria-label={`${label}, ${bound === "low" ? "minimo" : "massimo"}`} /></label>)}
-          </div>{invalidRanges.includes(key) && <p role="alert" style={{ color: "var(--rosso-forte)", fontSize: 12 }}>Inserisci due valori positivi, con il minimo inferiore al massimo, oppure lascia entrambi vuoti.</p>}</div>;
+          </div>{invalidRanges.includes(key) && <p role="alert" style={{ color: "var(--danger)", fontSize: 12 }}>Inserisci due valori positivi, con il minimo inferiore al massimo, oppure lascia entrambi vuoti.</p>}</div>;
         })}
         {isStrength && <Field label="Esercizio (facoltativo)"><select value={exercise} onChange={(e) => setExercise(e.target.value)} style={selectStyle} data-track="workout-editor.exercise"><option value="">Non specificato</option>{step.exercise && !EXERCISE_OPTIONS.some(([value]) => value === step.exercise) && <option value={step.exercise}>Esercizio importato</option>}{EXERCISE_OPTIONS.map(([value, label]) => <option key={value} value={value}>{label}</option>)}</select></Field>}
         {sport === "swimming" && <>
@@ -1334,11 +1337,11 @@ function StepEditorModal({
             onClick={handleDone}
             {...dis(!!paceError || invalidRanges.length > 0, "target_non_valido")}
             className="tap-target"
-            style={{ flex: 1, background: "var(--inchiostro)", color: "var(--crema)", border: "none", borderRadius: "var(--radius-pill)", padding: "12px 0", fontSize: 14, fontWeight: 600, cursor: paceError || invalidRanges.length ? "not-allowed" : "pointer", opacity: paceError || invalidRanges.length ? 0.45 : 1 }}
+            style={{ flex: 1, background: "var(--ink)", color: "var(--bg)", border: "none", borderRadius: "var(--radius-pill)", padding: "12px 0", fontSize: 14, fontWeight: 600, cursor: paceError || invalidRanges.length ? "not-allowed" : "pointer", opacity: paceError || invalidRanges.length ? 0.45 : 1 }}
           >
             Fatto
           </button>
-          <button data-track="workout-editor.oncancel" type="button" onClick={onCancel} className="tap-target" style={{ flex: 1, background: "var(--sabbia-chip)", border: "none", borderRadius: "var(--radius-pill)", padding: "12px 0", fontSize: 14, fontWeight: 600, cursor: "pointer" }}>
+          <button data-track="workout-editor.oncancel" type="button" onClick={onCancel} className="tap-target" style={{ flex: 1, background: "var(--surface-sunk)", border: "none", borderRadius: "var(--radius-pill)", padding: "12px 0", fontSize: 14, fontWeight: 600, cursor: "pointer" }}>
             Annulla
           </button>
         </div>
@@ -1349,9 +1352,9 @@ function StepEditorModal({
 
 const selectStyle: React.CSSProperties = {
   width: "100%",
-  border: "1.5px solid var(--sabbia-bordo)",
+  border: "1.5px solid var(--line)",
   borderRadius: 10,
-  background: "var(--crema-card)",
+  background: "var(--surface)",
   fontSize: 14,
   padding: "8px 10px",
   boxSizing: "border-box",
@@ -1360,7 +1363,7 @@ const selectStyle: React.CSSProperties = {
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <label style={{ display: "block" }}>
-      <span style={{ display: "block", fontSize: 13, fontWeight: 600, color: "var(--inchiostro-70)", marginBottom: 6 }}>{label}</span>
+      <span style={{ display: "block", fontSize: 13, fontWeight: 600, color: "var(--ink-2)", marginBottom: 6 }}>{label}</span>
       {children}
     </label>
   );

@@ -14,9 +14,9 @@ import type { BlockDistribution, Finding, SessionExecution } from "@/lib/types";
 // an app ends up sounding certain about things nobody is certain about.
 
 const ZONE_COLORS = {
-  easy: "var(--verde-tratto-scuro)",
-  grey: "var(--giallo)",
-  hard: "var(--corallo)",
+  easy: "var(--ok)",
+  grey: "var(--warn-soft)",
+  hard: "var(--accent-mark)",
 } as const;
 
 const ZONE_LABELS = {
@@ -30,7 +30,7 @@ const POLARIZED_EASY_SHARE = 0.8;
 
 function Swatch({ color, children }: { color: string; children: React.ReactNode }) {
   return (
-    <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12.5, color: "var(--inchiostro-70)" }}>
+    <span style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12.5, color: "var(--ink-2)" }}>
       <span aria-hidden="true" style={{ width: 8, height: 8, borderRadius: 2, background: color, flex: "none" }} />
       {children}
     </span>
@@ -52,12 +52,12 @@ export function DistributionBar({ block, animate }: { block: BlockDistribution; 
   ];
 
   return (
-    <SlideUp active={animate} delayMs={140} style={{ background: "var(--crema-card)", borderRadius: "var(--radius-card)", padding: 18, marginTop: 12 }}>
+    <SlideUp active={animate} delayMs={140} style={{ background: "var(--surface)", borderRadius: "var(--radius-card)", padding: 18, marginTop: 12 }}>
       <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 10 }}>
-        <p className="font-mono" style={{ fontSize: 12, color: "var(--inchiostro-50)", margin: 0 }}>
+        <p className="font-mono" style={{ fontSize: 12, color: "var(--ink-3)", margin: 0 }}>
           distribuzione del tempo
         </p>
-        <span className="font-mono" style={{ fontSize: 12, color: "var(--inchiostro-35)" }}>
+        <span className="font-mono" style={{ fontSize: 12, color: "var(--ink-3)" }}>
           {formatMinutes(Math.round((block.zones.easy_seconds + block.zones.grey_seconds + block.zones.hard_seconds) / 60))}
         </span>
       </div>
@@ -79,7 +79,7 @@ export function DistributionBar({ block, animate }: { block: BlockDistribution; 
               }}
             >
               {segment.share >= 0.12 && (
-                <span className="font-mono" style={{ fontSize: 12, fontWeight: 700, color: "var(--inchiostro)" }}>
+                <span className="font-mono" style={{ fontSize: 12, fontWeight: 700, color: "var(--ink)" }}>
                   {Math.round(segment.share * 100)}%
                 </span>
               )}
@@ -94,12 +94,12 @@ export function DistributionBar({ block, animate }: { block: BlockDistribution; 
             top: -4,
             bottom: -4,
             left: `${POLARIZED_EASY_SHARE * 100}%`,
-            borderLeft: "2px dashed var(--inchiostro)",
+            borderInlineStart: "2px dashed var(--ink)",
           }}
         />
       </div>
 
-      <p className="font-mono" style={{ fontSize: 12, color: "var(--inchiostro-35)", margin: "8px 0 0", textAlign: "right" }}>
+      <p className="font-mono" style={{ fontSize: 12, color: "var(--ink-3)", margin: "8px 0 0", textAlign: "right" }}>
         ┆ riferimento 80%
       </p>
 
@@ -115,9 +115,9 @@ export function DistributionBar({ block, animate }: { block: BlockDistribution; 
 }
 
 const EVIDENCE_STYLE: Record<Finding["evidence"], { background: string; color: string; title: string }> = {
-  misurato: { background: "var(--sabbia-chip)", color: "var(--inchiostro-70)", title: "un numero preso dai tuoi dati" },
-  ricerca: { background: "var(--azzurro)", color: "var(--azzurro-testo)", title: "un risultato della ricerca su popolazione" },
-  "tuoi dati": { background: "var(--lilla)", color: "var(--inchiostro)", title: "una correlazione nei tuoi dati, non un esperimento" },
+  misurato: { background: "var(--surface-sunk)", color: "var(--ink-2)", title: "un numero preso dai tuoi dati" },
+  ricerca: { background: "var(--info-soft)", color: "var(--info-ink)", title: "un risultato della ricerca su popolazione" },
+  "tuoi dati": { background: "var(--sport-cali-soft)", color: "var(--ink)", title: "una correlazione nei tuoi dati, non un esperimento" },
 };
 
 export function FindingCard({ finding, animate, delayMs }: { finding: Finding; animate: boolean; delayMs: number }) {
@@ -130,10 +130,10 @@ export function FindingCard({ finding, animate, delayMs }: { finding: Finding; a
       delayMs={delayMs}
       row
       style={{
-        background: "var(--crema-card)",
+        background: "var(--surface)",
         borderRadius: "var(--radius-card)",
         padding: 18,
-        borderLeft: alert ? "3px solid var(--corallo)" : "3px solid transparent",
+        border: alert ? "1px solid var(--accent)" : "var(--border-subtle)",
       }}
     >
       <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 10 }}>
@@ -155,18 +155,18 @@ export function FindingCard({ finding, animate, delayMs }: { finding: Finding; a
         </span>
       </div>
 
-      <p className="font-mono" style={{ fontSize: 12.5, color: "var(--inchiostro-70)", margin: "9px 0 0", lineHeight: 1.45 }}>
+      <p className="font-mono" style={{ fontSize: 12.5, color: "var(--ink-2)", margin: "9px 0 0", lineHeight: 1.45 }}>
         {finding.measured}
       </p>
 
       {finding.standard && (
-        <p className="font-serif-italic" style={{ fontSize: 14, color: "var(--inchiostro-70)", margin: "10px 0 0", lineHeight: 1.35 }}>
+        <p className="font-serif-italic" style={{ fontSize: 14, color: "var(--ink-2)", margin: "10px 0 0", lineHeight: 1.35 }}>
           {finding.standard}
         </p>
       )}
 
       {finding.action && (
-        <p style={{ background: "var(--sabbia)", borderRadius: "var(--radius-chip)", padding: "11px 13px", fontSize: 13, margin: "12px 0 0", lineHeight: 1.4 }}>
+        <p style={{ background: "var(--surface-sunk)", borderRadius: "var(--radius-sm)", padding: "11px 13px", fontSize: 13, margin: "12px 0 0", lineHeight: 1.4 }}>
           {finding.action}
         </p>
       )}
@@ -187,12 +187,12 @@ export function SessionExecutionRow({
     execution.zones.easy_seconds + execution.zones.grey_seconds + execution.zones.hard_seconds || 1;
 
   return (
-    <SlideUp active={animate} delayMs={delayMs} row style={{ background: "var(--crema-card)", borderRadius: "var(--radius-row)", padding: "13px 16px" }}>
+    <SlideUp active={animate} delayMs={delayMs} row style={{ background: "var(--surface)", borderRadius: "var(--radius-control)", padding: "13px 16px" }}>
       <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 10 }}>
         <p style={{ fontWeight: 600, fontSize: 14.5, margin: 0, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
           {execution.title}
         </p>
-        <span className="font-mono" style={{ fontSize: 12, color: "var(--inchiostro-50)", flex: "none" }}>
+        <span className="font-mono" style={{ fontSize: 12, color: "var(--ink-3)", flex: "none" }}>
           {formatShortDate(execution.date)}
         </span>
       </div>
@@ -205,20 +205,20 @@ export function SessionExecutionRow({
 
       <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginTop: 9 }}>
         {execution.honoured === false && (
-          <span style={{ background: "var(--giallo)", color: "var(--giallo-testo)", borderRadius: "var(--radius-pill)", padding: "2px 9px", fontSize: 12, fontWeight: 700, flex: "none" }}>
+          <span style={{ background: "var(--warn-soft)", color: "var(--warn-ink)", borderRadius: "var(--radius-pill)", padding: "2px 9px", fontSize: 12, fontWeight: 700, flex: "none" }}>
             troppo dura
           </span>
         )}
         {execution.honoured === true && (
-          <span style={{ background: "var(--verde)", color: "var(--verde-testo)", borderRadius: "var(--radius-pill)", padding: "2px 9px", fontSize: 12, fontWeight: 700, flex: "none" }}>
+          <span style={{ background: "var(--ok-soft)", color: "var(--ok-ink)", borderRadius: "var(--radius-pill)", padding: "2px 9px", fontSize: 12, fontWeight: 700, flex: "none" }}>
             ok
           </span>
         )}
         {execution.hr_quality && execution.hr_quality !== "alta" && (
           <span
             style={{
-              background: execution.hr_quality === "bassa" ? "var(--rosa-avviso)" : "var(--giallo)",
-              color: execution.hr_quality === "bassa" ? "var(--rosso-testo)" : "var(--giallo-testo)",
+              background: execution.hr_quality === "bassa" ? "var(--danger-soft)" : "var(--warn-soft)",
+              color: execution.hr_quality === "bassa" ? "var(--danger-ink)" : "var(--warn-ink)",
               borderRadius: "var(--radius-pill)",
               padding: "2px 8px",
               fontSize: 12,
@@ -231,7 +231,7 @@ export function SessionExecutionRow({
             {execution.spikes_repaired ? ` (${execution.spikes_repaired})` : ""}
           </span>
         )}
-        <span style={{ fontSize: 12, color: "var(--inchiostro-50)", lineHeight: 1.4 }}>{execution.detail}</span>
+        <span style={{ fontSize: 12, color: "var(--ink-3)", lineHeight: 1.4 }}>{execution.detail}</span>
       </div>
     </SlideUp>
   );

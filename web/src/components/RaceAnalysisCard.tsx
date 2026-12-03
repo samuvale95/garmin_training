@@ -5,10 +5,10 @@ import { SlideUp } from "@/components/motion/primitives";
 import type { HrReliability, RaceAnalysis, RaceSection } from "@/lib/types";
 
 const TONE: Record<RaceAnalysis["insights"][number]["tone"], { dot: string; bg: string }> = {
-  good: { dot: "var(--verde-tratto-scuro)", bg: "var(--verde-chiaro)" },
-  warn: { dot: "var(--giallo-testo)", bg: "var(--giallo)" },
-  bad: { dot: "var(--corallo-testo)", bg: "var(--corallo-chiaro)" },
-  neutral: { dot: "var(--inchiostro-50)", bg: "var(--sabbia-chip)" },
+  good: { dot: "var(--ok)", bg: "var(--ok-soft)" },
+  warn: { dot: "var(--warn-ink)", bg: "var(--warn-soft)" },
+  bad: { dot: "var(--accent-ink)", bg: "var(--accent-soft)" },
+  neutral: { dot: "var(--ink-3)", bg: "var(--surface-sunk)" },
 };
 
 const SPLIT_LABEL: Record<RaceAnalysis["halves"]["kind"], string> = {
@@ -29,12 +29,12 @@ const eyebrow = {
   fontWeight: 700,
   letterSpacing: ".06em",
   textTransform: "uppercase" as const,
-  color: "var(--inchiostro-50)",
+  color: "var(--ink-3)",
 };
 
 const card = {
-  background: "var(--crema-card)",
-  border: "1px solid var(--border-airbnb)",
+  background: "var(--surface)",
+  border: "1px solid var(--border-subtle)",
   borderRadius: "var(--radius-card)",
   padding: 16,
   marginTop: 12,
@@ -71,14 +71,14 @@ export function RaceAnalysisCard({
       {/* Hero: the result itself, before any analysis */}
       <div
         style={{
-          background: "linear-gradient(160deg, var(--verde) 0%, var(--verde-chiaro) 100%)",
-          borderRadius: "var(--radius-card-lg)",
+          background: "linear-gradient(160deg, var(--ok-soft) 0%, var(--ok-soft) 100%)",
+          borderRadius: "var(--radius-hero)",
           padding: "20px 22px",
-          color: "var(--verde-testo)",
+          color: "var(--ok-ink)",
         }}
       >
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <span style={{ ...eyebrow, color: "var(--verde-testo)", opacity: 0.8 }}>
+          <span style={{ ...eyebrow, color: "var(--ok-ink)", opacity: 0.8 }}>
             {race.is_marathon ? "Maratona completata" : "Analisi del lungo"}
           </span>
           <span
@@ -119,8 +119,8 @@ export function RaceAnalysisCard({
               style={{
                 display: "flex",
                 gap: 12,
-                background: "var(--crema-card)",
-                border: "1px solid var(--border-airbnb)",
+                background: "var(--surface)",
+                border: "1px solid var(--border-subtle)",
                 borderRadius: "var(--radius-card)",
                 padding: "12px 14px",
               }}
@@ -138,8 +138,8 @@ export function RaceAnalysisCard({
                 }}
               />
               <div>
-                <div style={{ fontSize: 14, fontWeight: 650, color: "var(--inchiostro)" }}>{insight.title}</div>
-                <div style={{ fontSize: 13, lineHeight: 1.45, color: "var(--inchiostro-70)", marginTop: 2 }}>
+                <div style={{ fontSize: 14, fontWeight: 650, color: "var(--ink)" }}>{insight.title}</div>
+                <div style={{ fontSize: 13, lineHeight: 1.45, color: "var(--ink-2)", marginTop: 2 }}>
                   {insight.text}
                 </div>
               </div>
@@ -164,7 +164,7 @@ export function RaceAnalysisCard({
             width: "100%",
             marginTop: 12,
             background: "transparent",
-            border: "1px dashed var(--sabbia-bordo)",
+            border: "1px dashed var(--line)",
             borderRadius: "var(--radius-card)",
             padding: "12px 16px",
             fontSize: 13,
@@ -189,7 +189,7 @@ function ReliabilityNote({ reliability }: { reliability: HrReliability }) {
       role="note"
       style={{
         ...card,
-        background: "var(--lilla)",
+        background: "var(--sport-cali-soft)",
         border: "none",
         display: "flex",
         gap: 12,
@@ -200,12 +200,12 @@ function ReliabilityNote({ reliability }: { reliability: HrReliability }) {
         ♡
       </span>
       <div>
-        <div style={{ fontSize: 14, fontWeight: 650, color: "var(--lilla-testo)" }}>
+        <div style={{ fontSize: 14, fontWeight: 650, color: "var(--sport-cali-ink)" }}>
           {reliability.verdict === "inaffidabile"
             ? `Battito non affidabile${reliability.unreliable_from_km != null ? ` dal km ${Math.round(reliability.unreliable_from_km)}` : ""}`
             : "Battito da prendere con cautela"}
         </div>
-        <div style={{ fontSize: 12.5, lineHeight: 1.45, color: "var(--inchiostro-70)", marginTop: 3 }}>
+        <div style={{ fontSize: 12.5, lineHeight: 1.45, color: "var(--ink-2)", marginTop: 3 }}>
           {reliability.reasons[0] ?? "Il segnale del sensore è irregolare."}
           {step && reliability.verdict === "inaffidabile" && " I battiti di quel tratto sono esclusi dall'analisi."}
           {source && ` Sensore: ${source}.`}
@@ -221,10 +221,10 @@ function Halves({ race }: { race: RaceAnalysis }) {
   const bar = (label: string, time: string, pace: string, highlight: boolean) => (
     <div style={{ flex: 1 }}>
       <div style={eyebrow}>{label}</div>
-      <div className="font-mono" style={{ fontSize: 22, fontWeight: 700, color: "var(--inchiostro)", marginTop: 4 }}>
+      <div className="font-mono" style={{ fontSize: 22, fontWeight: 700, color: "var(--ink)", marginTop: 4 }}>
         {time}
       </div>
-      <div className="font-mono" style={{ fontSize: 12, color: "var(--inchiostro-50)" }}>
+      <div className="font-mono" style={{ fontSize: 12, color: "var(--ink-3)" }}>
         {pace}
       </div>
       <div
@@ -232,7 +232,7 @@ function Halves({ race }: { race: RaceAnalysis }) {
           height: 6,
           borderRadius: 999,
           marginTop: 8,
-          background: highlight ? "var(--verde-tratto-scuro)" : "var(--sabbia-scura)",
+          background: highlight ? "var(--ok)" : "var(--line-strong)",
         }}
       />
     </div>
@@ -246,7 +246,7 @@ function Halves({ race }: { race: RaceAnalysis }) {
           style={{
             fontSize: 12,
             fontWeight: 700,
-            color: h.difference_s <= 0 ? "var(--verde-testo)" : "var(--corallo-testo)",
+            color: h.difference_s <= 0 ? "var(--ok-ink)" : "var(--accent-ink)",
           }}
         >
           {signed(h.difference_s)} ({h.split_pct > 0 ? "+" : ""}
@@ -258,7 +258,7 @@ function Halves({ race }: { race: RaceAnalysis }) {
         {bar("Seconda metà", h.second_time, h.second_pace, faster === "second")}
       </div>
       {race.fade && (
-        <div style={{ fontSize: 12.5, color: "var(--inchiostro-70)", marginTop: 12 }}>
+        <div style={{ fontSize: 12.5, color: "var(--ink-2)", marginTop: 12 }}>
           Dopo il km {Math.round(race.fade.from_km)}:{" "}
           <b className="font-mono">{race.fade.after_pace}</b> contro {race.fade.before_pace} prima (
           {race.fade.change_pct > 0 ? "+" : ""}
@@ -292,18 +292,18 @@ function SplitChart({ race, lockedFromKm }: { race: RaceAnalysis; lockedFromKm: 
     <div style={card}>
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline" }}>
         <span style={eyebrow}>Ogni 5 km</span>
-        <span style={{ fontSize: 12, color: "var(--inchiostro-50)" }}>
-          <span style={{ color: "var(--verde-tratto-scuro)" }}>■</span> passo ·{" "}
-          <span style={{ color: "var(--corallo-testo)" }}>●</span> battito
+        <span style={{ fontSize: 12, color: "var(--ink-3)" }}>
+          <span style={{ color: "var(--ok)" }}>■</span> passo ·{" "}
+          <span style={{ color: "var(--accent-ink)" }}>●</span> battito
         </span>
       </div>
       <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label="Passo e battito ogni 5 km" style={{ marginTop: 8 }}>
         <defs>
           <pattern id="hatch" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
-            <line x1="0" y1="0" x2="0" y2="6" stroke="var(--lilla-testo)" strokeWidth="1.2" opacity="0.35" />
+            <line x1="0" y1="0" x2="0" y2="6" stroke="var(--sport-cali-ink)" strokeWidth="1.2" opacity="0.35" />
           </pattern>
         </defs>
-        <line x1={pad} x2={W - pad} y1={y(avg)} y2={y(avg)} stroke="var(--inchiostro-35)" strokeDasharray="3 4" />
+        <line x1={pad} x2={W - pad} y1={y(avg)} y2={y(avg)} stroke="var(--ink-3)" strokeDasharray="3 4" />
         {blocks.map((b, i) => {
           const top = y(b.pace_sec as number);
           const faster = (b.pace_sec as number) <= avg;
@@ -316,10 +316,10 @@ function SplitChart({ race, lockedFromKm }: { race: RaceAnalysis; lockedFromKm: 
                 width={bw - 6}
                 height={H - pad - top}
                 rx={4}
-                fill={faster ? "var(--verde-tratto-scuro)" : "var(--verde-tratto)"}
+                fill={faster ? "var(--ok)" : "var(--ok-stroke)"}
               />
               {locked && <rect x={pad + i * bw} y={pad / 2} width={bw} height={H - pad * 1.5} fill="url(#hatch)" />}
-              <text x={pad + i * bw + bw / 2} y={H - 6} textAnchor="middle" fontSize="9" fill="var(--inchiostro-50)">
+              <text x={pad + i * bw + bw / 2} y={H - 6} textAnchor="middle" fontSize="9" fill="var(--ink-3)">
                 {Math.round(b.end_km)}
               </text>
             </g>
@@ -328,7 +328,7 @@ function SplitChart({ race, lockedFromKm }: { race: RaceAnalysis; lockedFromKm: 
         {hrVals.length > 1 && (
           <polyline
             fill="none"
-            stroke="var(--corallo-testo)"
+            stroke="var(--accent-ink)"
             strokeWidth="2"
             strokeLinejoin="round"
             points={blocks
@@ -339,19 +339,19 @@ function SplitChart({ race, lockedFromKm }: { race: RaceAnalysis; lockedFromKm: 
         )}
         {blocks.map((b, i) =>
           b.hr != null ? (
-            <circle key={`h${i}`} cx={pad + i * bw + bw / 2} cy={hy(b.hr)} r={3} fill="var(--corallo-testo)" />
+            <circle key={`h${i}`} cx={pad + i * bw + bw / 2} cy={hy(b.hr)} r={3} fill="var(--accent-ink)" />
           ) : null,
         )}
       </svg>
       <div style={{ display: "grid", gridTemplateColumns: `repeat(${blocks.length}, 1fr)`, marginTop: 2 }}>
         {blocks.map((b) => (
-          <span key={b.label} className="font-mono" style={{ fontSize: 12, textAlign: "center", color: "var(--inchiostro-70)" }}>
+          <span key={b.label} className="font-mono" style={{ fontSize: 12, textAlign: "center", color: "var(--ink-2)" }}>
             {b.pace.replace("/km", "")}
           </span>
         ))}
       </div>
       {lockedFromKm != null && (
-        <div style={{ fontSize: 12, color: "var(--inchiostro-50)", marginTop: 8 }}>
+        <div style={{ fontSize: 12, color: "var(--ink-3)", marginTop: 8 }}>
           Zona tratteggiata: battito non affidabile, escluso.
         </div>
       )}
@@ -367,12 +367,12 @@ function Decoupling({ race }: { race: RaceAnalysis }) {
       {d.available ? (
         <>
           <div style={{ display: "flex", alignItems: "baseline", gap: 8, marginTop: 6 }}>
-            <span className="font-mono" style={{ fontSize: 26, fontWeight: 700, color: "var(--inchiostro)" }}>
+            <span className="font-mono" style={{ fontSize: 26, fontWeight: 700, color: "var(--ink)" }}>
               {d.pct.toFixed(1)}%
             </span>
-            <span style={{ fontSize: 13, fontWeight: 650, color: "var(--inchiostro-70)" }}>{d.rating}</span>
+            <span style={{ fontSize: 13, fontWeight: 650, color: "var(--ink-2)" }}>{d.rating}</span>
           </div>
-          <div style={{ position: "relative", height: 8, borderRadius: 999, marginTop: 10, background: "linear-gradient(90deg, var(--verde) 0 33%, var(--giallo) 33% 66%, var(--corallo) 66%)" }}>
+          <div style={{ position: "relative", height: 8, borderRadius: 999, marginTop: 10, background: "linear-gradient(90deg, var(--ok-soft) 0 33%, var(--warn-soft) 33% 66%, var(--accent-mark) 66%)" }}>
             <span
               style={{
                 position: "absolute",
@@ -381,18 +381,18 @@ function Decoupling({ race }: { race: RaceAnalysis }) {
                 width: 16,
                 height: 16,
                 borderRadius: 999,
-                background: "var(--inchiostro)",
-                border: "3px solid var(--crema-card)",
+                background: "var(--ink)",
+                border: "3px solid var(--surface)",
               }}
             />
           </div>
-          <div style={{ fontSize: 12, color: "var(--inchiostro-50)", marginTop: 8 }}>
+          <div style={{ fontSize: 12, color: "var(--ink-3)", marginTop: 8 }}>
             Quanto il cuore ha dovuto lavorare di più, a parità di passo, nella seconda metà ({d.hr_first} → {d.hr_second} bpm).
             Sotto il 5% è ottimo.
           </div>
         </>
       ) : (
-        <div style={{ fontSize: 13, color: "var(--inchiostro-70)", marginTop: 6 }}>{d.reason}</div>
+        <div style={{ fontSize: 13, color: "var(--ink-2)", marginTop: 6 }}>{d.reason}</div>
       )}
     </div>
   );
@@ -418,7 +418,7 @@ function KmTable({ race, lockedFromKm }: { race: RaceAnalysis; lockedFromKm: num
         <div style={{ marginTop: 10, overflowX: "auto" }}>
           <table className="font-mono" style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
             <thead>
-              <tr style={{ color: "var(--inchiostro-50)", textAlign: "right" }}>
+              <tr style={{ color: "var(--ink-3)", textAlign: "right" }}>
                 <th style={{ textAlign: "left", fontWeight: 600, padding: "4px 0" }}>km</th>
                 <th style={{ fontWeight: 600 }}>passo</th>
                 {race.level >= 3 && <th style={{ fontWeight: 600 }}>in piano</th>}
@@ -432,15 +432,15 @@ function KmTable({ race, lockedFromKm }: { race: RaceAnalysis; lockedFromKm: num
                 const delta = k.vs_avg_pct ?? 0;
                 const locked = lockedFromKm != null && k.km > lockedFromKm;
                 return (
-                  <tr key={k.km} style={{ borderTop: "1px solid var(--sabbia-bordo)", textAlign: "right" }}>
-                    <td style={{ textAlign: "left", padding: "5px 0", color: "var(--inchiostro-50)" }}>{k.km}</td>
-                    <td style={{ color: delta <= -2 ? "var(--verde-testo)" : delta >= 2 ? "var(--corallo-testo)" : "var(--inchiostro)", fontWeight: 600 }}>
+                  <tr key={k.km} style={{ borderTop: "1px solid var(--line)", textAlign: "right" }}>
+                    <td style={{ textAlign: "left", padding: "5px 0", color: "var(--ink-3)" }}>{k.km}</td>
+                    <td style={{ color: delta <= -2 ? "var(--ok-ink)" : delta >= 2 ? "var(--accent-ink)" : "var(--ink)", fontWeight: 600 }}>
                       {k.pace.replace("/km", "")}
                     </td>
-                    {race.level >= 3 && <td style={{ color: "var(--inchiostro-50)" }}>{k.gap_pace.replace("/km", "")}</td>}
-                    <td style={{ color: locked ? "var(--inchiostro-35)" : "var(--inchiostro-70)" }}>{locked ? "—" : (k.hr ?? "—")}</td>
-                    {extra && <td style={{ color: "var(--inchiostro-70)" }}>{k.cadence ?? "—"}</td>}
-                    {extra && <td style={{ color: "var(--inchiostro-50)" }}>{k.gain_m}</td>}
+                    {race.level >= 3 && <td style={{ color: "var(--ink-3)" }}>{k.gap_pace.replace("/km", "")}</td>}
+                    <td style={{ color: locked ? "var(--ink-3)" : "var(--ink-2)" }}>{locked ? "—" : (k.hr ?? "—")}</td>
+                    {extra && <td style={{ color: "var(--ink-2)" }}>{k.cadence ?? "—"}</td>}
+                    {extra && <td style={{ color: "var(--ink-3)" }}>{k.gain_m}</td>}
                   </tr>
                 );
               })}
@@ -502,10 +502,10 @@ function Technical({ race, shown }: { race: RaceAnalysis; shown: (s: RaceSection
       {tiles.map((t) => (
         <div key={t.label} style={{ ...card, marginTop: 0, padding: 14 }}>
           <div style={eyebrow}>{t.label}</div>
-          <div className="font-mono" style={{ fontSize: 18, fontWeight: 700, color: "var(--inchiostro)", marginTop: 4 }}>
+          <div className="font-mono" style={{ fontSize: 18, fontWeight: 700, color: "var(--ink)", marginTop: 4 }}>
             {t.value}
           </div>
-          <div style={{ fontSize: 12, color: "var(--inchiostro-50)", marginTop: 2 }}>{t.note}</div>
+          <div style={{ fontSize: 12, color: "var(--ink-3)", marginTop: 2 }}>{t.note}</div>
         </div>
       ))}
     </div>

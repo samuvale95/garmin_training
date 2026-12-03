@@ -86,7 +86,7 @@ export function LoadingIndicator3D({
         transition={{ delay: 0.2 }}
         style={{
           font: "600 14px/1.3 var(--font-sans)",
-          color: "var(--inchiostro)",
+          color: "var(--ink)",
           margin: "16px 0 0",
           letterSpacing: "-.01em",
         }}
@@ -99,7 +99,7 @@ export function LoadingIndicator3D({
           className="font-serif-italic"
           style={{
             fontSize: 12.5,
-            color: "var(--inchiostro-50)",
+            color: "var(--ink-3)",
             margin: "4px 0 0",
           }}
         >

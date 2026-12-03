@@ -45,9 +45,9 @@ export function RaceGoalCard({
         <TiltCard
           maxTilt={4}
           style={{
-            background: "var(--sabbia)",
-            border: "var(--border-airbnb)",
-            boxShadow: "var(--shadow-airbnb-subtle)",
+            background: "var(--surface-sunk)",
+            border: "var(--border-subtle)",
+            boxShadow: "none",
             borderRadius: "var(--radius-card)",
             padding: "16px 18px",
           }}
@@ -55,11 +55,11 @@ export function RaceGoalCard({
           <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 10 }}>
             <div style={{ flex: 1, minWidth: 0 }}>
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
-                <span className="font-mono" style={{ fontSize: 12, color: "var(--inchiostro-50)" }}>
+                <span className="font-mono" style={{ fontSize: 12, color: "var(--ink-3)" }}>
                   {past ? "gara corsa" : "obiettivo"}
                 </span>
                 {goal.phase && !past && (
-                  <span style={{ background: "var(--sabbia-chip)", color: "var(--inchiostro-70)", borderRadius: "var(--radius-pill)", padding: "4px 10px", fontSize: 12, fontWeight: 600 }}>
+                  <span style={{ background: "var(--surface-sunk)", color: "var(--ink-2)", borderRadius: "var(--radius-pill)", padding: "4px 10px", fontSize: 12, fontWeight: 600 }}>
                     {goal.phase}
                   </span>
                 )}
@@ -69,12 +69,12 @@ export function RaceGoalCard({
                 <p style={{ font: "600 17px/1.2 var(--font-sans)", letterSpacing: "-.01em", margin: 0, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
                   {goalTitle(goal)}
                 </p>
-                <span className="font-mono" style={{ fontSize: 12.5, color: "var(--inchiostro-70)", flex: "none" }}>
+                <span className="font-mono" style={{ fontSize: 12.5, color: "var(--ink-2)", flex: "none" }}>
                   {countdownLabel(goal)}
                 </span>
               </div>
 
-              <p className="font-mono" style={{ fontSize: 12.5, color: "var(--inchiostro-50)", margin: "6px 0 0" }}>
+              <p className="font-mono" style={{ fontSize: 12.5, color: "var(--ink-3)", margin: "6px 0 0" }}>
                 {formatFullDate(goal.race_date)} · {distanceLabel(goal.distance_km)}
                 {goal.target_time_seconds != null && ` · ${formatTargetTime(goal.target_time_seconds)}`}
                 {pace != null && ` (${formatPaceSecPerKm(pace)}/km)`}
@@ -99,9 +99,9 @@ function PredictionStrip({ prediction }: { prediction: RacePredictionData }) {
     <div style={{ display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap", marginTop: 10, paddingTop: 10, borderTop: "1px solid rgba(0,0,0,0.07)" }}>
       {prediction.band && <StatusPill status={BAND_STATUS[prediction.band]}>{prediction.band_label}</StatusPill>}
       {predicted ? (
-        <span className="font-mono" style={{ fontSize: 12.5, color: "var(--inchiostro-70)" }}>previsto {predicted}</span>
+        <span className="font-mono" style={{ fontSize: 12.5, color: "var(--ink-2)" }}>previsto {predicted}</span>
       ) : (
-        <span style={{ fontSize: 12.5, color: "var(--inchiostro-50)" }}>Nessuna corsa recente da cui stimare il tempo</span>
+        <span style={{ fontSize: 12.5, color: "var(--ink-3)" }}>Nessuna corsa recente da cui stimare il tempo</span>
       )}
     </div>
   );
@@ -122,22 +122,22 @@ function MissingGoalCard({ sessions, animate, delayMs }: { sessions: number; ani
           whileTap={{ scale: 0.985 }}
           transition={{ type: "spring", stiffness: 400, damping: 25 }}
           style={{
-            background: "var(--sabbia)",
-            border: "1.5px dashed var(--inchiostro-35)",
+            background: "var(--surface-sunk)",
+            border: "1.5px dashed var(--ink-3)",
             borderRadius: "var(--radius-card)",
             padding: "16px 18px",
           }}
         >
           <div style={{ display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 10 }}>
             <div style={{ flex: 1, minWidth: 0 }}>
-              <span className="font-mono" style={{ fontSize: 12, color: "var(--inchiostro-50)" }}>
+              <span className="font-mono" style={{ fontSize: 12, color: "var(--ink-3)" }}>
                 manca l&apos;obiettivo
               </span>
 
               <div style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 7 }}>
                 <div style={{ flex: 1, minWidth: 0 }}>
                   <p style={{ font: "600 17px/1.2 var(--font-sans)", letterSpacing: "-.01em", margin: 0 }}>Per che gara ti alleni?</p>
-                  <p className="font-serif-italic" style={{ fontSize: 14.5, color: "var(--inchiostro-70)", margin: "6px 0 0", lineHeight: 1.35 }}>
+                  <p className="font-serif-italic" style={{ fontSize: 14.5, color: "var(--ink-2)", margin: "6px 0 0", lineHeight: 1.35 }}>
                     Hai <span className="font-mono" style={{ fontSize: 13.5, fontStyle: "normal" }}>{sessions}</span>{" "}
                     {sessions === 1 ? "seduta" : "sedute"} davanti. Dimmi la gara e rileggo quelle che hai già, per capire se ti ci portano.
                   </p>

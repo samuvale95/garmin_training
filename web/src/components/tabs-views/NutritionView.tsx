@@ -8,12 +8,11 @@ import { safeReturnHref } from "@/lib/navigation";
 import { Skeleton } from "@/components/motion/primitives";
 import { EmptyState, RowLink } from "@/components/ui";
 import { ChevronLeft, ChevronRight, PencilIcon, CameraIcon, UtensilsIcon } from "@/components/Icons";
-import { FuelCorrectionSheet, PortionPicker, macroAtPortion } from "@/components/FuelCorrectionSheet";
+import { FuelCorrectionSheet } from "@/components/FuelCorrectionSheet";
 import { DayEnergyCard } from "@/components/DayEnergyCard";
 import { MealList } from "@/components/FuelBlocks";
 import { FuelDayPlan } from "@/components/FuelDayPlan";
 import { useTrainingSlot } from "@/lib/trainingHabits";
-import { FuelReminderCard } from "@/components/FuelReminderCard";
 import { useMountOnce } from "@/lib/motion";
 import { formatFullDate } from "@/lib/format";
 import { useCalendarAccess } from "@/lib/guards";
@@ -32,7 +31,6 @@ import {
   useFuelTargetsForDates,
   useLogPhoto,
   useRefreshServerData,
-  useUpdateEntry,
   useWorkouts,
 } from "@/lib/queries";
 import { usePassoStore } from "@/lib/store";

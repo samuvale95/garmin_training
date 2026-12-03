@@ -16,11 +16,11 @@ function initials(name: string | undefined | null): string {
  * than at random per render, so it stays the same face every time the app opens
  * instead of reshuffling under the user. */
 const PLACEHOLDERS = [
-  { letter: "P", background: "var(--sabbia-chip)", color: "var(--inchiostro)" },
-  { letter: "A", background: "var(--crema-card)", color: "var(--inchiostro-70)" },
-  { letter: "S", background: "var(--verde)", color: "var(--verde-testo)" },
-  { letter: "R", background: "var(--azzurro)", color: "var(--azzurro-testo)" },
-  { letter: "P", background: "var(--sabbia)", color: "var(--inchiostro)" },
+  { letter: "P", background: "var(--surface-sunk)", color: "var(--ink)" },
+  { letter: "A", background: "var(--surface)", color: "var(--ink-2)" },
+  { letter: "S", background: "var(--ok-soft)", color: "var(--ok-ink)" },
+  { letter: "R", background: "var(--info-soft)", color: "var(--info-ink)" },
+  { letter: "P", background: "var(--surface-sunk)", color: "var(--ink)" },
 ];
 
 function placeholderFor(seed: string) {
@@ -70,7 +70,7 @@ export function Avatar({ size = 36, withStatusBadge = false }: { size?: number; 
   };
 
   const content = imageUrl && imageUrl !== failedUrl ? (
-    <div aria-hidden="true" style={{ ...frame, background: "var(--sabbia-scura)" }}>
+    <div aria-hidden="true" style={{ ...frame, background: "var(--line-strong)" }}>
       {/* eslint-disable-next-line @next/next/no-img-element -- remote CDN host, see above */}
       <img
         src={imageUrl}
@@ -86,10 +86,10 @@ export function Avatar({ size = 36, withStatusBadge = false }: { size?: number; 
       aria-hidden="true"
       style={{
         ...frame,
-        background: placeholder ? placeholder.background : "var(--sabbia-scura)",
+        background: placeholder ? placeholder.background : "var(--line-strong)",
         fontSize: Math.round(size * (placeholder ? 0.5 : 0.38)),
         fontWeight: 600,
-        color: placeholder ? placeholder.color : "var(--inchiostro-70)",
+        color: placeholder ? placeholder.color : "var(--ink-2)",
         lineHeight: 1,
       }}
     >
@@ -112,8 +112,8 @@ export function Avatar({ size = 36, withStatusBadge = false }: { size?: number; 
             width: 10,
             height: 10,
             borderRadius: "50%",
-            background: "var(--corallo)",
-            border: "2px solid var(--crema)",
+            background: "var(--accent-mark)",
+            border: "2px solid var(--bg)",
           }}
         />
       )}

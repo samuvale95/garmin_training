@@ -47,15 +47,15 @@ export function WeekStrip({ currentDateKey, sessions, active = true }: WeekStrip
     <SlideUp active={active} delayMs={160} style={{ marginTop: 14 }}>
       <div
         style={{
-          background: "var(--crema-card)",
-          border: "var(--border-airbnb)",
-          boxShadow: "var(--shadow-airbnb-subtle)",
+          background: "var(--surface)",
+          border: "var(--border-subtle)",
+          boxShadow: "none",
           borderRadius: "var(--radius-card)",
           padding: "12px 10px",
         }}
       >
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10, padding: "0 4px" }}>
-          <span style={{ fontSize: 12, fontWeight: 600, color: "var(--inchiostro-50)", }}>
+          <span style={{ fontSize: 12, fontWeight: 600, color: "var(--ink-3)", }}>
             Questa Settimana
           </span>
           <Link data-track="week-strip.week"
@@ -63,7 +63,7 @@ export function WeekStrip({ currentDateKey, sessions, active = true }: WeekStrip
             style={{
               fontSize: 12,
               fontWeight: 600,
-              color: "var(--corallo)",
+              color: "var(--accent-mark)",
               textDecoration: "none",
             }}
           >
@@ -88,8 +88,8 @@ export function WeekStrip({ currentDateKey, sessions, active = true }: WeekStrip
                     alignItems: "center",
                     padding: "7px 2px 6px",
                     borderRadius: 12,
-                    background: item.isToday ? "var(--inchiostro)" : "transparent",
-                    color: item.isToday ? "var(--crema)" : "var(--inchiostro)",
+                    background: item.isToday ? "var(--ink)" : "transparent",
+                    color: item.isToday ? "var(--bg)" : "var(--ink)",
                     border: item.isToday ? "none" : "1px solid transparent",
                     position: "relative",
                   }}
@@ -109,7 +109,7 @@ export function WeekStrip({ currentDateKey, sessions, active = true }: WeekStrip
                           width: 4,
                           height: 4,
                           borderRadius: "50%",
-                          background: item.isToday ? "rgba(255,255,255,0.3)" : "var(--sabbia-chip)",
+                          background: item.isToday ? "rgba(255,255,255,0.3)" : "var(--surface-sunk)",
                         }}
                       />
                     ) : item.daySessions.length > 1 ? (
@@ -122,7 +122,7 @@ export function WeekStrip({ currentDateKey, sessions, active = true }: WeekStrip
                               width: 5,
                               height: 5,
                               borderRadius: "50%",
-                              background: item.isToday ? "var(--corallo)" : sVisual.background,
+                              background: item.isToday ? "var(--accent-mark)" : sVisual.background,
                             }}
                           />
                         );
@@ -133,8 +133,8 @@ export function WeekStrip({ currentDateKey, sessions, active = true }: WeekStrip
                           width: 6,
                           height: 6,
                           borderRadius: "50%",
-                          background: item.isToday ? "var(--corallo)" : visual.background,
-                          boxShadow: item.isToday ? "0 0 6px var(--corallo)" : "none",
+                          background: item.isToday ? "var(--accent-mark)" : visual.background,
+                          boxShadow: item.isToday ? "0 0 6px var(--accent-mark)" : "none",
                         }}
                       />
                     )}
@@ -151,7 +151,7 @@ export function WeekStrip({ currentDateKey, sessions, active = true }: WeekStrip
                         ? "rgba(255,255,255,0.8)"
                         : item.isRest
                           ? "var(--ink-3)"
-                          : "var(--inchiostro-70)",
+                          : "var(--ink-2)",
                     }}
                   >
                     {item.km > 0 ? `${item.km.toFixed(0)}k` : item.duration > 0 ? `${Math.round(item.duration)}'` : "—"}

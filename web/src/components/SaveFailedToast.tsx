@@ -31,8 +31,8 @@ export function SaveFailedToast() {
         right: 16,
         bottom: "calc(env(safe-area-inset-bottom, 0px) + 92px)",
         zIndex: 70,
-        background: "var(--rosso-forte)",
-        color: "#fff",
+        background: "var(--danger)",
+        color: "var(--ink-inverse)",
         borderRadius: "var(--radius-card)",
         padding: "12px 14px",
         fontSize: 13.5,
@@ -40,7 +40,7 @@ export function SaveFailedToast() {
         display: "flex",
         alignItems: "center",
         gap: 12,
-        boxShadow: "var(--shadow-airbnb-floating)",
+        boxShadow: "var(--shadow-float)",
       }}
     >
       <span style={{ flex: 1 }}>La modifica non è stata salvata. Controlla la connessione e riprova.</span>

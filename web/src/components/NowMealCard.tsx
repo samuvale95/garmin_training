@@ -56,7 +56,7 @@ export function NowMealCard({
     badge = meal.role === "pre" ? "prima dell'allenamento" : meal.role === "post" ? "recupero" : null;
   }
 
-  const muted = dark ? "var(--inchiostro-su-scuro)" : "var(--inchiostro-50)";
+  const muted = dark ? "var(--ink-on-dark-muted)" : "var(--ink-3)";
 
   return (
     <SlideUp
@@ -64,11 +64,11 @@ export function NowMealCard({
       delayMs={delayMs}
       style={{
         marginTop: 12,
-        background: dark ? "var(--inchiostro)" : "var(--crema-card)",
-        color: dark ? "var(--crema)" : "var(--inchiostro)",
-        border: dark ? "none" : "var(--border-airbnb)",
+        background: dark ? "var(--surface-dark)" : "var(--surface)",
+        color: dark ? "var(--ink-on-dark)" : "var(--ink)",
+        border: dark ? "none" : "var(--border-subtle)",
         borderRadius: "var(--radius-card)",
-        boxShadow: dark ? "var(--shadow-airbnb-card)" : "var(--shadow-airbnb-subtle)",
+        boxShadow: dark ? "var(--shadow-1)" : "none",
         overflow: "hidden",
       }}
     >
@@ -81,13 +81,13 @@ export function NowMealCard({
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
           <span
             className="font-mono"
-            style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 700, color: dark ? "#ff8fa6" : "var(--corallo-accent)" }}
+            style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, fontWeight: 700, color: dark ? "var(--accent-on-dark)" : "var(--accent)" }}
           >
             {urgent && <span aria-hidden="true" style={{ width: 6, height: 6, borderRadius: "50%", background: "currentColor" }} />}
             {overline}
           </span>
           {badge && (
-            <span style={{ fontSize: 12, fontWeight: 700, background: "var(--corallo-accent)", color: "#fff", borderRadius: "var(--radius-pill)", padding: "2px 9px", whiteSpace: "nowrap" }}>
+            <span style={{ fontSize: 12, fontWeight: 700, background: "var(--accent-solid)", color: "var(--ink-on-dark)", borderRadius: "var(--radius-pill)", padding: "2px 9px", whiteSpace: "nowrap" }}>
               {badge}
             </span>
           )}
@@ -96,7 +96,7 @@ export function NowMealCard({
           <p style={{ fontSize: 18, fontWeight: 700, letterSpacing: "-.015em", margin: 0 }}>{capitalize(title)}</p>
           <ChevronRight size={16} style={{ color: muted, flex: "none" }} />
         </div>
-        {body && <p style={{ fontSize: 14, lineHeight: 1.4, fontWeight: 500, color: dark ? "var(--crema)" : "var(--inchiostro-70)", margin: "4px 0 0" }}>{body}</p>}
+        {body && <p style={{ fontSize: 14, lineHeight: 1.4, fontWeight: 500, color: dark ? "var(--ink-on-dark)" : "var(--ink-2)", margin: "4px 0 0" }}>{body}</p>}
       </Link>
       {moment.kind === "meal" && (
         <button
@@ -111,8 +111,8 @@ export function NowMealCard({
             width: "100%",
             background: "none",
             border: "none",
-            borderTop: dark ? "1px solid rgba(255,255,255,.12)" : "1px solid var(--sabbia-bordo)",
-            color: dark ? "var(--crema)" : "var(--inchiostro)",
+            borderTop: dark ? "1px solid rgba(255,255,255,.12)" : "1px solid var(--line)",
+            color: dark ? "var(--bg)" : "var(--ink)",
             padding: "10px 16px",
             fontSize: 13,
             fontWeight: 600,

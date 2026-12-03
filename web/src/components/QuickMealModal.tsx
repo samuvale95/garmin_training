@@ -1,12 +1,13 @@
 "use client";
 
 import { dis } from "@/lib/disabled";
-import { useState, useRef, useEffect, type ChangeEvent } from "react";
+import { useState, useRef, type ChangeEvent } from "react";
 import { useModalTracking } from "@/lib/useTracking";
-import { motion, AnimatePresence } from "framer-motion";
-import { CloseIcon, PlusIcon, LightningIcon, PencilIcon, CameraIcon, CheckIcon, UtensilsIcon } from "@/components/Icons";
+import { motion } from "framer-motion";
+import { CloseIcon, LightningIcon, PencilIcon, CameraIcon, CheckIcon, UtensilsIcon } from "@/components/Icons";
 import { PortionPicker } from "@/components/FuelCorrectionSheet";
-import { useAddManualEntry, useDescribeMeal, useLogPhoto, useAthleteLevel } from "@/lib/queries";
+import { ModalDialog } from "@/components/ModalDialog";
+import { useAddManualEntry, useDescribeMeal, useLogPhoto } from "@/lib/queries";
 import { toDateKey } from "@/lib/sessionVisuals";
 import { LogDayPicker, defaultLogDay, logDateKey, type LogDay } from "@/components/LogDayPicker";
 
@@ -27,12 +28,15 @@ const COMMON_RUNNER_SNACKS = [
   { name: "Datteri (3pz)", carbs: 30, protein: 1, fat: 0, kcal: 125, portion: "3 datteri (45g)" },
 ];
 
-export function QuickMealModal({
-  isOpen,
+export function QuickMealModal(props: QuickMealModalProps) {
+  useModalTracking("quick_meal", props.isOpen);
+  if (!props.isOpen) return null;
+  return <QuickMealModalInner {...props} />;
+}
+
+function QuickMealModalInner({
   onClose,
   todayDateKey,
-  defaultMealName,
-  defaultCarbGrams,
 }: QuickMealModalProps) {
   const todayKey = todayDateKey ?? toDateKey(new Date());
   // Which day the meal goes to: after midnight a late dinner still belongs to yesterday.
@@ -49,24 +53,6 @@ export function QuickMealModal({
   const addManual = useAddManualEntry();
   const describeMeal = useDescribeMeal();
   const logPhoto = useLogPhoto();
-  const athleteLevel = useAthleteLevel();
-
-  useModalTracking("quick_meal", isOpen);
-
-  // Reset when opened
-  useEffect(() => {
-    if (isOpen) {
-      setLogDay(defaultLogDay());
-      setMode("preset");
-      setTextInput("");
-      setSelectedPreset(null);
-      setPortion(1.0);
-      setSaving(false);
-      setSuccess(false);
-    }
-  }, [isOpen]);
-
-  if (!isOpen) return null;
 
   const handleSelectPreset = (preset: typeof COMMON_RUNNER_SNACKS[0]) => {
     setSelectedPreset(preset);
@@ -138,54 +124,46 @@ export function QuickMealModal({
   };
 
   return (
-    <AnimatePresence>
-      <div
+    <ModalDialog
+      open={true}
+      onClose={onClose}
+      ariaLabel="Registra pasto o snack"
+      variant="sheet"
+      zIndex={1000}
+    >
+      <motion.div
+        initial={{ y: "100%", opacity: 0.5 }}
+        animate={{ y: 0, opacity: 1 }}
+        transition={{ type: "spring", damping: 28, stiffness: 350 }}
         style={{
-          position: "fixed",
-          inset: 0,
-          zIndex: 1000,
-          display: "flex",
-          alignItems: "flex-end",
-          justifyContent: "center",
-          background: "rgba(18, 16, 14, 0.45)",
-          backdropFilter: "blur(6px)",
-          WebkitBackdropFilter: "blur(6px)",
+          width: "100%",
+          maxWidth: 480,
+          background: "var(--surface)",
+          borderTopLeftRadius: 28,
+          borderTopRightRadius: 28,
+          padding: "20px 20px 32px",
+          boxShadow: "0 -8px 30px rgba(0,0,0,0.18)",
+          borderTop: "var(--border-subtle)",
+          boxSizing: "border-box",
+          maxHeight: "90vh",
+          overflowY: "auto",
         }}
-        onClick={onClose}
       >
-        <motion.div
-          initial={{ y: "100%", opacity: 0.5 }}
-          animate={{ y: 0, opacity: 1 }}
-          exit={{ y: "100%", opacity: 0 }}
-          transition={{ type: "spring", damping: 28, stiffness: 350 }}
-          onClick={(e) => e.stopPropagation()}
-          style={{
-            width: "100%",
-            maxWidth: 480,
-            background: "var(--crema-card)",
-            borderTopLeftRadius: 28,
-            borderTopRightRadius: 28,
-            padding: "20px 20px 32px",
-            boxShadow: "0 -8px 30px rgba(0,0,0,0.18)",
-            borderTop: "var(--border-airbnb)",
-            boxSizing: "border-box",
-            maxHeight: "90vh",
-            overflowY: "auto",
-          }}
-        >
           {/* Header */}
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 16 }}>
             <div>
-              <p className="font-mono" style={{ fontSize: 12, color: "var(--inchiostro-50)", margin: 0 }}>
+              <p className="font-mono" style={{ fontSize: 12, color: "var(--ink-3)", margin: 0 }}>
                 1-tap quick log
               </p>
               <h2 style={{ font: "600 20px/1.2 var(--font-sans)", margin: "4px 0 0" }}><UtensilsIcon className="heading-symbol" aria-hidden="true" />Registra Pasto o Snack</h2>
             </div>
             <button data-track="quick-meal-modal.onclose"
+              type="button"
+              aria-label="Chiudi"
               onClick={onClose}
               className="tap-target"
               style={{
-                background: "var(--sabbia)",
+                background: "var(--surface-sunk)",
                 border: "none",
                 borderRadius: "50%",
                 width: 32,
@@ -194,7 +172,7 @@ export function QuickMealModal({
                 alignItems: "center",
                 justifyContent: "center",
                 cursor: "pointer",
-                color: "var(--inchiostro-70)",
+                color: "var(--ink-2)",
               }}
             >
               <CloseIcon size={14} />
@@ -206,14 +184,14 @@ export function QuickMealModal({
           </div>
 
           {/* Mode Switcher */}
-          <div style={{ display: "flex", background: "var(--sabbia)", padding: 3, borderRadius: 14, marginBottom: 18 }}>
+          <div style={{ display: "flex", background: "var(--surface-sunk)", padding: 3, borderRadius: 14, marginBottom: 18 }}>
             <button data-track="quick-meal-modal.button"
               onClick={() => { setMode("preset"); setSelectedPreset(null); }}
               style={{
                 flex: 1,
                 border: "none",
-                background: mode === "preset" ? "var(--crema-card)" : "transparent",
-                color: mode === "preset" ? "var(--inchiostro)" : "var(--inchiostro-50)",
+                background: mode === "preset" ? "var(--surface)" : "transparent",
+                color: mode === "preset" ? "var(--ink)" : "var(--ink-3)",
                 fontWeight: mode === "preset" ? 600 : 500,
                 fontSize: 13,
                 padding: "8px 0",
@@ -235,8 +213,8 @@ export function QuickMealModal({
               style={{
                 flex: 1,
                 border: "none",
-                background: mode === "text" ? "var(--crema-card)" : "transparent",
-                color: mode === "text" ? "var(--inchiostro)" : "var(--inchiostro-50)",
+                background: mode === "text" ? "var(--surface)" : "transparent",
+                color: mode === "text" ? "var(--ink)" : "var(--ink-3)",
                 fontWeight: mode === "text" ? 600 : 500,
                 fontSize: 13,
                 padding: "8px 0",
@@ -261,8 +239,8 @@ export function QuickMealModal({
               style={{
                 flex: 1,
                 border: "none",
-                background: mode === "photo" ? "var(--crema-card)" : "transparent",
-                color: mode === "photo" ? "var(--inchiostro)" : "var(--inchiostro-50)",
+                background: mode === "photo" ? "var(--surface)" : "transparent",
+                color: mode === "photo" ? "var(--ink)" : "var(--ink-3)",
                 fontWeight: mode === "photo" ? 600 : 500,
                 fontSize: 13,
                 padding: "8px 0",
@@ -302,7 +280,7 @@ export function QuickMealModal({
                       onClick={() => handleSelectPreset(snack)}
                       style={{
                         background: "var(--bg)",
-                        border: "var(--border-airbnb)",
+                        border: "var(--border-subtle)",
                         borderRadius: 16,
                         padding: "12px 14px",
                         textAlign: "left",
@@ -312,14 +290,14 @@ export function QuickMealModal({
                         gap: 4,
                       }}
                     >
-                      <span style={{ font: "600 13.5px var(--font-sans)", color: "var(--inchiostro)" }}>
+                      <span style={{ font: "600 13.5px var(--font-sans)", color: "var(--ink)" }}>
                         {snack.name}
                       </span>
                       <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-                        <span className="font-mono" style={{ fontSize: 12, color: "var(--corallo-accent)", fontWeight: 600 }}>
+                        <span className="font-mono" style={{ fontSize: 12, color: "var(--accent)", fontWeight: 600 }}>
                           {snack.carbs}g carbo
                         </span>
-                        <span className="font-mono" style={{ fontSize: 12, color: "var(--inchiostro-50)" }}>
+                        <span className="font-mono" style={{ fontSize: 12, color: "var(--ink-3)" }}>
                           {snack.kcal} kcal
                         </span>
                       </div>
@@ -327,11 +305,11 @@ export function QuickMealModal({
                   ))}
                 </div>
               ) : (
-                <div style={{ background: "var(--bg)", borderRadius: 18, padding: 16, border: "var(--border-airbnb)" }}>
+                <div style={{ background: "var(--bg)", borderRadius: 18, padding: 16, border: "var(--border-subtle)" }}>
                   <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 12 }}>
                     <div>
                       <p style={{ font: "600 16px var(--font-sans)", margin: 0 }}>{selectedPreset.name}</p>
-                      <p className="font-mono" style={{ fontSize: 12, color: "var(--inchiostro-50)", margin: "2px 0 0" }}>
+                      <p className="font-mono" style={{ fontSize: 12, color: "var(--ink-3)", margin: "2px 0 0" }}>
                         Base: {selectedPreset.portion}
                       </p>
                     </div>
@@ -341,7 +319,7 @@ export function QuickMealModal({
                         background: "none",
                         border: "none",
                         fontSize: 12.5,
-                        color: "var(--inchiostro-70)",
+                        color: "var(--ink-2)",
                         textDecoration: "underline",
                         cursor: "pointer",
                       }}
@@ -364,30 +342,30 @@ export function QuickMealModal({
                         style={{
                           display: "flex",
                           justifyContent: "space-around",
-                          background: "var(--crema-card)",
+                          background: "var(--surface)",
                           borderRadius: 14,
                           padding: "10px 8px",
                           marginBottom: 16,
-                          border: "var(--border-airbnb)",
+                          border: "var(--border-subtle)",
                         }}
                       >
                         <div style={{ textAlign: "center" }}>
-                          <span className="font-mono" style={{ fontSize: 15, fontWeight: 700, color: "var(--corallo)" }}>
+                          <span className="font-mono" style={{ fontSize: 15, fontWeight: 700, color: "var(--accent-mark)" }}>
                             {carbs}g
                           </span>
-                          <span style={{ display: "block", fontSize: 12, color: "var(--inchiostro-50)" }}>Carbo</span>
+                          <span style={{ display: "block", fontSize: 12, color: "var(--ink-3)" }}>Carbo</span>
                         </div>
                         <div style={{ textAlign: "center" }}>
                           <span className="font-mono" style={{ fontSize: 15, fontWeight: 600 }}>
                             {protein}g
                           </span>
-                          <span style={{ display: "block", fontSize: 12, color: "var(--inchiostro-50)" }}>Proteine</span>
+                          <span style={{ display: "block", fontSize: 12, color: "var(--ink-3)" }}>Proteine</span>
                         </div>
                         <div style={{ textAlign: "center" }}>
                           <span className="font-mono" style={{ fontSize: 15, fontWeight: 600 }}>
                             {kcal}
                           </span>
-                          <span style={{ display: "block", fontSize: 12, color: "var(--inchiostro-50)" }}>kcal</span>
+                          <span style={{ display: "block", fontSize: 12, color: "var(--ink-3)" }}>kcal</span>
                         </div>
                       </div>
                     );
@@ -403,8 +381,8 @@ export function QuickMealModal({
                       gap: 6,
                       width: "100%",
                       padding: 13,
-                      background: success ? "var(--verde)" : "var(--corallo)",
-                      color: success ? "var(--verde-testo)" : "var(--corallo-testo)",
+                      background: success ? "var(--ok-soft)" : "var(--accent-mark)",
+                      color: success ? "var(--ok-ink)" : "var(--accent-ink)",
                       border: "none",
                       borderRadius: 14,
                       fontWeight: 600,
@@ -431,7 +409,7 @@ export function QuickMealModal({
           {/* Mode 2: Free Text Description */}
           {mode === "text" && (
             <div>
-              <p style={{ fontSize: 13, color: "var(--inchiostro-70)", margin: "0 0 10px" }}>
+              <p style={{ fontSize: 13, color: "var(--ink-2)", margin: "0 0 10px" }}>
                 Descrivi cosa hai mangiato (es. <em>&quot;1 piatto di pasta al pomodoro e 1 mela&quot;</em>):
               </p>
               <textarea
@@ -443,7 +421,7 @@ export function QuickMealModal({
                   width: "100%",
                   boxSizing: "border-box",
                   borderRadius: 14,
-                  border: "var(--border-airbnb)",
+                  border: "var(--border-subtle)",
                   padding: 12,
                   fontSize: 14,
                   background: "var(--bg)",
@@ -462,8 +440,8 @@ export function QuickMealModal({
                   gap: 6,
                   width: "100%",
                   padding: 13,
-                  background: success ? "var(--verde)" : "var(--inchiostro)",
-                  color: success ? "var(--verde-testo)" : "var(--crema)",
+                  background: success ? "var(--ok-soft)" : "var(--ink)",
+                  color: success ? "var(--ok-ink)" : "var(--bg)",
                   border: "none",
                   borderRadius: 14,
                   fontWeight: 600,
@@ -488,7 +466,7 @@ export function QuickMealModal({
           {/* Mode 3: Photo Mode Fallback */}
           {mode === "photo" && (
             <div style={{ textAlign: "center", padding: "18px 0" }}>
-              <p style={{ fontSize: 14, color: "var(--inchiostro-70)", margin: "0 0 14px" }}>
+              <p style={{ fontSize: 14, color: "var(--ink-2)", margin: "0 0 14px" }}>
                 Scatta o seleziona una foto del piatto per la stima automatica.
               </p>
               <button data-track="quick-meal-modal.fileinputref-current"
@@ -496,8 +474,8 @@ export function QuickMealModal({
                 onClick={() => fileInputRef.current?.click()}
                 style={{
                   padding: "12px 24px",
-                  background: "var(--corallo)",
-                  color: "var(--corallo-testo)",
+                  background: "var(--accent-mark)",
+                  color: "var(--accent-ink)",
                   border: "none",
                   borderRadius: 14,
                   fontWeight: 600,
@@ -514,7 +492,6 @@ export function QuickMealModal({
             </div>
           )}
         </motion.div>
-      </div>
-    </AnimatePresence>
+    </ModalDialog>
   );
 }

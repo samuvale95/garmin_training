@@ -91,9 +91,9 @@ function GoalsContent() {
 }
 
 function GoalCard({goal,programs,onEdit}:{goal:TrainingGoal;programs:Array<{id:string;name:string}>;onEdit:()=>void}){
-  const query=useGoalEvaluations(goal.id),evaluate=useEvaluateGoal(),save=useSaveTrainingGoal(),del=useDeleteTrainingGoal();
+  useGoalEvaluations(goal.id);
+  const evaluate=useEvaluateGoal(),save=useSaveTrainingGoal(),del=useDeleteTrainingGoal();
   const { reduced } = useMotionEnabled();
-  const[showHistory,setShowHistory]=useState(false);
   const[confirmDelete,setConfirmDelete]=useState(false);
 
   return (
@@ -197,7 +197,7 @@ function GoalCard({goal,programs,onEdit}:{goal:TrainingGoal;programs:Array<{id:s
           <div className="ux-actions">
             <button
               className="ux-button"
-              style={{background:"var(--rosso-avviso)",color:"#fff"}}
+              style={{background:"var(--danger)",color:"var(--ink-inverse)"}}
               {...dis(del.isPending,"in_caricamento")}
               onClick={()=>{del.mutate(goal.id);setConfirmDelete(false);}}
             >
@@ -211,24 +211,6 @@ function GoalCard({goal,programs,onEdit}:{goal:TrainingGoal;programs:Array<{id:s
       {(evaluate.isError||save.isError||del.isError)&&<p role="alert" className="ux-error">{(evaluate.error??save.error??del.error)?.message}</p>}
     </motion.article>
   );
-}
-function evaluationText(value:unknown):string{
- if(value==null)return "Dati non ancora disponibili.";
- if(typeof value==="string")return STATES[value]??value;
- if(typeof value!=="object")return String(value);
- const v=value as Record<string,unknown>;
- if(typeof v.summary==="string")return v.summary;
- if(typeof v.message==="string")return `${v.message}${typeof v.planned_sessions==="number"?` · ${v.planned_sessions} sedute pianificate`:""}${typeof v.recorded_activities==="number"?` · ${v.recorded_activities} attività registrate`:""}`;
- if(Array.isArray(v.missing_data))return v.missing_data.length?v.missing_data.map(String).join(" · "):"Nessun limite dei dati segnalato.";
- if(Array.isArray(v.evidence)){
-   const prediction=v.evidence.find((item:unknown)=>item&&typeof item==="object"&&(item as Record<string,unknown>).metric==="race_prediction") as Record<string,unknown>|undefined;
-   const assessment=prediction?.assessment as Record<string,unknown>|undefined;
-   if(assessment&&typeof assessment.headline==="string")return assessment.headline;
-   const frequency=v.evidence.find((item:unknown)=>item&&typeof item==="object"&&(item as Record<string,unknown>).metric==="sessions_per_week") as Record<string,unknown>|undefined;
-   if(frequency&&typeof frequency.value==="number")return `${frequency.value} sedute a settimana nel periodo osservato · ${STATES[String(v.status)]??v.status}`;
-   return STATES[String(v.status)]??"Non valutabile con i dati disponibili.";
- }
- return STATES[String(v.status)]??"Dati non ancora disponibili.";
 }
 
 export default function GoalsPage(){return <Suspense fallback={<Skeleton height={150}/>}><GoalsContent/></Suspense>;}

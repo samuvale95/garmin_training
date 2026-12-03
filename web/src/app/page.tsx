@@ -76,13 +76,13 @@ export default function EntryPage() {
           style={{
             position: "absolute",
             inset: 0,
-            background: "var(--corallo)",
-            borderRadius: "var(--radius-card-lg)",
+            background: "var(--accent-mark)",
+            borderRadius: "var(--radius-hero)",
             overflow: "hidden",
             padding: "20px 22px",
           }}
         >
-          <p style={{ font: "600 16px/1.3 var(--font-sans)", color: "var(--corallo-testo)", margin: 0, maxWidth: 145, position: "relative", zIndex: 2 }}>
+          <p style={{ font: "600 16px/1.3 var(--font-sans)", color: "var(--accent-ink)", margin: 0, maxWidth: 145, position: "relative", zIndex: 2 }}>
             Un piano che segue i tuoi allenamenti.
           </p>
           <Illustration name="corsa" width={130} height={145} right={8} bottom={0} active={animate} delayMs={900} priority />

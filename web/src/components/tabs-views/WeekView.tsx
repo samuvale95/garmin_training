@@ -27,9 +27,9 @@ import {
   useWeekWorkouts,
 } from "@/lib/queries";
 import { SkeletonDayCards } from "@/components/skeletons";
-import { sessionDistanceKm, sessionDurationMinutes, shiftDateKey, toDateKey, weekBounds, weekOffsetFromToday } from "@/lib/sessionVisuals";
+import { sessionDistanceKm, sessionDurationMinutes, toDateKey, weekBounds, weekOffsetFromToday } from "@/lib/sessionVisuals";
 import type { TrainingSession } from "@/lib/types";
-import { capitalize, formatMinutes, formatShortDate } from "@/lib/format";
+import { formatMinutes, formatShortDate } from "@/lib/format";
 import { useScreenReady } from "@/lib/useScreenReady";
 
 function formatWeekRange(start: Date, end: Date): string {
@@ -78,7 +78,7 @@ export function WeekPageContent() {
   // calendar -- only fetched (and only shown) when there's both a plan to compare
   // against and a live Garmin connection to pull completed activities from.
   const showProgress = !liveMode && access.garminConnected;
-  const activitiesQuery = useActivities(startKey, endKey, showProgress);
+  useActivities(startKey, endKey, showProgress);
   // Everything done this week, from the stored history (all sports, Strava-only too):
   // what falls outside the plan is shown in its day.
   const storedActivities = useStoredActivities(startKey, endKey, access.ready);
@@ -359,7 +359,7 @@ export function WeekPageContent() {
             className="btn"
             data-size="sm"
             onClick={() => setShowManualModal(true)}
-            style={{ fontSize: 12, padding: "4px 10px", borderRadius: "var(--radius-pill)", margin: "0 8px 0 auto", background: "var(--crema, #FFF)", border: "1px solid var(--sabbia-bordo, #DDD)" }}
+            style={{ fontSize: "var(--text-xs)", borderRadius: "var(--radius-pill)", margin: "0 8px 0 auto", background: "var(--surface)", border: "1px solid var(--line)" }}
           >
             + Senza orologio
           </button>

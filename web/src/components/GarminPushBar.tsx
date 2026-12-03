@@ -35,7 +35,7 @@ export function GarminPushBar({
       {hasFailure ? (
         <div
           role="alert"
-          style={{ background: "var(--rosa-avviso)", borderRadius: "var(--radius-card)", padding: "12px 14px" }}
+          style={{ background: "var(--danger-soft)", borderRadius: "var(--radius-card)", padding: "12px 14px" }}
         >
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
             <StatusDot kind="error" size={8} />
@@ -43,7 +43,7 @@ export function GarminPushBar({
               type="button"
               data-track="today.push-failed-details"
               onClick={() => setOpen((o) => !o)}
-              style={{ all: "unset", cursor: "pointer", flex: 1, fontSize: 13.5, fontWeight: 650, color: "var(--rosso-testo)" }}
+              style={{ all: "unset", cursor: "pointer", flex: 1, fontSize: 13.5, fontWeight: 650, color: "var(--danger-ink)" }}
             >
               {error ? "Invio a Garmin Connect non riuscito" : failed.length === 1 ? "1 modifica non è arrivata su Garmin Connect" : `${failed.length} modifiche non sono arrivate su Garmin Connect`}
             </button>
@@ -59,7 +59,7 @@ export function GarminPushBar({
             </button>
           </div>
           {open && (
-            <ul style={{ margin: "8px 0 0", paddingLeft: 18, fontSize: 12.5, color: "var(--inchiostro-70)" }}>
+            <ul style={{ margin: "8px 0 0", paddingLeft: 18, fontSize: 12.5, color: "var(--ink-2)" }}>
               {error && <li>{error} Controlla il collegamento Garmin nelle impostazioni.</li>}
               {failed.map((s) => (
                 <li key={s.session_id}>
@@ -72,14 +72,14 @@ export function GarminPushBar({
       ) : sending ? (
         <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 4px" }}>
           <StatusDot kind="in_progress" size={7} />
-          <span style={{ fontSize: 12.5, color: "var(--inchiostro-70)" }}>
+          <span style={{ fontSize: 12.5, color: "var(--ink-2)" }}>
             Salvato in Passo · invio a Garmin Connect in corso{data.counts.pending ? ` · ${data.counts.pending} ${data.counts.pending === 1 ? "modifica" : "modifiche"}` : ""}…
           </span>
         </div>
       ) : data && data.counts.ok > 0 && !quietWhenOk ? (
         <Link href="/week" data-track="today.push-ok" style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 4px", textDecoration: "none" }}>
           <StatusDot kind="success" size={7} />
-          <span style={{ fontSize: 12, color: "var(--inchiostro-50)" }}>Garmin Connect aggiornato: {data.counts.ok} sedute · sincronizza l&apos;orologio da Garmin Connect</span>
+          <span style={{ fontSize: 12, color: "var(--ink-3)" }}>Garmin Connect aggiornato: {data.counts.ok} sedute · sincronizza l&apos;orologio da Garmin Connect</span>
         </Link>
       ) : null}
     </SlideUp>

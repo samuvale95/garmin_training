@@ -35,17 +35,17 @@ export default function ConfirmDeletionsPage() {
   }
 
   return (
-    <div style={{ minHeight: "100dvh", background: "var(--rosa-avviso)" }}>
+    <div style={{ minHeight: "100dvh", background: "var(--danger-soft)" }}>
       <div className="detail stack" style={{ minHeight: "100dvh", paddingTop: 24, paddingBottom: 24 }}>
         <div className="detail-head" style={{ justifyContent: "space-between" }}>
           <div className="detail-head-start" style={{ gap: 10 }}>
-            <PageHeader backHref="/diff" color="var(--rosso-forte)" />
-            <BrandMark height={22} color="var(--rosso-forte)" forceStatic stillZone />
+            <PageHeader backHref="/diff" color="var(--danger)" />
+            <BrandMark height={22} color="var(--danger)" forceStatic stillZone />
           </div>
           <span className="badge" data-tone="danger">fermo · azione irreversibile</span>
         </div>
 
-        <h1 className="page-title" style={{ color: "var(--rosso-testo)", fontSize: 28 }}>
+        <h1 className="page-title" style={{ color: "var(--danger-ink)", fontSize: 28 }}>
           <ScreenSymbol className="heading-symbol" aria-hidden="true" />
           {changed.length > 0
             ? `${capitalize(numberToItalianWords(changed.length))} ${changed.length === 1 ? "sessione va" : "sessioni vanno"} cancellate`
@@ -76,7 +76,7 @@ export default function ConfirmDeletionsPage() {
               </p>
             </div>
 
-            <p className="font-serif-italic" style={{ fontSize: 15, color: "var(--rosso-testo)", margin: 0 }}>
+            <p className="font-serif-italic" style={{ fontSize: 15, color: "var(--danger-ink)", margin: 0 }}>
               Garmin non sa modificare un allenamento: per cambiarlo devo cancellarlo e ricrearlo. Se qualcosa va storto a metà, resti senza.
             </p>
 
@@ -86,9 +86,9 @@ export default function ConfirmDeletionsPage() {
               <PrimaryButton data-track="confirm-deletions.confirmrewrite"
                 state={startSync.isPending ? "loading" : "idle"}
                 onClick={confirmRewrite}
-                background="var(--rosso-forte)"
-                textColor="var(--crema)"
-                fillColor="var(--rosso-forte)"
+                background="var(--danger)"
+                textColor="var(--bg)"
+                fillColor="var(--danger)"
               >
                 <TrashIcon className="action-symbol" aria-hidden="true" />Cancella e ricrea
               </PrimaryButton>

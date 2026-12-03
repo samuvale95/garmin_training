@@ -109,11 +109,11 @@ export function PullToRefresh({ onRefresh, children }: PullToRefreshProps) {
       >
         <div
           style={{
-            background: "var(--crema-card)",
+            background: "var(--surface)",
             padding: "8px 14px",
             borderRadius: "var(--radius-pill)",
-            border: "var(--border-airbnb)",
-            boxShadow: "var(--shadow-airbnb)",
+            border: "var(--border-subtle)",
+            boxShadow: "var(--shadow-1)",
             display: "flex",
             alignItems: "center",
             gap: 8,
@@ -121,7 +121,7 @@ export function PullToRefresh({ onRefresh, children }: PullToRefreshProps) {
         >
           <BrandMark height={20} forceStatic={!refreshing} />
           {refreshing && (
-            <span style={{ fontSize: 12.5, fontWeight: 600, color: "var(--inchiostro-50)" }}>
+            <span style={{ fontSize: 12.5, fontWeight: 600, color: "var(--ink-3)" }}>
               Aggiornamento...
             </span>
           )}

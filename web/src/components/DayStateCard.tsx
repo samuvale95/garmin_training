@@ -9,10 +9,10 @@ import type { DayVerdict } from "@/lib/types";
  * screen reports a training decision, not a medical alarm, and a red card for a short
  * night would say something the data does not. */
 const STATE_STYLE: Record<string, { background: string; color: string; dot: "active" | "queued" | "in_progress" }> = {
-  pronto: { background: "var(--verde)", color: "var(--verde-testo)", dot: "active" },
-  cauto: { background: "var(--giallo)", color: "var(--giallo-testo)", dot: "queued" },
-  scarico: { background: "var(--corallo)", color: "var(--corallo-testo)", dot: "in_progress" },
-  sconosciuto: { background: "var(--sabbia)", color: "var(--inchiostro-70)", dot: "queued" },
+  pronto: { background: "var(--ok-soft)", color: "var(--ok-ink)", dot: "active" },
+  cauto: { background: "var(--warn-soft)", color: "var(--warn-ink)", dot: "queued" },
+  scarico: { background: "var(--accent-mark)", color: "var(--accent-ink)", dot: "in_progress" },
+  sconosciuto: { background: "var(--surface-sunk)", color: "var(--ink-2)", dot: "queued" },
 };
 
 const ACTION_LABEL: Record<string, string> = {
@@ -39,8 +39,8 @@ export function DayStateCard({ verdict, narrative, animate, delayMs = 0 }: { ver
           display: "block",
           background: style.background,
           color: style.color,
-          border: "var(--border-airbnb)",
-          boxShadow: "var(--shadow-airbnb-subtle)",
+          border: "var(--border-subtle)",
+          boxShadow: "none",
           borderRadius: "var(--radius-card)",
           padding: "15px 18px",
           textDecoration: "none",

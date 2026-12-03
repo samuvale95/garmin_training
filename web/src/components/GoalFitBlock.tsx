@@ -12,16 +12,16 @@ import type { GoalFit } from "@/lib/types";
  */
 
 const ALIGNMENT_STYLE: Record<string, { background: string; color: string; overline: string }> = {
-  "in linea": { background: "var(--verde)", color: "var(--verde-testo)", overline: "il piano ci porta" },
-  "da guardare": { background: "var(--giallo)", color: "var(--giallo-testo)", overline: "ci sta, con qualche se" },
-  "non arriva": { background: "var(--corallo)", color: "var(--corallo-testo)", overline: "il piano si ferma prima" },
-  "non valutabile": { background: "var(--sabbia)", color: "var(--inchiostro-70)", overline: "quello che riesco a vedere" },
+  "in linea": { background: "var(--ok-soft)", color: "var(--ok-ink)", overline: "il piano ci porta" },
+  "da guardare": { background: "var(--warn-soft)", color: "var(--warn-ink)", overline: "ci sta, con qualche se" },
+  "non arriva": { background: "var(--accent-mark)", color: "var(--accent-ink)", overline: "il piano si ferma prima" },
+  "non valutabile": { background: "var(--surface-sunk)", color: "var(--ink-2)", overline: "quello che riesco a vedere" },
 };
 
 const SEVERITY_STYLE: Record<string, { background: string; color: string; label: string }> = {
-  ok: { background: "var(--verde-chiaro)", color: "var(--verde-testo)", label: "ok" },
-  attenzione: { background: "var(--rosa-avviso)", color: "var(--rosso-testo)", label: "da guardare" },
-  sconosciuto: { background: "var(--sabbia-chip)", color: "var(--inchiostro-70)", label: "non lo so" },
+  ok: { background: "var(--ok-soft)", color: "var(--ok-ink)", label: "ok" },
+  attenzione: { background: "var(--danger-soft)", color: "var(--danger-ink)", label: "da guardare" },
+  sconosciuto: { background: "var(--surface-sunk)", color: "var(--ink-2)", label: "non lo so" },
 };
 
 function formatKm(km: number): string {
@@ -36,13 +36,13 @@ export function GoalFitBlock({ fit, narrative, animate, delayMs = 0 }: { fit: Go
       <SlideUp
         active={animate}
         delayMs={delayMs}
-        style={{ background: style.background, color: style.color, borderRadius: "var(--radius-card-lg)", padding: 20, marginTop: 12 }}
+        style={{ background: style.background, color: style.color, borderRadius: "var(--radius-hero)", padding: 20, marginTop: 12 }}
       >
         <p className="font-mono" style={{ fontSize: 12, opacity: 0.75, margin: 0 }}>
           {style.overline}
         </p>
         <p style={{ font: "600 19px/1.25 var(--font-sans)", letterSpacing: "-.01em", margin: "8px 0 0" }}>{fit.headline}</p>
-        <p className="font-serif-italic" style={{ fontSize: 15, lineHeight: 1.35, margin: "8px 0 0", color: style.color ?? "var(--crema)", opacity: 0.95 }}>
+        <p className="font-serif-italic" style={{ fontSize: 15, lineHeight: 1.35, margin: "8px 0 0", color: style.color ?? "var(--bg)", opacity: 0.95 }}>
           {narrative ?? "Ho riletto le sedute che hai già, da oggi alla gara."}
         </p>
 
@@ -76,7 +76,7 @@ export function GoalFitBlock({ fit, narrative, animate, delayMs = 0 }: { fit: Go
                 active={animate}
                 delayMs={delayMs + 80 + i * 50}
                 row
-                style={{ background: "var(--crema-card)", borderRadius: "var(--radius-row)", padding: "13px 16px" }}
+                style={{ background: "var(--surface)", borderRadius: "var(--radius-control)", padding: "13px 16px" }}
               >
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
                   <p style={{ fontWeight: 600, fontSize: 14.5, margin: 0 }}>{observation.label}</p>
@@ -84,7 +84,7 @@ export function GoalFitBlock({ fit, narrative, animate, delayMs = 0 }: { fit: Go
                     {severity.label}
                   </span>
                 </div>
-                <p className="font-mono" style={{ fontSize: 12.5, color: "var(--inchiostro-50)", margin: "5px 0 0", lineHeight: 1.4 }}>
+                <p className="font-mono" style={{ fontSize: 12.5, color: "var(--ink-3)", margin: "5px 0 0", lineHeight: 1.4 }}>
                   {observation.detail}
                 </p>
               </SlideUp>

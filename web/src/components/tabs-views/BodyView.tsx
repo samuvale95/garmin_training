@@ -228,7 +228,7 @@ function BodyTodaySections({
   if (!data?.has_overnight_data) {
     return (
       <>
-        <SlideUp active={animate} delayMs={150} style={{ background: "var(--sabbia)", borderRadius: "var(--radius-card-lg)", padding: 20, marginTop: 12 }}>
+        <SlideUp active={animate} delayMs={150} style={{ background: "var(--surface-sunk)", borderRadius: "var(--radius-hero)", padding: 20, marginTop: 12 }}>
           <p className="font-serif-italic" style={{ fontSize: 16, margin: 0 }}>
             I dati della notte non sono ancora disponibili. Puoi aggiornare i dati o controllare la connessione Garmin.
           </p>
@@ -254,8 +254,8 @@ function BodyTodaySections({
         <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
           <ProgressRing value={(score ?? 0) / 100} size={92} strokeWidth={9} trackColor="var(--surface-sunk)" color={tone.stroke}>
             <div style={{ textAlign: "center", lineHeight: 1 }}>
-              <p className="font-mono" style={{ fontSize: 26, fontWeight: 700, margin: 0, color: "var(--inchiostro)" }}>{score ?? "—"}</p>
-              <p className="font-mono" style={{ fontSize: 12, margin: "3px 0 0", color: "var(--inchiostro-50)" }}>su 100</p>
+              <p className="font-mono" style={{ fontSize: 26, fontWeight: 700, margin: 0, color: "var(--ink)" }}>{score ?? "—"}</p>
+              <p className="font-mono" style={{ fontSize: 12, margin: "3px 0 0", color: "var(--ink-3)" }}>su 100</p>
             </div>
           </ProgressRing>
           <div style={{ minWidth: 0, flex: 1 }}>
@@ -267,7 +267,7 @@ function BodyTodaySections({
               {readinessHeadline(status, focus)}
             </p>
             {data.readiness_message && (
-              <p style={{ fontSize: 13.5, color: "var(--inchiostro-70)", margin: "4px 0 0", lineHeight: 1.3 }}>{data.readiness_message}</p>
+              <p style={{ fontSize: 13.5, color: "var(--ink-2)", margin: "4px 0 0", lineHeight: 1.3 }}>{data.readiness_message}</p>
             )}
           </div>
         </div>
@@ -276,7 +276,7 @@ function BodyTodaySections({
           <div style={{ borderTop: "1px solid rgba(0,0,0,0.07)", marginTop: 14, paddingTop: 12 }}>
             {offSignals.length > 0 && (
               <>
-                <p style={{ fontSize: 12, fontWeight: 700, margin: "0 0 8px", color: "var(--inchiostro-70)" }}>Da tenere d&apos;occhio</p>
+                <p style={{ fontSize: 12, fontWeight: 700, margin: "0 0 8px", color: "var(--ink-2)" }}>Da tenere d&apos;occhio</p>
                 <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 6 }}>
                   {offSignals.map((s) => (
                     <SignalChip key={s.key} signal={s} />
@@ -349,7 +349,7 @@ function BodyTodaySections({
         {data.sleep ? (
           <SleepCard sleep={data.sleep} animate={animate} delayMs={240} signal={byKey("sonno")} />
         ) : (
-          <SlideUp active={animate} delayMs={240} style={{ background: "var(--azzurro)", color: "var(--azzurro-testo)", borderRadius: "var(--radius-card)", padding: 16 }}>
+          <SlideUp active={animate} delayMs={240} style={{ background: "var(--info-soft)", color: "var(--info-ink)", borderRadius: "var(--radius-card)", padding: 16 }}>
             <p className="font-mono" style={{ fontSize: 12, margin: 0 }}>Sonno</p>
             <p style={{ fontSize: 13, margin: "8px 0 0" }}>Non disponibile</p>
           </SlideUp>
@@ -395,7 +395,7 @@ function SignalChip({ signal }: { signal: BodySignal }) {
         <span style={{ whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{signal.label}</span>
       </span>
       <span style={{ display: "flex", alignItems: "baseline", gap: 6, marginTop: 3, flexWrap: "wrap" }}>
-        <span className="font-mono" style={{ fontSize: 15, fontWeight: 700, color: "var(--inchiostro)" }}>
+        <span className="font-mono" style={{ fontSize: 15, fontWeight: 700, color: "var(--ink)" }}>
           {signal.value}
           {signal.unit && <span style={{ fontSize: 12, fontWeight: 400 }}> {signal.unit}</span>}
         </span>
@@ -429,22 +429,22 @@ function MetricTile({
     <div
       style={{
         minWidth: 0,
-        background: flagged ? style.bg : "var(--crema-card)",
-        borderRadius: "var(--radius-row)",
+        background: flagged ? style.bg : "var(--surface)",
+        borderRadius: "var(--radius-control)",
         padding: "11px 11px 12px",
-        border: flagged ? `1.5px solid ${style.edge}` : "var(--border-airbnb)",
-        boxShadow: "var(--shadow-airbnb-subtle)",
+        border: flagged ? `1.5px solid ${style.edge}` : "var(--border-subtle)",
+        boxShadow: "none",
         display: "flex",
         flexDirection: "column",
       }}
     >
-      <span style={{ display: "flex", alignItems: "flex-start", gap: 5, color: flagged ? style.text : "var(--inchiostro-70)" }}>
+      <span style={{ display: "flex", alignItems: "flex-start", gap: 5, color: flagged ? style.text : "var(--ink-2)" }}>
         <span aria-hidden="true" style={{ color: style.stroke, display: "inline-flex", marginTop: 1 }}><Icon size={13} /></span>
         <span style={{ fontSize: 12.5, fontWeight: 600, lineHeight: 1.2 }}>{signal?.label ?? fallbackLabel}</span>
       </span>
       <p className="font-mono" style={{ fontSize: 22, fontWeight: 600, margin: "6px 0 0", letterSpacing: "-.02em" }}>
         {signal?.value ?? "—"}
-        {signal?.unit && <span style={{ fontSize: 12, fontWeight: 400, color: "var(--inchiostro-50)" }}> {signal.unit}</span>}
+        {signal?.unit && <span style={{ fontSize: 12, fontWeight: 400, color: "var(--ink-3)" }}> {signal.unit}</span>}
       </p>
       {children}
       {signal && (
@@ -452,7 +452,7 @@ function MetricTile({
       )}
       {(signal?.value == null) && (
         // A bare dash read as "zero" or as a broken screen: say whose number is missing.
-        <p style={{ fontSize: 12, color: "var(--inchiostro-50)", margin: "6px 0 0", lineHeight: 1.25 }}>
+        <p style={{ fontSize: 12, color: "var(--ink-3)", margin: "6px 0 0", lineHeight: 1.25 }}>
           L&apos;orologio non l&apos;ha ancora misurato
         </p>
       )}
@@ -479,7 +479,7 @@ function RangeGauge({ value, low, high, color }: { value: number; low: number; h
   return (
     <div aria-hidden="true" title={`norma ${Math.round(low)}–${Math.round(high)}`} style={{ position: "relative", height: 5, borderRadius: 100, background: "rgba(0,0,0,0.07)", marginTop: 8 }}>
       <div style={{ position: "absolute", top: 0, bottom: 0, left: `${at(low)}%`, width: `${at(high) - at(low)}%`, background: STATUS_STYLE.ok.edge, borderRadius: 100 }} />
-      <div style={{ position: "absolute", top: -3, left: `calc(${at(value)}% - 5.5px)`, width: 11, height: 11, borderRadius: "50%", background: color, border: "2px solid var(--crema-card)" }} />
+      <div style={{ position: "absolute", top: -3, left: `calc(${at(value)}% - 5.5px)`, width: 11, height: 11, borderRadius: "50%", background: color, border: "2px solid var(--surface)" }} />
     </div>
   );
 }

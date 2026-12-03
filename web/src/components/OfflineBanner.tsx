@@ -26,8 +26,8 @@ export function OfflineBanner() {
             top: 0,
             zIndex: 9999,
             width: "100%",
-            background: "var(--inchiostro)",
-            color: "var(--crema)",
+            background: "var(--ink)",
+            color: "var(--bg)",
             padding: "8px 14px",
             display: "flex",
             alignItems: "center",
@@ -36,7 +36,7 @@ export function OfflineBanner() {
             boxShadow: "0 4px 16px rgba(0,0,0,0.15)",
           }}
         >
-          <CloudOffIcon size={14} strokeWidth={2.2} style={{ color: "var(--corallo)", flexShrink: 0 }} />
+          <CloudOffIcon size={14} strokeWidth={2.2} style={{ color: "var(--accent-mark)", flexShrink: 0 }} />
           <span style={{ fontSize: 12, fontWeight: 500, letterSpacing: "-.01em" }}>
             Modalità offline · <span style={{ opacity: 0.8 }}>i tuoi dati salvati restano disponibili</span>
           </span>

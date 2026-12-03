@@ -61,17 +61,17 @@ export default function RateLimitPage() {
   }
 
   return (
-    <div style={{ minHeight: "100dvh", background: "var(--rosa-avviso)" }}>
+    <div style={{ minHeight: "100dvh", background: "var(--danger-soft)" }}>
       <div className="page stack" data-width="reading" style={{ minHeight: "100dvh", paddingTop: 24, paddingBottom: 24 }}>
         <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-            <PageHeader color="var(--rosso-forte)" />
-            <BrandMark height={22} color="var(--rosso-forte)" forceStatic stillZone />
+            <PageHeader color="var(--danger)" />
+            <BrandMark height={22} color="var(--danger)" forceStatic stillZone />
           </div>
           <span className="badge" data-tone="danger">fermo · non insisto</span>
         </div>
 
-        <h1 className="page-title" style={{ color: "var(--rosso-testo)", fontSize: 28, marginTop: 8 }}>
+        <h1 className="page-title" style={{ color: "var(--danger-ink)", fontSize: 28, marginTop: 8 }}>
           <ScreenSymbol className="heading-symbol" aria-hidden="true" />
           Aspetto io, così non peggiora
         </h1>
@@ -86,7 +86,7 @@ export default function RateLimitPage() {
             {String(seconds).padStart(2, "0")}
           </p>
           <div style={{ height: 6, borderRadius: 100, background: "var(--surface-sunk)", overflow: "hidden" }}>
-            <div style={{ height: "100%", width: `${Math.max(0, Math.min(100, progress * 100))}%`, background: "var(--rosso-avviso)", borderRadius: 100 }} />
+            <div style={{ height: "100%", width: `${Math.max(0, Math.min(100, progress * 100))}%`, background: "var(--danger)", borderRadius: 100 }} />
           </div>
           <p className="card-text" style={{ marginTop: 14 }}>
             {data?.reason === "auth_failed"
@@ -110,7 +110,7 @@ export default function RateLimitPage() {
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="nuova password"
-                    style={{ fontFamily: "var(--font-dm-mono)" }}
+                    style={{ fontFamily: "var(--font-sans)" }}
                   />
                 </label>
                 {retryError && (
@@ -150,8 +150,8 @@ export default function RateLimitPage() {
         <PrimaryButton data-track="rate-limit.retrynow"
           state={remaining && remaining > 0 ? "disabled" : connect.isPending ? "loading" : "idle"}
           onClick={retryNow}
-          background="var(--rosso-forte)"
-          textColor="var(--crema)"
+          background="var(--danger)"
+          textColor="var(--bg)"
         >
           {remaining && remaining > 0 ? `Riprova tra ${String(minutes).padStart(2, "0")}:${String(seconds).padStart(2, "0")}` : "Riprova ora"}
         </PrimaryButton>

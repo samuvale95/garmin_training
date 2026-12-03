@@ -210,7 +210,7 @@ function ProposalCard({ proposal }: { proposal: AgentProposal }) {
         </p>
       )}
       {proposal.category === "training_algorithm" && (
-        <p style={{ fontSize: 12.5, color: "var(--corallo-testo)", margin: "6px 0 0", fontWeight: 600 }}>Tocca la salute dell&apos;atleta: va rivista a mano.</p>
+        <p style={{ fontSize: 12.5, color: "var(--accent-ink)", margin: "6px 0 0", fontWeight: 600 }}>Tocca la salute dell&apos;atleta: va rivista a mano.</p>
       )}
       <button
         type="button"
@@ -445,7 +445,7 @@ function Json({ value }: { value: unknown }) {
   return (
     <pre
       className="font-mono"
-      style={{ fontSize: 12.5, background: "var(--sabbia)", borderRadius: 12, padding: 10, margin: "8px 0 0", overflowX: "auto", maxHeight: 280, whiteSpace: "pre-wrap", wordBreak: "break-word" }}
+      style={{ fontSize: 12.5, background: "var(--surface-sunk)", borderRadius: 12, padding: 10, margin: "8px 0 0", overflowX: "auto", maxHeight: 280, whiteSpace: "pre-wrap", wordBreak: "break-word" }}
     >
       {JSON.stringify(value, null, 2)}
     </pre>

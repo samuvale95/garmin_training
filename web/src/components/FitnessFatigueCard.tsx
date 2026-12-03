@@ -95,14 +95,14 @@ export function FitnessFatigueCard({ data, animate = true, technical = false }: 
         active={animate}
         delayMs={160}
         style={{
-          background: "var(--crema-card)",
-          borderRadius: "var(--radius-card-lg)",
+          background: "var(--surface)",
+          borderRadius: "var(--radius-hero)",
           padding: 18,
           border: "1px solid rgba(34, 34, 34, 0.06)",
         }}
       >
         <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", marginBottom: 12 }}>
-          <p style={{ fontSize: 13, fontWeight: 700, margin: 0, color: "var(--inchiostro-50)" }}>
+          <p style={{ fontSize: 13, fontWeight: 700, margin: 0, color: "var(--ink-3)" }}>
             Fitness, Fatica & Forma
           </p>
           <span
@@ -112,7 +112,7 @@ export function FitnessFatigueCard({ data, animate = true, technical = false }: 
               padding: "3px 9px",
               borderRadius: "var(--radius-pill)",
               background: current.status.color,
-              color: current.status.color.startsWith("var") ? "inherit" : "#ffffff",
+              color: current.status.color.startsWith("var") ? "inherit" : "var(--ink-inverse)",
             }}
           >
             {current.status.label}
@@ -121,32 +121,32 @@ export function FitnessFatigueCard({ data, animate = true, technical = false }: 
 
         {/* 3 Metric Columns */}
         <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 10, margin: "14px 0" }}>
-          <div style={{ background: "var(--azzurro)", padding: 12, borderRadius: "var(--radius-card)" }}>
-            <span style={{ fontSize: 12, color: "var(--azzurro-testo)", fontWeight: 700, }}>Fitness{tag("CTL")}</span>
-            <p className="font-mono" style={{ fontSize: 24, fontWeight: 700, margin: "4px 0 2px", color: "var(--azzurro-testo)" }}>
+          <div style={{ background: "var(--info-soft)", padding: 12, borderRadius: "var(--radius-card)" }}>
+            <span style={{ fontSize: 12, color: "var(--info-ink)", fontWeight: 700, }}>Fitness{tag("CTL")}</span>
+            <p className="font-mono" style={{ fontSize: 24, fontWeight: 700, margin: "4px 0 2px", color: "var(--info-ink)" }}>
               {current.ctl.toFixed(0)}
             </p>
-            <span style={{ fontSize: 12, color: "var(--inchiostro-50)" }}>media 42 giorni</span>
+            <span style={{ fontSize: 12, color: "var(--ink-3)" }}>media 42 giorni</span>
           </div>
 
-          <div style={{ background: "var(--giallo)", padding: 12, borderRadius: "var(--radius-card)" }}>
-            <span style={{ fontSize: 12, color: "var(--giallo-testo)", fontWeight: 700, }}>Fatica{tag("ATL")}</span>
-            <p className="font-mono" style={{ fontSize: 24, fontWeight: 700, margin: "4px 0 2px", color: "var(--giallo-testo)" }}>
+          <div style={{ background: "var(--warn-soft)", padding: 12, borderRadius: "var(--radius-card)" }}>
+            <span style={{ fontSize: 12, color: "var(--warn-ink)", fontWeight: 700, }}>Fatica{tag("ATL")}</span>
+            <p className="font-mono" style={{ fontSize: 24, fontWeight: 700, margin: "4px 0 2px", color: "var(--warn-ink)" }}>
               {current.atl.toFixed(0)}
             </p>
-            <span style={{ fontSize: 12, color: "var(--inchiostro-50)" }}>media 7 giorni</span>
+            <span style={{ fontSize: 12, color: "var(--ink-3)" }}>media 7 giorni</span>
           </div>
 
-          <div style={{ background: current.tsb >= 0 ? "var(--verde)" : "var(--rosa-avviso)", padding: 12, borderRadius: "var(--radius-card)" }}>
-            <span style={{ fontSize: 12, color: current.tsb >= 0 ? "var(--verde-testo)" : "var(--rosso-testo)", fontWeight: 700, }}>Forma{tag("TSB")}</span>
-            <p className="font-mono" style={{ fontSize: 24, fontWeight: 700, margin: "4px 0 2px", color: current.tsb >= 0 ? "var(--verde-testo)" : "var(--rosso-testo)" }}>
+          <div style={{ background: current.tsb >= 0 ? "var(--ok-soft)" : "var(--danger-soft)", padding: 12, borderRadius: "var(--radius-card)" }}>
+            <span style={{ fontSize: 12, color: current.tsb >= 0 ? "var(--ok-ink)" : "var(--danger-ink)", fontWeight: 700, }}>Forma{tag("TSB")}</span>
+            <p className="font-mono" style={{ fontSize: 24, fontWeight: 700, margin: "4px 0 2px", color: current.tsb >= 0 ? "var(--ok-ink)" : "var(--danger-ink)" }}>
               {current.tsb > 0 ? `+${current.tsb.toFixed(0)}` : current.tsb.toFixed(0)}
             </p>
-            <span style={{ fontSize: 12, color: "var(--inchiostro-50)" }}>{technical ? "CTL − ATL" : "fitness − fatica"}</span>
+            <span style={{ fontSize: 12, color: "var(--ink-3)" }}>{technical ? "CTL − ATL" : "fitness − fatica"}</span>
           </div>
         </div>
 
-        <p className="font-serif-italic" style={{ fontSize: 13, color: "var(--inchiostro-70)", margin: "8px 0 0", lineHeight: 1.45 }}>
+        <p className="font-serif-italic" style={{ fontSize: 13, color: "var(--ink-2)", margin: "8px 0 0", lineHeight: 1.45 }}>
           {current.status.caption}
         </p>
       </SlideUp>
@@ -157,8 +157,8 @@ export function FitnessFatigueCard({ data, animate = true, technical = false }: 
           active={animate}
           delayMs={220}
           style={{
-            background: "var(--crema-card)",
-            borderRadius: "var(--radius-card-lg)",
+            background: "var(--surface)",
+            borderRadius: "var(--radius-hero)",
             padding: 16,
             border: "1px solid rgba(34, 34, 34, 0.06)",
           }}
@@ -170,8 +170,8 @@ export function FitnessFatigueCard({ data, animate = true, technical = false }: 
                 type="button"
                 onClick={() => setActiveTab("all")}
                 style={{
-                  background: activeTab === "all" ? "var(--inchiostro)" : "transparent",
-                  color: activeTab === "all" ? "#ffffff" : "var(--inchiostro-50)",
+                  background: activeTab === "all" ? "var(--ink)" : "transparent",
+                  color: activeTab === "all" ? "var(--ink-inverse)" : "var(--ink-3)",
                   border: "none",
                   borderRadius: "var(--radius-pill)",
                   padding: "3px 10px",
@@ -186,8 +186,8 @@ export function FitnessFatigueCard({ data, animate = true, technical = false }: 
                 type="button"
                 onClick={() => setActiveTab("tsb")}
                 style={{
-                  background: activeTab === "tsb" ? "var(--inchiostro)" : "transparent",
-                  color: activeTab === "tsb" ? "#ffffff" : "var(--inchiostro-50)",
+                  background: activeTab === "tsb" ? "var(--ink)" : "transparent",
+                  color: activeTab === "tsb" ? "var(--ink-inverse)" : "var(--ink-3)",
                   border: "none",
                   borderRadius: "var(--radius-pill)",
                   padding: "3px 10px",
@@ -200,22 +200,22 @@ export function FitnessFatigueCard({ data, animate = true, technical = false }: 
               </button>
             </div>
 
-            <div style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 12, color: "var(--inchiostro-50)" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 12, color: "var(--ink-3)" }}>
               {activeTab === "all" && (
                 <>
                   <span style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                    <span style={{ width: 8, height: 2.5, background: "var(--azzurro-tratto)" }} /> Fitness
+                    <span style={{ width: 8, height: 2.5, background: "var(--info-stroke)" }} /> Fitness
                   </span>
                   <span style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                    <span style={{ width: 8, height: 2.5, background: "var(--rosso-avviso)" }} /> Fatica
+                    <span style={{ width: 8, height: 2.5, background: "var(--danger)" }} /> Fatica
                   </span>
                 </>
               )}
               <span style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                <span style={{ width: 8, height: 2.5, background: "var(--verde-tratto-scuro)" }} /> {technical ? "TSB" : "Forma"}
+                <span style={{ width: 8, height: 2.5, background: "var(--ok)" }} /> {technical ? "TSB" : "Forma"}
               </span>
               <span style={{ display: "flex", alignItems: "center", gap: 4, opacity: 0.7 }}>
-                <span style={{ width: 8, height: 0, borderTop: "2px dashed #888" }} /> Futuro
+                <span style={{ width: 8, height: 0, borderTop: "2px dashed var(--ink-3)" }} /> Futuro
               </span>
             </div>
           </div>
@@ -223,6 +223,8 @@ export function FitnessFatigueCard({ data, animate = true, technical = false }: 
           {/* SVG Multi-curve */}
           <div style={{ width: "100%", overflowX: "auto" }}>
             <svg
+              role="img"
+              aria-label="Grafico carico cronico, carico acuto e stato di forma"
               viewBox={`0 0 ${chart.width} ${chart.height}`}
               style={{ width: "100%", height: "auto", minHeight: 140, display: "block" }}
             >
@@ -232,7 +234,7 @@ export function FitnessFatigueCard({ data, animate = true, technical = false }: 
                 y={Math.min(chart.freshMinY, chart.freshMaxY)}
                 width={chart.width - chart.padding.left - chart.padding.right}
                 height={Math.abs(chart.freshMinY - chart.freshMaxY)}
-                fill="var(--verde)"
+                fill="var(--ok-soft)"
               />
 
               {/* Shaded Optimal Build Band (-25 to -10) */}
@@ -241,7 +243,7 @@ export function FitnessFatigueCard({ data, animate = true, technical = false }: 
                 y={Math.min(chart.optMinY, chart.optMaxY)}
                 width={chart.width - chart.padding.left - chart.padding.right}
                 height={Math.abs(chart.optMinY - chart.optMaxY)}
-                fill="var(--azzurro)"
+                fill="var(--info-soft)"
               />
 
               {/* Zero TSB Line */}
@@ -263,7 +265,7 @@ export function FitnessFatigueCard({ data, animate = true, technical = false }: 
                     y1={chart.padding.top}
                     x2={chart.todayX}
                     y2={chart.height - chart.padding.bottom}
-                    stroke="var(--inchiostro-50)"
+                    stroke="var(--ink-3)"
                     strokeWidth={1.5}
                     strokeDasharray="4 3"
                   />
@@ -271,7 +273,7 @@ export function FitnessFatigueCard({ data, animate = true, technical = false }: 
                     x={chart.todayX}
                     y={chart.padding.top - 4}
                     textAnchor="middle"
-                    fill="var(--inchiostro-50)"
+                    fill="var(--ink-3)"
                     fontSize={9}
                     fontWeight={600}
                     fontFamily="monospace"
@@ -285,22 +287,22 @@ export function FitnessFatigueCard({ data, animate = true, technical = false }: 
               {activeTab === "all" && (
                 <>
                   {/* CTL Fitness */}
-                  <path d={chart.ctlHistPath} fill="none" stroke="var(--azzurro-tratto)" strokeWidth={2.2} strokeLinecap="round" />
-                  <path d={chart.ctlProjPath} fill="none" stroke="var(--azzurro-tratto)" strokeWidth={2} strokeDasharray="4 4" opacity={0.7} />
+                  <path d={chart.ctlHistPath} fill="none" stroke="var(--info-stroke)" strokeWidth={2.2} strokeLinecap="round" />
+                  <path d={chart.ctlProjPath} fill="none" stroke="var(--info-stroke)" strokeWidth={2} strokeDasharray="4 4" opacity={0.7} />
 
                   {/* ATL Fatigue */}
-                  <path d={chart.atlHistPath} fill="none" stroke="var(--rosso-avviso)" strokeWidth={2} strokeLinecap="round" />
-                  <path d={chart.atlProjPath} fill="none" stroke="var(--rosso-avviso)" strokeWidth={1.8} strokeDasharray="4 4" opacity={0.7} />
+                  <path d={chart.atlHistPath} fill="none" stroke="var(--danger)" strokeWidth={2} strokeLinecap="round" />
+                  <path d={chart.atlProjPath} fill="none" stroke="var(--danger)" strokeWidth={1.8} strokeDasharray="4 4" opacity={0.7} />
                 </>
               )}
 
               {/* TSB Form */}
-              <path d={chart.tsbHistPath} fill="none" stroke="var(--verde-tratto-scuro)" strokeWidth={2.5} strokeLinecap="round" />
-              <path d={chart.tsbProjPath} fill="none" stroke="var(--verde-tratto-scuro)" strokeWidth={2.2} strokeDasharray="4 4" opacity={0.8} />
+              <path d={chart.tsbHistPath} fill="none" stroke="var(--ok)" strokeWidth={2.5} strokeLinecap="round" />
+              <path d={chart.tsbProjPath} fill="none" stroke="var(--ok)" strokeWidth={2.2} strokeDasharray="4 4" opacity={0.8} />
             </svg>
           </div>
 
-          <div style={{ display: "flex", justifyContent: "space-between", marginTop: 6, fontSize: 12, color: "var(--inchiostro-35)", fontFamily: "monospace" }}>
+          <div style={{ display: "flex", justifyContent: "space-between", marginTop: 6, fontSize: 12, color: "var(--ink-3)", fontFamily: "monospace" }}>
             <span>{chart.dates[0]}</span>
             <span>{chart.dates[1]}</span>
             <span>{chart.dates[2]}</span>
@@ -314,11 +316,11 @@ export function FitnessFatigueCard({ data, animate = true, technical = false }: 
           active={animate}
           delayMs={300}
           style={{
-            background: "var(--verde)",
-            color: "var(--verde-testo)",
-            borderRadius: "var(--radius-card-lg)",
+            background: "var(--ok-soft)",
+            color: "var(--ok-ink)",
+            borderRadius: "var(--radius-hero)",
             padding: 18,
-            border: "var(--border-airbnb)",
+            border: "var(--border-subtle)",
           }}
         >
           <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", marginBottom: 8 }}>

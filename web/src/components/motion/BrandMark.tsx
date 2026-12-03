@@ -17,7 +17,7 @@ interface BrandMarkProps {
 
 export function BrandMark({
   height = 28,
-  color = "var(--inchiostro)",
+  color = "var(--ink)",
   forceStatic = false,
   stillZone = false,
 }: BrandMarkProps) {
@@ -34,7 +34,7 @@ export function BrandMark({
       style={{ display: "flex", alignItems: "flex-end", gap, height }}
     >
       {CANONICAL_HEIGHTS.map((fraction, i) => {
-        const barColor = i === 1 ? "var(--corallo)" : color;
+        const barColor = i === 1 ? "var(--accent-mark)" : color;
         if (isStatic) {
           return (
             <div

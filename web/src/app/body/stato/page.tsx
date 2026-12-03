@@ -17,16 +17,16 @@ import { isRepeatBlock, type DayVerdict, type DaySignal, type SessionStep, type 
 import { useScreenReady } from "@/lib/useScreenReady";
 
 const SEVERITY_STYLE: Record<string, { background: string; color: string; label: string }> = {
-  forte: { background: "var(--rosa-avviso)", color: "var(--rosso-testo)", label: "forte" },
-  moderato: { background: "var(--sabbia-chip)", color: "var(--inchiostro-70)", label: "moderato" },
-  info: { background: "var(--sabbia-chip)", color: "var(--inchiostro-70)", label: "nota" },
+  forte: { background: "var(--danger-soft)", color: "var(--danger-ink)", label: "forte" },
+  moderato: { background: "var(--surface-sunk)", color: "var(--ink-2)", label: "moderato" },
+  info: { background: "var(--surface-sunk)", color: "var(--ink-2)", label: "nota" },
 };
 
 const STATE_HEADER: Record<string, { background: string; border: string; color: string; overline: string; badgeBg: string; badgeColor: string }> = {
-  pronto: { background: "var(--crema-card)", border: "1px solid var(--verde-tratto)", color: "var(--inchiostro)", overline: "puoi allenarti", badgeBg: "var(--verde)", badgeColor: "var(--verde-testo)" },
-  cauto: { background: "var(--crema-card)", border: "1px solid var(--giallo)", color: "var(--inchiostro)", overline: "si può, con giudizio", badgeBg: "var(--giallo)", badgeColor: "var(--giallo-testo)" },
-  scarico: { background: "var(--crema-card)", border: "1px solid var(--corallo)", color: "var(--inchiostro)", overline: "oggi meglio di no", badgeBg: "var(--corallo)", badgeColor: "var(--corallo-testo)" },
-  sconosciuto: { background: "var(--crema-card)", border: "1px solid var(--line)", color: "var(--inchiostro)", overline: "dati mancanti", badgeBg: "var(--sabbia-chip)", badgeColor: "var(--inchiostro-70)" },
+  pronto: { background: "var(--surface)", border: "1px solid var(--ok-stroke)", color: "var(--ink)", overline: "puoi allenarti", badgeBg: "var(--ok-soft)", badgeColor: "var(--ok-ink)" },
+  cauto: { background: "var(--surface)", border: "1px solid var(--warn-soft)", color: "var(--ink)", overline: "si può, con giudizio", badgeBg: "var(--warn-soft)", badgeColor: "var(--warn-ink)" },
+  scarico: { background: "var(--surface)", border: "1px solid var(--accent-mark)", color: "var(--ink)", overline: "oggi meglio di no", badgeBg: "var(--accent-mark)", badgeColor: "var(--accent-ink)" },
+  sconosciuto: { background: "var(--surface)", border: "1px solid var(--line)", color: "var(--ink)", overline: "dati mancanti", badgeBg: "var(--surface-sunk)", badgeColor: "var(--ink-2)" },
 };
 
 /** Drop one repetition from a session -- the "tienila, ma più morbida" edit.

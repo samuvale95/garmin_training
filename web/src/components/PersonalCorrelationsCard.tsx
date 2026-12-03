@@ -13,10 +13,10 @@ interface PersonalCorrelationsCardProps {
 }
 
 const SIGNIFICANCE_STYLE: Record<string, { label: string; color: string; bg: string }> = {
-  forte: { label: "Forte impatto", color: "#4f46e5", bg: "rgba(79, 70, 229, 0.1)" },
-  moderata: { label: "Impatto evidente", color: "#6366f1", bg: "rgba(99, 102, 241, 0.1)" },
-  preliminare: { label: "Tendenza iniziale", color: "var(--inchiostro-70)", bg: "rgba(34, 34, 34, 0.05)" },
-  insufficiente: { label: "Pochi dati registrati", color: "var(--inchiostro-50)", bg: "rgba(34, 34, 34, 0.04)" },
+  forte: { label: "Forte impatto", color: "var(--sport-cali-ink)", bg: "var(--sport-cali-soft)" },
+  moderata: { label: "Impatto evidente", color: "var(--sport-cali)", bg: "var(--sport-cali-soft)" },
+  preliminare: { label: "Tendenza iniziale", color: "var(--ink-2)", bg: "var(--surface-sunk)" },
+  insufficiente: { label: "Pochi dati registrati", color: "var(--ink-3)", bg: "var(--surface-sunk)" },
 };
 
 export function PersonalCorrelationsCard({ data, animate = true, delayMs = 0 }: PersonalCorrelationsCardProps) {
@@ -30,22 +30,22 @@ export function PersonalCorrelationsCard({ data, animate = true, delayMs = 0 }: 
         active={animate}
         delayMs={delayMs}
         style={{
-          background: "linear-gradient(180deg, #fbfaff 0%, var(--crema-card) 100%)",
-          borderRadius: "var(--radius-card-lg)",
+          background: "linear-gradient(180deg, var(--surface-2) 0%, var(--surface) 100%)",
+          borderRadius: "var(--radius-hero)",
           padding: 20,
-          border: "1px solid rgba(129, 140, 248, 0.22)",
-          boxShadow: "var(--shadow-airbnb-subtle)",
+          border: "1px solid var(--line)",
+          boxShadow: "none",
         }}
       >
         <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", marginBottom: 10 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-            <span style={{ fontSize: 14 }}>🧬</span>
+            <MoonIcon size={14} style={{ color: "var(--sport-cali)" }} />
             <p
               style={{
                 fontSize: 12,
                 fontWeight: 700,
                 margin: 0,
-                color: "#4338ca",
+                color: "var(--sport-cali-ink)",
               }}
             >
               Impatto Sonno & HRV
@@ -57,23 +57,23 @@ export function PersonalCorrelationsCard({ data, animate = true, delayMs = 0 }: 
               fontWeight: 700,
               padding: "3px 10px",
               borderRadius: "var(--radius-pill)",
-              background: "rgba(99, 102, 241, 0.12)",
-              color: "#4338ca",
+              background: "var(--sport-cali-soft)",
+              color: "var(--sport-cali-ink)",
             }}
           >
             {data.status === "dati_insufficienti" ? "Raccolta dati" : "90 giorni"}
           </span>
         </div>
 
-        <p style={{ font: "600 19px/1.25 var(--font-sans)", letterSpacing: "-.01em", margin: "10px 0 6px", color: "var(--inchiostro)" }}>
+        <p style={{ font: "600 19px/1.25 var(--font-sans)", letterSpacing: "-.01em", margin: "10px 0 6px", color: "var(--ink)" }}>
           {data.headline}
         </p>
-        <p className="font-serif-italic" style={{ fontSize: 13.5, color: "var(--inchiostro-70)", margin: 0, lineHeight: 1.45 }}>
+        <p className="font-serif-italic" style={{ fontSize: 13.5, color: "var(--ink-2)", margin: 0, lineHeight: 1.45 }}>
           {data.summary}
         </p>
 
         {isAccumulating && (
-          <p className="font-serif-italic" style={{ fontSize: 12.5, color: "var(--inchiostro-50)", marginTop: 12 }}>
+          <p className="font-serif-italic" style={{ fontSize: 12.5, color: "var(--ink-3)", marginTop: 12 }}>
             Indossa l&apos;orologio di notte: bastano poche settimane per capire come il sonno influenza i tuoi ritmi.
           </p>
         )}
@@ -90,15 +90,15 @@ export function PersonalCorrelationsCard({ data, animate = true, delayMs = 0 }: 
                 active={animate}
                 delayMs={delayMs + 60 + i * 50}
                 style={{
-                  background: "var(--crema-card)",
-                  borderRadius: "var(--radius-card-lg)",
+                  background: "var(--surface)",
+                  borderRadius: "var(--radius-hero)",
                   padding: 18,
                   border: "1px solid rgba(129, 140, 248, 0.18)",
-                  boxShadow: "var(--shadow-airbnb-subtle)",
+                  boxShadow: "none",
                 }}
               >
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 6 }}>
-                  <span style={{ fontSize: 12, fontWeight: 700, color: "#4338ca" }}>
+                  <span style={{ fontSize: 12, fontWeight: 700, color: "var(--sport-cali-ink)" }}>
                     {ins.title}
                   </span>
                   <span
@@ -115,31 +115,31 @@ export function PersonalCorrelationsCard({ data, animate = true, delayMs = 0 }: 
                   </span>
                 </div>
 
-                <p style={{ font: "600 16px/1.25 var(--font-sans)", margin: "4px 0 8px", color: "var(--inchiostro)" }}>
+                <p style={{ font: "600 16px/1.25 var(--font-sans)", margin: "4px 0 8px", color: "var(--ink)" }}>
                   {ins.headline}
                 </p>
 
                 {/* Comparison chips */}
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, margin: "10px 0" }}>
-                  <div style={{ background: "rgba(16, 185, 129, 0.08)", padding: "10px 12px", borderRadius: "var(--radius-card)", border: "1px solid rgba(16, 185, 129, 0.2)" }}>
-                    <span style={{ fontSize: 12, fontWeight: 700, color: "#047857", }}>
+                  <div style={{ background: "var(--ok-soft)", padding: "10px 12px", borderRadius: "var(--radius-card)", border: "1px solid var(--line)" }}>
+                    <span style={{ fontSize: 12, fontWeight: 700, color: "var(--ok)" }}>
                       {ins.good_band_label}
                     </span>
-                    <p className="font-mono" style={{ fontSize: 14, fontWeight: 700, margin: "3px 0 0", color: "#064e3b" }}>
+                    <p className="font-mono" style={{ fontSize: 14, fontWeight: 700, margin: "3px 0 0", color: "var(--ok-ink)" }}>
                       {ins.good_band_avg}
                     </p>
                   </div>
-                  <div style={{ background: "rgba(239, 68, 68, 0.06)", padding: "10px 12px", borderRadius: "var(--radius-card)", border: "1px solid rgba(239, 68, 68, 0.18)" }}>
-                    <span style={{ fontSize: 12, fontWeight: 700, color: "#b91c1c", }}>
+                  <div style={{ background: "var(--danger-soft)", padding: "10px 12px", borderRadius: "var(--radius-card)", border: "1px solid var(--line)" }}>
+                    <span style={{ fontSize: 12, fontWeight: 700, color: "var(--danger)" }}>
                       {ins.bad_band_label}
                     </span>
-                    <p className="font-mono" style={{ fontSize: 14, fontWeight: 700, margin: "3px 0 0", color: "#7f1d1d" }}>
+                    <p className="font-mono" style={{ fontSize: 14, fontWeight: 700, margin: "3px 0 0", color: "var(--danger-ink)" }}>
                       {ins.bad_band_avg}
                     </p>
                   </div>
                 </div>
 
-                <div style={{ display: "flex", gap: 8, alignItems: "flex-start", background: "var(--giallo)", color: "var(--giallo-testo)", borderRadius: "var(--radius-sm)", padding: "9px 11px" }}>
+                <div style={{ display: "flex", gap: 8, alignItems: "flex-start", background: "var(--warn-soft)", color: "var(--warn-ink)", borderRadius: "var(--radius-sm)", padding: "9px 11px" }}>
                   <TargetIcon size={15} style={{ flex: "none", marginTop: 1 }} />
                   <p style={{ fontSize: 13, fontWeight: 600, margin: 0, lineHeight: 1.35 }}>{ins.action}</p>
                 </div>
@@ -165,7 +165,7 @@ export function PersonalCorrelationsCard({ data, animate = true, delayMs = 0 }: 
               padding: "4px 0",
               fontSize: 12.5,
               fontWeight: 600,
-              color: "#4f46e5",
+              color: "var(--sport-cali-ink)",
               cursor: "pointer",
               display: "flex",
               alignItems: "center",
@@ -181,9 +181,9 @@ export function PersonalCorrelationsCard({ data, animate = true, delayMs = 0 }: 
                 <div
                   key={i}
                   style={{
-                    background: "var(--crema-card)",
+                    background: "var(--surface)",
                     borderRadius: "var(--radius-card)",
-                    border: "var(--border-airbnb)",
+                    border: "var(--border-subtle)",
                     padding: "10px 14px",
                     display: "flex",
                     alignItems: "center",
@@ -192,19 +192,19 @@ export function PersonalCorrelationsCard({ data, animate = true, delayMs = 0 }: 
                   }}
                 >
                   <div>
-                    <span style={{ fontWeight: 600, color: "var(--inchiostro)" }}>{r.title}</span>
-                    <span style={{ color: "var(--inchiostro-50)", marginLeft: 6 }}>{r.date}</span>
+                    <span style={{ fontWeight: 600, color: "var(--ink)" }}>{r.title}</span>
+                    <span style={{ color: "var(--ink-3)", marginLeft: 6 }}>{r.date}</span>
                   </div>
                   <div style={{ display: "flex", gap: 12, alignItems: "center", fontFamily: "monospace" }}>
                     {r.sleep_hours != null && (
                       <span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
-                        <MoonIcon size={11} strokeWidth={2} style={{ color: "#4f46e5" }} />
+                        <MoonIcon size={11} strokeWidth={2} style={{ color: "var(--sport-cali)" }} />
                         <span>{r.sleep_hours}h</span>
                       </span>
                     )}
                     {r.hrv_ms != null && (
                       <span style={{ display: "inline-flex", alignItems: "center", gap: 3 }}>
-                        <LightningIcon size={11} strokeWidth={2.2} style={{ color: "#059669" }} />
+                        <LightningIcon size={11} strokeWidth={2.2} style={{ color: "var(--ok)" }} />
                         <span>{Math.round(r.hrv_ms)}ms</span>
                       </span>
                     )}

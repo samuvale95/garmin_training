@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useCreateManualActivity } from "@/lib/queries";
 import { toDateKey } from "@/lib/sessionVisuals";
 import { CloseIcon } from "@/components/Icons";
+import { ModalDialog } from "@/components/ModalDialog";
 
 const SPORTS = [
   { id: "soccer", label: "Calcetto / Calcio", icon: "⚽" },
@@ -67,23 +68,12 @@ export function ManualActivityModal({ isOpen, onClose, defaultDate }: ManualActi
     rpe <= 3 ? "Leggero (attivazione blanda)" : rpe <= 6 ? "Moderato (impegno costante)" : rpe <= 8 ? "Intenso / Duro (scatti, fatica)" : "Massimale / Devastante (fino all'ultima goccia)";
 
   return (
-    <div
-      role="dialog"
-      aria-modal="true"
-      style={{
-        position: "fixed",
-        inset: 0,
-        zIndex: 9999,
-        background: "rgba(0,0,0,0.5)",
-        backdropFilter: "blur(4px)",
-        display: "flex",
-        alignItems: "center",
-        justifyContent: "center",
-        padding: 16,
-      }}
-      onClick={(e) => {
-        if (e.target === e.currentTarget) onClose();
-      }}
+    <ModalDialog
+      open={isOpen}
+      onClose={onClose}
+      ariaLabel="Registra attività senza orologio"
+      variant="center"
+      zIndex={9999}
     >
       <div
         className="card"
@@ -95,7 +85,7 @@ export function ManualActivityModal({ isOpen, onClose, defaultDate }: ManualActi
           background: "var(--bg)",
           padding: 24,
           borderRadius: 16,
-          boxShadow: "0 20px 40px rgba(0,0,0,0.2)",
+          boxShadow: "var(--shadow-float)",
           position: "relative",
         }}
       >
@@ -109,29 +99,29 @@ export function ManualActivityModal({ isOpen, onClose, defaultDate }: ManualActi
             background: "transparent",
             border: "none",
             cursor: "pointer",
-            color: "var(--inchiostro-70)",
+            color: "var(--ink-2)",
           }}
           aria-label="Chiudi"
         >
           <CloseIcon aria-hidden="true" />
         </button>
 
-        <h3 style={{ margin: "0 0 6px", fontSize: 18, fontWeight: 700, color: "var(--inchiostro)" }}>
+        <h3 style={{ margin: "0 0 6px", fontSize: 18, fontWeight: 700, color: "var(--ink)" }}>
           Registra attività senza orologio
         </h3>
-        <p style={{ margin: "0 0 16px", fontSize: 13, color: "var(--inchiostro-70)", lineHeight: 1.4 }}>
+        <p style={{ margin: "0 0 16px", fontSize: 13, color: "var(--ink-2)", lineHeight: 1.4 }}>
           Hai giocato a calcetto, beach volley o fatto un allenamento senza smartwatch? Inseriscilo per dare contesto reale all&apos;app e all&apos;AI Coach sul tuo affaticamento.
         </p>
 
         {error && (
-          <div style={{ background: "rgba(232, 93, 78, 0.15)", color: "var(--corallo-testo)", padding: "8px 12px", borderRadius: 8, fontSize: 13, marginBottom: 14 }}>
+          <div style={{ background: "rgba(232, 93, 78, 0.15)", color: "var(--accent-ink)", padding: "8px 12px", borderRadius: 8, fontSize: 13, marginBottom: 14 }}>
             {error}
           </div>
         )}
 
         <form onSubmit={handleSubmit} style={{ display: "flex", flexDirection: "column", gap: 14 }}>
           <div>
-            <label style={{ display: "block", fontSize: 12, fontWeight: 700, textTransform: "uppercase", letterSpacing: ".04em", color: "var(--inchiostro-70)", marginBottom: 6 }}>
+            <label style={{ display: "block", fontSize: 12, fontWeight: 700, textTransform: "uppercase", letterSpacing: ".04em", color: "var(--ink-2)", marginBottom: 6 }}>
               Sport
             </label>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 6 }}>
@@ -148,9 +138,9 @@ export function ManualActivityModal({ isOpen, onClose, defaultDate }: ManualActi
                       gap: 6,
                       padding: "8px 10px",
                       borderRadius: 8,
-                      border: active ? "1.5px solid var(--inchiostro)" : "1px solid var(--sabbia-bordo, #DDD)",
-                      background: active ? "var(--inchiostro)" : "var(--crema, #FFF)",
-                      color: active ? "var(--crema, #FFF)" : "var(--inchiostro)",
+                      border: active ? "1.5px solid var(--ink)" : "1px solid var(--line)",
+                      background: active ? "var(--ink)" : "var(--bg)",
+                      color: active ? "var(--bg)" : "var(--ink)",
                       fontSize: 12,
                       fontWeight: active ? 700 : 500,
                       cursor: "pointer",
@@ -167,18 +157,18 @@ export function ManualActivityModal({ isOpen, onClose, defaultDate }: ManualActi
 
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
             <div>
-              <label style={{ display: "block", fontSize: 12, fontWeight: 700, textTransform: "uppercase", letterSpacing: ".04em", color: "var(--inchiostro-70)", marginBottom: 4 }}>
+              <label style={{ display: "block", fontSize: 12, fontWeight: 700, textTransform: "uppercase", letterSpacing: ".04em", color: "var(--ink-2)", marginBottom: 4 }}>
                 Giorno
               </label>
               <input
                 type="date"
                 value={day}
                 onChange={(e) => setDay(e.target.value)}
-                style={{ width: "100%", padding: "8px 10px", borderRadius: 8, border: "1px solid var(--sabbia-bordo, #DDD)", background: "var(--crema, #FFF)", fontSize: 14 }}
+                style={{ width: "100%", padding: "8px 10px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--bg)", fontSize: 14 }}
               />
             </div>
             <div>
-              <label style={{ display: "block", fontSize: 12, fontWeight: 700, textTransform: "uppercase", letterSpacing: ".04em", color: "var(--inchiostro-70)", marginBottom: 4 }}>
+              <label style={{ display: "block", fontSize: 12, fontWeight: 700, textTransform: "uppercase", letterSpacing: ".04em", color: "var(--ink-2)", marginBottom: 4 }}>
                 Durata (min)
               </label>
               <input
@@ -187,7 +177,7 @@ export function ManualActivityModal({ isOpen, onClose, defaultDate }: ManualActi
                 max={600}
                 value={durationMin}
                 onChange={(e) => setDurationMin(Number(e.target.value))}
-                style={{ width: "100%", padding: "8px 10px", borderRadius: 8, border: "1px solid var(--sabbia-bordo, #DDD)", background: "var(--crema, #FFF)", fontSize: 14 }}
+                style={{ width: "100%", padding: "8px 10px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--bg)", fontSize: 14 }}
               />
             </div>
           </div>
@@ -201,8 +191,8 @@ export function ManualActivityModal({ isOpen, onClose, defaultDate }: ManualActi
                 style={{
                   padding: "3px 8px",
                   borderRadius: "var(--radius-pill, 999px)",
-                  border: durationMin === m ? "1px solid var(--inchiostro)" : "1px solid var(--sabbia-bordo, #DDD)",
-                  background: durationMin === m ? "var(--sabbia, #EAE6DE)" : "transparent",
+                  border: durationMin === m ? "1px solid var(--ink)" : "1px solid var(--line)",
+                  background: durationMin === m ? "var(--surface-sunk)" : "transparent",
                   fontSize: 12,
                   fontWeight: durationMin === m ? 700 : 500,
                   cursor: "pointer",
@@ -215,10 +205,10 @@ export function ManualActivityModal({ isOpen, onClose, defaultDate }: ManualActi
 
           <div>
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", marginBottom: 4 }}>
-              <label style={{ fontSize: 12, fontWeight: 700, textTransform: "uppercase", letterSpacing: ".04em", color: "var(--inchiostro-70)" }}>
+              <label style={{ fontSize: 12, fontWeight: 700, textTransform: "uppercase", letterSpacing: ".04em", color: "var(--ink-2)" }}>
                 Sforzo percepito (RPE: {rpe}/10)
               </label>
-              <span style={{ fontSize: 12, color: "var(--corallo-testo)", fontWeight: 600 }}>{rpeDescription}</span>
+              <span style={{ fontSize: 12, color: "var(--accent-ink)", fontWeight: 600 }}>{rpeDescription}</span>
             </div>
             <input
               type="range"
@@ -226,12 +216,12 @@ export function ManualActivityModal({ isOpen, onClose, defaultDate }: ManualActi
               max={10}
               value={rpe}
               onChange={(e) => setRpe(Number(e.target.value))}
-              style={{ width: "100%", cursor: "pointer", accentColor: "var(--corallo)" }}
+              style={{ width: "100%", cursor: "pointer", accentColor: "var(--accent-mark)" }}
             />
           </div>
 
           <div>
-            <label style={{ display: "block", fontSize: 12, fontWeight: 700, textTransform: "uppercase", letterSpacing: ".04em", color: "var(--inchiostro-70)", marginBottom: 4 }}>
+            <label style={{ display: "block", fontSize: 12, fontWeight: 700, textTransform: "uppercase", letterSpacing: ".04em", color: "var(--ink-2)", marginBottom: 4 }}>
               Titolo / Descrizione (opzionale)
             </label>
             <input
@@ -239,12 +229,12 @@ export function ManualActivityModal({ isOpen, onClose, defaultDate }: ManualActi
               placeholder="Es: Partita 5vs5 al campo sintetico"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
-              style={{ width: "100%", padding: "8px 10px", borderRadius: 8, border: "1px solid var(--sabbia-bordo, #DDD)", background: "var(--crema, #FFF)", fontSize: 14 }}
+              style={{ width: "100%", padding: "8px 10px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--bg)", fontSize: 14 }}
             />
           </div>
 
           <div>
-            <label style={{ display: "block", fontSize: 12, fontWeight: 700, textTransform: "uppercase", letterSpacing: ".04em", color: "var(--inchiostro-70)", marginBottom: 4 }}>
+            <label style={{ display: "block", fontSize: 12, fontWeight: 700, textTransform: "uppercase", letterSpacing: ".04em", color: "var(--ink-2)", marginBottom: 4 }}>
               Note per il Coach (opzionale)
             </label>
             <textarea
@@ -252,7 +242,7 @@ export function ManualActivityModal({ isOpen, onClose, defaultDate }: ManualActi
               rows={2}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              style={{ width: "100%", padding: "8px 10px", borderRadius: 8, border: "1px solid var(--sabbia-bordo, #DDD)", background: "var(--crema, #FFF)", fontSize: 13, resize: "none" }}
+              style={{ width: "100%", padding: "8px 10px", borderRadius: 8, border: "1px solid var(--line)", background: "var(--bg)", fontSize: 13, resize: "none" }}
             />
           </div>
 
@@ -279,6 +269,6 @@ export function ManualActivityModal({ isOpen, onClose, defaultDate }: ManualActi
           </div>
         </form>
       </div>
-    </div>
+    </ModalDialog>
   );
 }

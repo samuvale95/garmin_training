@@ -10,15 +10,15 @@ import { generationWindow, useGeneratePlan, useGenerationState } from "@/lib/que
 import type { GeneratePlanResult } from "@/lib/types";
 
 const card: React.CSSProperties = {
-  background: "var(--crema-card)",
+  background: "var(--surface)",
   borderRadius: "var(--radius-card)",
   padding: 14,
   marginTop: 12,
 };
 
 const pill = (primary: boolean): React.CSSProperties => ({
-  background: primary ? "var(--inchiostro)" : "var(--sabbia-chip)",
-  color: primary ? "var(--crema)" : "var(--inchiostro-70)",
+  background: primary ? "var(--ink)" : "var(--surface-sunk)",
+  color: primary ? "var(--bg)" : "var(--ink-2)",
   border: "none",
   borderRadius: "var(--radius-pill)",
   padding: "8px 16px",
@@ -77,7 +77,7 @@ export function PlanGenerateCard({ animate, delayMs = 0, planId }: { animate: bo
           {error instanceof ApiError && error.message ? error.message : "Non sono riuscito a scrivere il piano."}
         </p>
         {details.length > 0 && (
-          <ul style={{ fontSize: 12.5, color: "var(--inchiostro-70)", margin: "8px 0 0", paddingLeft: 18 }}>
+          <ul style={{ fontSize: 12.5, color: "var(--ink-2)", margin: "8px 0 0", paddingLeft: 18 }}>
             {details.slice(0, 4).map((detail) => (
               <li key={detail}>{detail}</li>
             ))}
@@ -99,13 +99,13 @@ export function PlanGenerateCard({ animate, delayMs = 0, planId }: { animate: bo
         <p style={{ fontSize: 14, margin: 0, fontWeight: 600, lineHeight: 1.45 }}>
           Genera o adatta allenamenti con AI ({formatFullDate(start)} – {formatFullDate(end)})
         </p>
-        <p style={{ fontSize: 12.5, color: "var(--inchiostro-70)", margin: "4px 0 12px", lineHeight: 1.4 }}>
+        <p style={{ fontSize: 12.5, color: "var(--ink-2)", margin: "4px 0 12px", lineHeight: 1.4 }}>
           L&apos;AI calcolerà le sedute rispettando la cronologia reale dei tuoi carichi e il piano attivo.
         </p>
 
         {/* Modalità */}
         <div style={{ marginBottom: 12 }}>
-          <label style={{ fontSize: 12, fontWeight: 600, color: "var(--inchiostro-70)", display: "block", marginBottom: 6 }}>
+          <label style={{ fontSize: 12, fontWeight: 600, color: "var(--ink-2)", display: "block", marginBottom: 6 }}>
             Modalità di generazione
           </label>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
@@ -124,9 +124,9 @@ export function PlanGenerateCard({ animate, delayMs = 0, planId }: { animate: bo
                     fontSize: 12,
                     padding: "5px 10px",
                     borderRadius: "var(--radius-pill)",
-                    border: active ? "1.5px solid var(--inchiostro)" : "1px solid var(--sabbia-chip)",
-                    background: active ? "var(--inchiostro)" : "var(--crema)",
-                    color: active ? "var(--crema)" : "var(--inchiostro)",
+                    border: active ? "1.5px solid var(--ink)" : "1px solid var(--surface-sunk)",
+                    background: active ? "var(--ink)" : "var(--bg)",
+                    color: active ? "var(--bg)" : "var(--ink)",
                     cursor: "pointer",
                   }}
                 >
@@ -139,7 +139,7 @@ export function PlanGenerateCard({ animate, delayMs = 0, planId }: { animate: bo
 
         {/* Sport coinvolti */}
         <div style={{ marginBottom: 12 }}>
-          <label style={{ fontSize: 12, fontWeight: 600, color: "var(--inchiostro-70)", display: "block", marginBottom: 6 }}>
+          <label style={{ fontSize: 12, fontWeight: 600, color: "var(--ink-2)", display: "block", marginBottom: 6 }}>
             Discipline coinvolte
           </label>
           <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
@@ -154,9 +154,9 @@ export function PlanGenerateCard({ animate, delayMs = 0, planId }: { animate: bo
                     fontSize: 12,
                     padding: "4px 10px",
                     borderRadius: "var(--radius-pill)",
-                    border: active ? "1px solid var(--inchiostro)" : "1px dashed var(--sabbia-chip)",
-                    background: active ? "var(--sabbia-chip)" : "transparent",
-                    color: "var(--inchiostro)",
+                    border: active ? "1px solid var(--ink)" : "1px dashed var(--surface-sunk)",
+                    background: active ? "var(--surface-sunk)" : "transparent",
+                    color: "var(--ink)",
                     cursor: "pointer",
                     display: "flex",
                     alignItems: "center",
@@ -173,7 +173,7 @@ export function PlanGenerateCard({ animate, delayMs = 0, planId }: { animate: bo
 
         {/* Note / Preferenze utente */}
         <div style={{ marginBottom: 14 }}>
-          <label style={{ fontSize: 12, fontWeight: 600, color: "var(--inchiostro-70)", display: "block", marginBottom: 6 }}>
+          <label style={{ fontSize: 12, fontWeight: 600, color: "var(--ink-2)", display: "block", marginBottom: 6 }}>
             Istruzioni o preferenze specifiche (opzionale)
           </label>
           <textarea
@@ -186,10 +186,10 @@ export function PlanGenerateCard({ animate, delayMs = 0, planId }: { animate: bo
               boxSizing: "border-box",
               padding: "8px 10px",
               borderRadius: 8,
-              border: "1px solid var(--sabbia-chip)",
-              background: "var(--crema)",
+              border: "1px solid var(--surface-sunk)",
+              background: "var(--bg)",
               fontSize: 12.5,
-              color: "var(--inchiostro)",
+              color: "var(--ink)",
               resize: "vertical",
               fontFamily: "inherit",
             }}
@@ -244,11 +244,11 @@ function GenerateSummary({ result, onClose }: { result: GeneratePlanResult; onCl
       <p style={{ fontSize: 14, margin: 0, fontWeight: 600 }}>
         {result.written.length} sedute dal {formatFullDate(result.start)} al {formatFullDate(result.end)}.
       </p>
-      <p style={{ fontSize: 12.5, color: "var(--inchiostro-50)", margin: "4px 0 0" }}>{source}</p>
+      <p style={{ fontSize: 12.5, color: "var(--ink-3)", margin: "4px 0 0" }}>{source}</p>
       <ul style={{ listStyle: "none", padding: 0, margin: "10px 0 0", display: "flex", flexDirection: "column", gap: 8 }}>
         {result.weeks.map((week) => (
-          <li key={week.skeleton.monday} style={{ fontSize: 13, lineHeight: 1.45, color: "var(--inchiostro-70)" }}>
-            <span className="font-mono" style={{ fontSize: 12.5, color: "var(--inchiostro-50)" }}>
+          <li key={week.skeleton.monday} style={{ fontSize: 13, lineHeight: 1.45, color: "var(--ink-2)" }}>
+            <span className="font-mono" style={{ fontSize: 12.5, color: "var(--ink-3)" }}>
               {week.target_minutes}&apos; · {formatFullDate(week.first_day)}
             </span>
             <br />
@@ -257,7 +257,7 @@ function GenerateSummary({ result, onClose }: { result: GeneratePlanResult; onCl
         ))}
       </ul>
       {result.conflicts.length > 0 && (
-        <p style={{ fontSize: 12.5, color: "var(--rosso-avviso)", margin: "10px 0 0" }}>
+        <p style={{ fontSize: 12.5, color: "var(--danger)", margin: "10px 0 0" }}>
           Non ho toccato {result.conflicts.map((c) => `${c.title} (${formatFullDate(c.date)})`).join(", ")}: in quei
           giorni c&apos;è una seduta che hai modificato tu.
         </p>

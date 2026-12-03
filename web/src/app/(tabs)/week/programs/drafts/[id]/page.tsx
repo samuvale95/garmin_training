@@ -62,7 +62,7 @@ function DraftReview({draft,refresh}:{draft:ProgramDraft;refresh:()=>unknown}) {
     <Link className="ux-button" href="/week/programs" data-track="draft.save-exit">Torna ai programmi</Link>
     <button
       className="ux-button"
-      style={{ color: "var(--rosso-avviso)" }}
+      style={{ color: "var(--danger)" }}
       data-track="draft.delete"
       {...dis(busy, "in_caricamento")}
       onClick={() => setConfirmDelete(true)}
@@ -79,7 +79,7 @@ function DraftReview({draft,refresh}:{draft:ProgramDraft;refresh:()=>unknown}) {
       <div className="ux-actions">
         <button
           className="ux-button"
-          style={{ background: "var(--rosso-avviso)", color: "#fff" }}
+          style={{ background: "var(--danger)", color: "var(--ink-inverse)" }}
           {...dis(busy, "in_caricamento")}
           onClick={async () => {
             await delDraft.mutateAsync(draft.id);

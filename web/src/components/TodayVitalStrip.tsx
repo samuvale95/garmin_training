@@ -33,9 +33,9 @@ export function TodayVitalStrip({
           <motion.div
             whileTap={{ scale: 0.96 }}
             style={{
-              background: "var(--crema-card)",
-              border: "var(--border-airbnb)",
-              boxShadow: "var(--shadow-airbnb-subtle)",
+              background: "var(--surface)",
+              border: "var(--border-subtle)",
+              boxShadow: "none",
               borderRadius: "var(--radius-card)",
               padding: "12px 10px",
               display: "flex",
@@ -44,7 +44,7 @@ export function TodayVitalStrip({
             }}
           >
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-              <span style={{ fontSize: 13, fontWeight: 600, color: "var(--inchiostro-70)" }}>Prontezza</span>
+              <span style={{ fontSize: 13, fontWeight: 600, color: "var(--ink-2)" }}>Prontezza</span>
               <span
                 style={{
                   width: 7,
@@ -54,18 +54,18 @@ export function TodayVitalStrip({
                     readinessScore == null
                       ? "var(--ink-3)"
                       : readinessScore >= 70
-                        ? "var(--verde)"
+                        ? "var(--ok-soft)"
                         : readinessScore >= 45
-                          ? "var(--giallo)"
-                          : "var(--corallo)",
+                          ? "var(--warn-soft)"
+                          : "var(--accent-mark)",
                 }}
               />
             </div>
             <div style={{ display: "flex", alignItems: "baseline", gap: 2, marginTop: 2 }}>
-              <span className="font-mono" style={{ fontSize: 19, fontWeight: 600, color: "var(--inchiostro)" }}>
+              <span className="font-mono" style={{ fontSize: 19, fontWeight: 600, color: "var(--ink)" }}>
                 {readinessScore ?? "—"}
               </span>
-              <span className="font-mono" style={{ fontSize: 12, color: "var(--inchiostro-50)" }}>/100</span>
+              <span className="font-mono" style={{ fontSize: 12, color: "var(--ink-3)" }}>/100</span>
             </div>
           </motion.div>
         </Link>
@@ -75,9 +75,9 @@ export function TodayVitalStrip({
           <motion.div
             whileTap={{ scale: 0.96 }}
             style={{
-              background: "var(--crema-card)",
-              border: "var(--border-airbnb)",
-              boxShadow: "var(--shadow-airbnb-subtle)",
+              background: "var(--surface)",
+              border: "var(--border-subtle)",
+              boxShadow: "none",
               borderRadius: "var(--radius-card)",
               padding: "12px 10px",
               display: "flex",
@@ -86,11 +86,11 @@ export function TodayVitalStrip({
             }}
           >
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-              <span style={{ fontSize: 13, fontWeight: 600, color: "var(--inchiostro-70)" }}>Sonno</span>
-              <MoonIcon size={12} strokeWidth={2} style={{ color: "var(--inchiostro-50)" }} />
+              <span style={{ fontSize: 13, fontWeight: 600, color: "var(--ink-2)" }}>Sonno</span>
+              <MoonIcon size={12} strokeWidth={2} style={{ color: "var(--ink-3)" }} />
             </div>
             <div style={{ display: "flex", alignItems: "baseline", gap: 2, marginTop: 2 }}>
-              <span className="font-mono" style={{ fontSize: 18, fontWeight: 600, color: "var(--inchiostro)" }}>
+              <span className="font-mono" style={{ fontSize: 18, fontWeight: 600, color: "var(--ink)" }}>
                 {sleepMinutes != null ? (
                   <>
                     {Math.floor(sleepMinutes / 60)}h{String(sleepMinutes % 60).padStart(2, "0")}
@@ -108,9 +108,9 @@ export function TodayVitalStrip({
           <motion.div
             whileTap={{ scale: 0.96 }}
             style={{
-              background: "var(--crema-card)",
-              border: "var(--border-airbnb)",
-              boxShadow: "var(--shadow-airbnb-subtle)",
+              background: "var(--surface)",
+              border: "var(--border-subtle)",
+              boxShadow: "none",
               borderRadius: "var(--radius-card)",
               padding: "12px 10px",
               display: "flex",
@@ -119,14 +119,14 @@ export function TodayVitalStrip({
             }}
           >
             <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
-              <span style={{ fontSize: 13, fontWeight: 600, color: "var(--inchiostro-70)" }}>Carbo</span>
-              <span style={{ fontSize: 12, fontWeight: 700, color: "var(--corallo-accent)" }}>{carbPercent}%</span>
+              <span style={{ fontSize: 13, fontWeight: 600, color: "var(--ink-2)" }}>Carbo</span>
+              <span style={{ fontSize: 12, fontWeight: 700, color: "var(--accent)" }}>{carbPercent}%</span>
             </div>
             <div style={{ display: "flex", alignItems: "baseline", gap: 2, marginTop: 2 }}>
-              <span className="font-mono" style={{ fontSize: 18, fontWeight: 600, color: "var(--inchiostro)" }}>
+              <span className="font-mono" style={{ fontSize: 18, fontWeight: 600, color: "var(--ink)" }}>
                 {carbLoggedG ?? 0}
               </span>
-              <span className="font-mono" style={{ fontSize: 12, color: "var(--inchiostro-50)" }}>/{avgCarbTarget}g</span>
+              <span className="font-mono" style={{ fontSize: 12, color: "var(--ink-3)" }}>/{avgCarbTarget}g</span>
             </div>
           </motion.div>
         </Link>
