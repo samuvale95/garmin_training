@@ -11,3 +11,7 @@ prod.env
 
 # Home-server secrets (copied to /opt/passo on the server)
 deploy/homeserver/*.env
+
+# Impeccable local machine state
+.impeccable/config.local.json
+.impeccable/hook.cache.json

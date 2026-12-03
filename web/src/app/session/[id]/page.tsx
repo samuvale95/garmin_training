@@ -1,11 +1,13 @@
 "use client";
 
-import { dis } from "@/lib/disabled";
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { SessionDetailBody } from "@/components/SessionDetailBody";
 import { DeleteConfirmStrip, DeleteIconButton, DetailScaffold } from "@/components/DetailScaffold";
+import { MoveControl } from "@/components/MoveControl";
+import { matchPlannedActivities } from "@/components/OffPlanCard";
+import { SessionVariantPanel } from "@/components/SessionVariantPanel";
 import { SkeletonDetailBody } from "@/components/skeletons";
 import { useMountOnce } from "@/lib/motion";
 import { useRequirePlan } from "@/lib/guards";
@@ -14,11 +16,13 @@ import {
   findPlanSession,
   useApplyDeletion,
   useRemoveSession,
+  useStoredActivities,
   useStravaActivityMatch,
   useStravaStatus,
+  useUpdateSession,
   useWorkoutsForDate,
 } from "@/lib/queries";
-import { normalizeTitle } from "@/lib/sessionVisuals";
+import { normalizeTitle, toDateKey } from "@/lib/sessionVisuals";
 import { useScreenReady } from "@/lib/useScreenReady";
 import { useMoveSession } from "@/lib/moveWarnings";
 
@@ -38,6 +42,8 @@ export default function SessionDetailPage() {
   const stravaStatus = useStravaStatus();
   const matchQuery = useStravaActivityMatch(session, !!stravaStatus.data?.connected);
   const hasStravaMatch = !!stravaStatus.data?.connected && !!matchQuery.data?.matched;
+  const sessionDate = session?.date ?? "";
+  const storedActivities = useStoredActivities(sessionDate, sessionDate, !!sessionDate);
 
   // The session's identity on the Garmin calendar, if it has ever been synced there --
   // needed to delete it there too. A move is saved in the plan and reaches Garmin
@@ -50,6 +56,7 @@ export default function SessionDetailPage() {
     : undefined;
 
   const { move: moveSession } = useMoveSession();
+  const updateSession = useUpdateSession();
   const applyDeletion = useApplyDeletion();
 
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -80,6 +87,15 @@ export default function SessionDetailPage() {
   }
 
   const currentSession = session; // narrows the closures below to non-null, once
+  const todayKey = toDateKey(new Date());
+  const isPast = currentSession.date < todayKey;
+  const sameDaySessions = plan.sessions.filter((s) => s.date === currentSession.date);
+  const dayIndex = sameDaySessions.findIndex((s) => s.id === currentSession.id);
+  const matchedStored = matchPlannedActivities(
+    storedActivities.data?.activities ?? [],
+    sameDaySessions.map((s) => s.sport)
+  );
+  const isDone = hasStravaMatch || Boolean(dayIndex >= 0 && matchedStored.done[dayIndex]);
 
   async function handleDelete() {
     if (!confirmDelete) {
@@ -130,17 +146,28 @@ export default function SessionDetailPage() {
           <Link className="btn" data-variant="primary" href={`/session/${sessionId}/edit`} data-track="session.edit" style={{ flex: 1 }}>
             Modifica
           </Link>
-          <MoveControl
-            date={currentSession.date}
-            busy={false}
-            onMove={(date) => {
-              moveSession(sessionId, currentSession.date, date);
-              router.push(`/week?date=${date}`);
-            }}
-          />
+          {!(isPast && isDone) && (
+            <MoveControl
+              date={currentSession.date}
+              minDate={todayKey}
+              defaultTarget={isPast ? todayKey : currentSession.date}
+              label={isPast && !isDone ? "Recupera" : "Sposta"}
+              busy={false}
+              trackPrefix="session"
+              onMove={(date) => {
+                moveSession(sessionId, currentSession.date, date);
+                router.push(`/week?date=${date}`);
+              }}
+            />
+          )}
         </>
       }
     >
+      {isPast && !isDone && (
+        <div className="notice" style={{ marginTop: 8 }}>
+          <p>Seduta passata non svolta. Puoi spostarla a oggi o a un giorno futuro per recuperarla.</p>
+        </div>
+      )}
       <SessionDetailBody
         session={currentSession}
         animate={animate}
@@ -148,41 +175,24 @@ export default function SessionDetailPage() {
         matchData={matchQuery.data}
         stravaHref={`/session/${sessionId}/strava`}
       />
+      {!isDone && (
+        <div style={{ marginTop: 20 }}>
+          <SessionVariantPanel
+            session={currentSession}
+            sessionId={sessionId}
+            onApply={(variant) =>
+              updateSession(sessionId, (prev) => ({
+                ...prev,
+                sport: variant.sport,
+                title: variant.title,
+                description: variant.description ?? null,
+                steps: variant.steps,
+                is_short_active: false,
+              }))
+            }
+          />
+        </div>
+      )}
     </DetailScaffold>
-  );
-}
-
-/** "Sposta": a visible command with a date, not only a drag in the calendar. The change
- * is saved in the app; sending it to Garmin stays a separate, previewed step. */
-function MoveControl({ date, busy, onMove }: { date: string; busy: boolean; onMove: (date: string) => void }) {
-  const [open, setOpen] = useState(false);
-  const [target, setTarget] = useState(date);
-  if (!open) {
-    return (
-      <button type="button" className="btn" style={{ flex: 1 }} data-track="session.move-open" onClick={() => setOpen(true)}>
-        Sposta
-      </button>
-    );
-  }
-  return (
-    <form
-      style={{ flex: 2, display: "flex", gap: 8, alignItems: "flex-end" }}
-      onSubmit={(event) => {
-        event.preventDefault();
-        if (busy || !target || target === date) return;
-        onMove(target);
-      }}
-    >
-      <label className="field" style={{ flex: 1 }}>
-        <span className="sr-only">Nuovo giorno</span>
-        <input type="date" value={target} required onChange={(e) => setTarget(e.target.value)} data-track="session.move-date" />
-      </label>
-      <button type="submit" className="btn" data-variant="accent" data-track="session.move-confirm" {...dis(busy || target === date, busy ? "in_caricamento" : "scegli_un_altro_giorno")}>
-        Sposta
-      </button>
-      <button type="button" className="btn" data-variant="quiet" aria-label="Annulla spostamento" data-track="session.move-cancel" onClick={() => setOpen(false)}>
-        ✕
-      </button>
-    </form>
   );
 }

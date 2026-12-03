@@ -7,6 +7,8 @@ import { usePassoStore } from "./store";
 import { clearTrackingQueue } from "./tracker";
 import { shiftDateKey, toDateKey, weekBounds } from "./sessionVisuals";
 import type {
+  SessionVariantRequest,
+  SessionVariantResponse,
   ActivityForm,
   Adaptation,
   AerobicEfficiencyData,
@@ -586,6 +588,13 @@ export function useToggleSessionShort() {
         reportSaveFailed();
       });
   };
+}
+
+export function useGenerateSessionVariant() {
+  return useMutation({
+    mutationFn: (payload: SessionVariantRequest) =>
+      apiPost<SessionVariantResponse>("/plan/session-variant", payload),
+  });
 }
 
 /** A session by id, with a fallback for the numeric URLs of before sessions had ids:

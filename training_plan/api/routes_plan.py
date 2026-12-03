@@ -18,7 +18,7 @@ from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPExcepti
 from fastapi.responses import JSONResponse
 from fastapi.concurrency import run_in_threadpool
 
-from .. import checkin, db, history, levels, move_check, plan_adaptation, plan_generator, plan_rules, plan_store, race_prediction, readiness, service
+from .. import checkin, db, history, levels, move_check, plan_adaptation, plan_generator, plan_rules, plan_store, race_prediction, readiness, service, session_variant
 from .. import goal_fit, llm, programs
 from ..parser import parse_plan_document, serialize_plan
 from . import garmin_session, schemas
@@ -330,6 +330,86 @@ async def record_move_decision(
         [w.model_dump(mode="json") for w in payload.warnings],
     )
     return schemas.DeletePlanResponse(ok=True)
+
+
+@router.post("/plan/session-variant", response_model=schemas.SessionVariantResponse)
+async def create_session_variant(
+    payload: schemas.SessionVariantRequest, user_id: str = Depends(current_user_id)
+) -> schemas.SessionVariantResponse | JSONResponse:
+    """Propose an alternative version of one session using the LLM with week context."""
+    has_preset = bool(payload.preset and payload.preset in session_variant.VARIANT_PRESETS)
+    if payload.preset and not has_preset:
+        return _error(422, "validation_failed", f"Preset '{payload.preset}' non riconosciuto.")
+    if not payload.instruction.strip() and not has_preset:
+        return _error(422, "validation_failed", "Scrivi cosa vuoi cambiare oppure scegli un'opzione rapida.")
+    if payload.session_id is None and payload.session is None:
+        return _error(422, "validation_failed", "Specifica la seduta da adattare.")
+
+    def run() -> schemas.SessionVariantResponse:
+        today = date.today()
+        stored = plan_store.list_sessions(user_id)
+        sid = str(payload.session_id) if payload.session_id else None
+        raw_session = next((s for s in stored if s["id"] == sid), None) if sid else None
+        if sid and raw_session is None and payload.session is None:
+            raise _not_found(sid)
+
+        if payload.session is not None:
+            target = payload.session.to_model()
+        else:
+            assert raw_session is not None
+            target = plan_generator.session_from_dict(raw_session)
+
+        zones = None
+        try:
+            zones = _zones(user_id)
+        except Exception:  # noqa: BLE001
+            zones = None
+        context, days = plan_rules.gather_context(user_id, today, threshold_available=zones is not None)
+
+        bands = None
+        try:
+            state = coach_state(user_id)
+            if state and state[1]:
+                bands = plan_generator.pace_bands(state[1].profile)
+        except Exception:  # noqa: BLE001
+            bands = None
+
+        plan_id = raw_session.get("plan_id") if raw_session else None
+        plan = (db.get_plan(user_id, plan_id=plan_id) if plan_id else None) or db.get_plan(user_id)
+        raw_goal = plan.goal if plan and plan.goal else db.get_standalone_goal(user_id)
+        goal = schemas.RaceGoalIn.model_validate(raw_goal).to_model() if raw_goal else None
+
+        recent_checkins = checkin.get_range(
+            user_id, target.date - timedelta(days=move_check.PAIN_DAYS), max(today, target.date)
+        )
+
+        proposal = session_variant.generate_variant(
+            target=target,
+            session_id=sid if raw_session is not None else None,
+            instruction=payload.instruction,
+            preset=payload.preset,
+            stored=stored,
+            days=days,
+            checkins=recent_checkins,
+            context=context,
+            today=today,
+            goal=goal,
+            bands=bands,
+            confirmed=move_check.confirmed_fingerprints(user_id),
+        )
+        return schemas.SessionVariantResponse(
+            session=schemas.TrainingSessionOut.from_model(proposal.session),
+            reason=proposal.reason,
+            source=proposal.source,
+            warnings=[
+                schemas.MoveWarningOut(
+                    key=w.key, message=w.message, evidence=w.evidence, dates=w.dates, fingerprint=w.fingerprint
+                )
+                for w in proposal.warnings
+            ],
+        )
+
+    return await run_in_threadpool(run)
 
 
 # ---- adaptation ---------------------------------------------------------------------------------

@@ -2068,6 +2068,20 @@ class MoveDecisionRequest(BaseModel):
     warnings: list[MoveWarningOut]
 
 
+class SessionVariantRequest(BaseModel):
+    session_id: UUID | None = None
+    session: TrainingSessionIn | None = None
+    instruction: str = Field(default="", max_length=600)
+    preset: str | None = None
+
+
+class SessionVariantResponse(BaseModel):
+    session: TrainingSessionOut
+    reason: str
+    source: Literal["ai", "regole"]
+    warnings: list[MoveWarningOut] = Field(default_factory=list)
+
+
 # ---- activities and day energy ----------------------------------------------------------------
 
 

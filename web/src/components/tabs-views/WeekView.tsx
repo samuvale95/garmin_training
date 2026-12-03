@@ -438,22 +438,26 @@ export function WeekPageContent() {
                       {day.cards.length === 0 && day.offPlan.length === 0 ? (
                         <RestCard animate={false} delayMs={0} withIllustration={false} />
                       ) : (
-                        day.cards.map((card, j) => (
-                          <DraggableWeekCard
-                            key={card.id}
-                            card={card}
-                            animate={false}
-                            delayMs={0}
-                            matchKm={j === 0 && match?.matched ? match.distance_km ?? null : day.done[j]?.distance_km ?? null}
-                            done={!!day.done[j] || (j === 0 && !!match?.matched)}
-                            draggable={!isPast && !day.done[j] && !(j === 0 && match?.matched) && !isRewritten(day.key) && !rescheduleWorkout.isPending && !moveBusy}
-                            onDragStateChange={(dragging) => handleDragStateChange(card, dragging)}
-                            onDragOver={handleDragOver}
-                            onDrop={handleCardDrop}
-                            onPrefetch={card.workout ? () => prefetchWorkoutSession(card.workout!) : undefined}
-                            emphasis={j === 0 && day.key === nextDayKey ? (isToday ? "oggi" : "prossimo") : null}
-                          />
-                        ))
+                        day.cards.map((card, j) => {
+                          const isDone = Boolean(day.done[j] || (j === 0 && match?.matched));
+                          return (
+                            <DraggableWeekCard
+                              key={card.id}
+                              card={card}
+                              animate={false}
+                              delayMs={0}
+                              matchKm={j === 0 && match?.matched ? match.distance_km ?? null : day.done[j]?.distance_km ?? null}
+                              done={isDone}
+                              missed={isPast && !isDone}
+                              draggable={!isDone && !isRewritten(day.key) && !rescheduleWorkout.isPending && !moveBusy}
+                              onDragStateChange={(dragging) => handleDragStateChange(card, dragging)}
+                              onDragOver={handleDragOver}
+                              onDrop={handleCardDrop}
+                              onPrefetch={card.workout ? () => prefetchWorkoutSession(card.workout!) : undefined}
+                              emphasis={j === 0 && day.key === nextDayKey ? (isToday ? "oggi" : "prossimo") : null}
+                            />
+                          );
+                        })
                       )}
                       {day.offPlan.map((activity) => (
                         <OffPlanCard key={activity.activity_id} activity={activity} animate={false} delayMs={0} />

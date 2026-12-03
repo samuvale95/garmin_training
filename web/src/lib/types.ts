@@ -1188,6 +1188,28 @@ export interface CheckSessionRequest {
   priority?: "key" | "normal" | "flexible" | "optional" | null;
 }
 
+export type VariantPresetId =
+  | "no_hills"
+  | "treadmill"
+  | "short_30m"
+  | "heavy_legs"
+  | "indoor_alt"
+  | "low_impact";
+
+export interface SessionVariantRequest {
+  session_id?: string | null;
+  session?: TrainingSession | null;
+  instruction?: string;
+  preset?: VariantPresetId | null;
+}
+
+export interface SessionVariantResponse {
+  session: TrainingSession;
+  reason: string;
+  source: "ai" | "regole";
+  warnings: MoveWarning[];
+}
+
 export interface DayEnergy {
   date: string;
   activities: Omit<StoredActivity, "activity_id" | "day">[];

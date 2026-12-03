@@ -51,6 +51,8 @@ interface DraggableWeekCardProps {
   matchKm: number | null;
   /** An activity of the right sport was recorded that day, with or without km. */
   done?: boolean;
+  /** True when the session sits on a past day and has not been completed. */
+  missed?: boolean;
   /** True once this card has been picked up, so the row it came from can be marked. */
   onDragStateChange: (dragging: boolean) => void;
   /** Page-space pointer position, per frame, while the card is being carried. */
@@ -89,7 +91,7 @@ type Phase = "idle" | "pressing" | "dragging";
  * snap-back has to be explicit. On a real move the card's `key` lives under a different
  * day row after the state update and this instance unmounts anyway. */
 // `animate`/`delayMs` are accepted for call-site compatibility; cards no longer enter one by one.
-export function DraggableWeekCard({ card, matchKm, done = false, onDragStateChange, onDragOver, onDrop, onPrefetch, draggable, emphasis = null }: DraggableWeekCardProps) {
+export function DraggableWeekCard({ card, matchKm, done = false, missed = false, onDragStateChange, onDragOver, onDrop, onPrefetch, draggable, emphasis = null }: DraggableWeekCardProps) {
   const { reduced } = useMotionEnabled();
   const dragControls = useDragControls();
   const [phase, setPhase] = useState<Phase>("idle");
@@ -173,6 +175,7 @@ export function DraggableWeekCard({ card, matchKm, done = false, onDragStateChan
       <span className="session-card-body">
         <span className="session-card-top">
           {emphasis && <span className="badge" data-tone="ink">{emphasis === "oggi" ? "Oggi" : "Prossima"}</span>}
+          {missed && !done && <span className="badge">Non svolta</span>}
           {card.session.priority === "key" && <span className="badge" data-tone="warn">Seduta chiave</span>}
           {card.session.is_short_active ? (
             <span className="badge" data-tone="accent">Versione breve</span>

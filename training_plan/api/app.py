@@ -84,8 +84,8 @@ _PLAN_WRITES = re.compile(
 )
 # Single-segment paths under /plan that read or preview rather than change the plan
 # (`DELETE /plan/{plan_id}` is the one single-segment write the pattern is there for).
-_PLAN_READS = {"diff", "sync", "validate", "parse", "move-check", "constraints", "drafts", "skeleton",
-               "export", "goal-fit", "goal-prediction"}
+_PLAN_READS = {"diff", "sync", "validate", "parse", "move-check", "check-session", "session-variant",
+               "constraints", "drafts", "skeleton", "export", "goal-fit", "goal-prediction"}
 
 
 def _is_plan_write(method: str, path: str) -> bool:

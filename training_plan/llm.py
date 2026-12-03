@@ -506,6 +506,21 @@ def compose_plan(messages: list[dict]) -> str | None:
     return _post_chat(plan_model(), messages, max_tokens=PLAN_MAX_TOKENS, json_object=True, timeout=_plan_timeout())
 
 
+DEFAULT_VARIANT_TIMEOUT_S = 45.0
+VARIANT_MAX_TOKENS = 2000
+
+
+def compose_session_variant(messages: list[dict]) -> str | None:
+    """Single-session adaptation / variant completion."""
+    return _post_chat(
+        plan_model(),
+        messages,
+        max_tokens=VARIANT_MAX_TOKENS,
+        json_object=True,
+        timeout=DEFAULT_VARIANT_TIMEOUT_S,
+    )
+
+
 def parse_json_object(raw: str) -> dict | None:
     return _parse_json_object(raw)
 
