@@ -78,7 +78,9 @@ export function SessionVariantPanel({
       setError(
         err instanceof ApiError
           ? err.message
-          : "Non sono riuscito a generare la variante. Riprova tra poco."
+          : err instanceof DOMException && err.name === "TimeoutError"
+            ? "La generazione ha impiegato troppo tempo. Riprova tra un attimo."
+            : "Non sono riuscito a generare la variante. Riprova tra poco."
       );
     }
   }

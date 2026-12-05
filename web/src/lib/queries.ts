@@ -589,10 +589,17 @@ export function useToggleSessionShort() {
   };
 }
 
+const SESSION_VARIANT_TIMEOUT_MS = 120_000;
+
 export function useGenerateSessionVariant() {
   return useMutation({
     mutationFn: (payload: SessionVariantRequest) =>
-      apiPost<SessionVariantResponse>("/plan/session-variant", payload),
+      apiPost<SessionVariantResponse>(
+        "/plan/session-variant",
+        payload,
+        undefined,
+        SESSION_VARIANT_TIMEOUT_MS,
+      ),
   });
 }
 

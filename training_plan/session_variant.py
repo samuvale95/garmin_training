@@ -130,8 +130,9 @@ Regole sui passi e sui target:
 - "type" è uno fra "warmup", "interval", "recovery", "rest", "cooldown".
 - "duration_type" è "time" (minuti), "distance" (km) o "reps" (ripetizioni, oppure shorthand "reps": N).
 - Se "sport" è "running" e ci sono "fasce_di_ritmo", OGNI passo warmup, interval e cooldown deve """
-    """avere "target_pace" dentro "ammesse" ("M:SS" o "M:SS-M:SS"). Se "fasce_di_ritmo" è null, non """
-    """mettere "target_pace" numerici: descrivi lo sforzo in "note".
+    """avere "target_pace" dentro "ammesse" ("M:SS" o "M:SS-M:SS"), anche per fartlek, allunghi o """
+    """variazioni a sensazione (scegli la fascia facile, soglia o veloce più adatta). Se "fasce_di_ritmo" """
+    """è null, non mettere "target_pace" numerici: descrivi lo sforzo in "note".
 - I blocchi ripetuti usano {"repeat": N, "steps": [...]}. Un solo livello di annidamento.
 - Per "calisthenics" / "strength_training", gli esercizi possono usare "exercise" scelto fra: """
     + plan_generator.EXERCISE_PROMPT_LIST
