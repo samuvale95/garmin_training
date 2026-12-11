@@ -10,17 +10,26 @@ const nextConfig: NextConfig = {
   // dispositivi sulla stessa rete locale (es. telefono via QR code).
   allowedDevOrigins: ["192.168.*.*", "10.*.*.*", "172.16.*.*"],
 
-  // D7: v1 destinations folded into the 3 tabs. Temporary (307) while v2 is being built;
-  // the destinations are W0 placeholders until their Wave 1 screens land. Sub-routes
-  // (/body/load, /coach/allenarsi, …) are untouched: only the old tab roots move.
+  // D7: v1 destinations folded into the 3 tabs. Temporary (307): the old URLs may still sit
+  // in bookmarks, back stacks and notifications. Specific sub-paths come before the
+  // catch-alls because the first match wins.
   async redirects() {
+    const r = (source: string, destination: string) => ({ source, destination, permanent: false });
     return [
-      { source: "/activities", destination: "/forma/corse", permanent: false },
-      { source: "/body", destination: "/forma", permanent: false },
-      { source: "/nutrition", destination: "/today/cibo", permanent: false },
-      { source: "/progress", destination: "/forma", permanent: false },
-      { source: "/summary", destination: "/forma", permanent: false },
-      { source: "/coach", destination: "/forma/coach", permanent: false },
+      r("/activities", "/forma/corse"),
+      r("/body/prontezza", "/forma/prontezza"),
+      r("/body/stato", "/today"),
+      r("/body/conflict", "/today"),
+      r("/body/fuel", "/today/cibo"),
+      r("/body/fuel/diario", "/today/cibo/diario"),
+      r("/body/fuel/history", "/today/cibo"),
+      r("/body", "/forma"),
+      r("/body/:path*", "/forma"),
+      r("/nutrition", "/today/cibo"),
+      r("/progress", "/forma"),
+      r("/summary", "/forma"),
+      r("/coach", "/forma/coach"),
+      r("/coach/:path*", "/forma/coach"),
     ];
   },
 
