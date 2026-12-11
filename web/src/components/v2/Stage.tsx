@@ -70,7 +70,7 @@ export function Stage({ kicker, steps, step, progress, rig, done = false, title 
               ))}
             </h2>
             {tag && <div className="t-ser ui-stage-tag">{tag}</div>}
-            <div className="ui-stage-big">{done && <RunnerAnim kind={rig} ground={false} />}</div>
+            <div className="ui-stage-big">{done && <RunnerAnim kind={rig} ground={false} width="auto" />}</div>
           </div>
         )}
         {action && <div className="ui-stage-action">{action}</div>}

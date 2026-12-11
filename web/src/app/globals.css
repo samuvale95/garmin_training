@@ -1481,19 +1481,22 @@ a.ui-row:active, button.ui-row:active { opacity: 0.6; }
 .ui-stage-rig { position: absolute; left: 22%; right: 22%; top: 17%; color: var(--stage-ink); transition: opacity 400ms var(--ease-out), transform 400ms var(--ease-out); }
 .ui-stage-pct { position: absolute; left: 0; right: 0; top: calc(17% + 76cqw + 44px); text-align: center; font: 600 34px/1 var(--font-hand); color: var(--stage-ink); font-variant-numeric: tabular-nums; transition: opacity 300ms var(--ease-out); }
 .ui-stage-step { position: absolute; left: 24px; right: 24px; top: calc(17% + 76cqw + 92px); text-align: center; font: 600 14px/1.35 var(--font-ui); color: var(--stage-muted); text-wrap: balance; transition: opacity 300ms var(--ease-out); }
-.ui-stage-out { position: absolute; inset: 96px 0 0; opacity: 0; pointer-events: none; transition: opacity 300ms var(--ease-out); }
+.ui-stage-out { position: absolute; inset: 96px 0 calc(78px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; opacity: 0; pointer-events: none; transition: opacity 300ms var(--ease-out); }
 .ui-stage-title { margin: 0; padding: 0 24px; text-align: right; overflow: hidden; font: 800 64px/0.86 var(--font-display); text-transform: uppercase; letter-spacing: -0.01em; }
 .ui-stage-title span { display: block; transform: translateX(110%); transition: transform 600ms var(--ease-out); transition-delay: calc(var(--i, 0) * 60ms + 100ms); }
 .ui-stage-title span:nth-child(2) { font: 600 64px/1 var(--font-hand); text-transform: none; }
 .ui-stage-tag { margin-top: 6px; padding: 0 24px; text-align: right; font-size: 20px; font-weight: 600; color: var(--stage-muted); transform: translateX(110%); transition: transform 600ms 300ms var(--ease-out); }
-.ui-stage-big { position: absolute; right: 6%; bottom: 3%; width: 58%; color: var(--stage-ink); transform: translateY(45%); transition: transform 600ms var(--ease-out); }
+/* The outro figure owns the space left under the title and above the links: it never
+   overlaps text (Samuele 2026-12-11). Sized by height, capped at 58% of the width. */
+.ui-stage-big { position: relative; flex: 1 1 auto; min-height: 0; margin-top: 16px; padding: 0 6%; display: flex; justify-content: flex-end; align-items: flex-end; container-type: size; color: var(--stage-ink); transform: translateY(24px); opacity: 0; transition: transform 600ms var(--ease-out), opacity 300ms var(--ease-out); }
+.ui-stage-big > .ui-anim { height: min(100cqh, 77cqw); width: auto; }
 .ui-stage-action { position: absolute; z-index: 4; right: 18px; bottom: calc(18px + env(safe-area-inset-bottom, 0px)); display: flex; gap: 8px; }
 .ui-stage-action :is(a, button) { min-height: 44px; min-width: 44px; padding: 0 4px; background: none; border: 0; color: var(--stage-muted); font: 600 15px/1.2 var(--font-ui); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; display: inline-flex; align-items: center; }
 .ui-stage[data-done] .ui-stage-rig { opacity: 0; transform: scale(0.94); }
 .ui-stage[data-done] .ui-stage-pct, .ui-stage[data-done] .ui-stage-step { opacity: 0; }
 .ui-stage[data-done] .ui-stage-out { opacity: 1; }
 .ui-stage[data-done] .ui-stage-title span, .ui-stage[data-done] .ui-stage-tag { transform: none; }
-.ui-stage[data-done] .ui-stage-big { transform: none; }
+.ui-stage[data-done] .ui-stage-big { transform: none; opacity: 1; }
 @media (prefers-reduced-motion: reduce) {
   .ui-stage-rig, .ui-stage-title span, .ui-stage-tag, .ui-stage-big { transform: none !important; transition-property: opacity; }
 }
