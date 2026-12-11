@@ -1,109 +1,93 @@
 "use client";
-import { TrashIcon, CalendarIcon } from "@/components/Icons";
-import { AlertTriangleIcon as ScreenSymbol } from "@/components/Icons";
 
-import { useRouter } from "next/navigation";
-import { BrandMark } from "@/components/motion/BrandMark";
-import { PageHeader } from "@/components/PageHeader";
-import { PrimaryButton } from "@/components/motion/primitives";
-import { useStartSync } from "@/lib/queries";
-import { useSyncFlowStore } from "@/lib/syncFlowStore";
-import { capitalize, formatShortDate, numberToItalianWords } from "@/lib/format";
+import { Suspense, useState } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Skeleton } from "@/components/v2";
+import { DeletionsView, type DeletionItem } from "@/components/v2/piano/WatchScreens";
+import { usePianoFlow } from "@/components/v2/piano/pianoFlowStore";
+import { weekdayShort } from "@/components/v2/piano/sessionInfo";
+import { usePlanDiff, usePlanQuery } from "@/lib/queries";
+import { useProgramDraft } from "@/lib/programDrafts";
+import { sessionDurationMinutes } from "@/lib/sessionVisuals";
+import type { TrainingSession } from "@/lib/types";
 import { useScreenReady } from "@/lib/useScreenReady";
 
-export default function ConfirmDeletionsPage() {
-  useScreenReady(true);
+function label(x: { date: string; title: string }) {
+  const w = weekdayShort(x.date);
+  return `${w.charAt(0)}${w.slice(1).toLowerCase()} ${new Date(`${x.date}T12:00:00`).getDate()}, ${x.title}`;
+}
+
+/** Draft mode: a replaced program's sessions leave the watch with it. They cannot be kept
+ * one by one (the activation is all-or-nothing), so they are read and confirmed together. */
+function DraftDeletions({ id }: { id: string }) {
   const router = useRouter();
-  const changed = useSyncFlowStore((s) => s.changed);
-  const markStarted = useSyncFlowStore((s) => s.markStarted);
-  const startSync = useStartSync();
-
-  async function confirmRewrite() {
-    markStarted();
-    const { job_id } = await startSync.mutateAsync({
-      to_create: [],
-      changed: changed.map((c) => ({
-        session: c.session,
-        scheduled_workout_id: c.workout.scheduled_workout_id,
-        workout_id: c.workout.workout_id,
-        workout_date: c.workout.date,
-        workout_sport: c.workout.sport,
-        workout_title: c.workout.title,
-      })),
-    });
-    router.push(`/sync?job=${job_id}`);
-  }
-
+  const query = useProgramDraft(id);
+  const setAck = usePianoFlow((s) => s.setDraftAck);
+  useScreenReady(!query.isPending);
+  const v = query.data?.validation;
+  if (query.isPending) return <Skeleton height={200} />;
+  const items: DeletionItem[] = (v?.impact.removed ?? []).map((x: TrainingSession, i) => ({ id: String(i), label: label(x), sub: `${Math.round(sessionDurationMinutes(x))}′, mai eseguita`, on: true, locked: true }));
   return (
-    <div style={{ minHeight: "100dvh", background: "var(--danger-soft)" }}>
-      <div className="detail stack" style={{ minHeight: "100dvh", paddingTop: 24, paddingBottom: 24 }}>
-        <div className="detail-head" style={{ justifyContent: "space-between" }}>
-          <div className="detail-head-start" style={{ gap: 10 }}>
-            <PageHeader backHref="/diff" color="var(--danger)" />
-            <BrandMark height={22} color="var(--danger)" forceStatic stillZone />
-          </div>
-          <span className="badge" data-tone="danger">fermo · azione irreversibile</span>
-        </div>
+    <DeletionsView
+      intro="Sull'orologio non si torna indietro. Attivando il programma tolgo queste sedute: le corse già fatte non le tocco."
+      items={items}
+      onToggle={() => {}}
+      back={`/diff?draft=${id}`}
+      onConfirm={() => {
+        if (v) setAck(`${id}:${v.token}`);
+        router.replace(`/diff?draft=${id}`);
+      }}
+    />
+  );
+}
 
-        <h1 className="page-title" style={{ color: "var(--danger-ink)", fontSize: 28 }}>
-          <ScreenSymbol className="heading-symbol" aria-hidden="true" />
-          {changed.length > 0
-            ? `${capitalize(numberToItalianWords(changed.length))} ${changed.length === 1 ? "sessione va" : "sessioni vanno"} cancellate`
-            : "Nessuna sessione da cancellare"}
-        </h1>
+/** Plan mode: each changed workout is deleted and rewritten; each deletion is chosen. */
+function PlanDeletions() {
+  const router = useRouter();
+  const { data: plan } = usePlanQuery();
+  const diffQuery = usePlanDiff(plan?.sessions ?? null);
+  const { confirmedChanged, changedKey, setConfirmedChanged } = usePianoFlow();
+  const changed = diffQuery.data?.changed ?? [];
+  const key = changed.map((c) => c.workout.scheduled_workout_id).join(",");
+  const [on, setOn] = useState<Set<number> | null>(null);
+  useScreenReady(!!diffQuery.data || diffQuery.isError || !plan);
+  const selected = on ?? new Set(changedKey === key && confirmedChanged ? confirmedChanged : changed.map((c) => c.workout.scheduled_workout_id));
+  const items: DeletionItem[] = changed.map((c) => ({
+    id: String(c.workout.scheduled_workout_id),
+    label: label(c.workout),
+    sub: "Mai eseguita: la riscrivo aggiornata",
+    on: selected.has(c.workout.scheduled_workout_id),
+  }));
+  if (diffQuery.isPending && plan) return <Skeleton height={200} />;
+  return (
+    <DeletionsView
+      intro="Sull'orologio non si torna indietro. Scegli cosa togliere: quello che tieni resta com'è."
+      items={items}
+      back="/diff"
+      onToggle={(id, value) => {
+        const next = new Set(selected);
+        if (value) next.add(Number(id));
+        else next.delete(Number(id));
+        setOn(next);
+      }}
+      onConfirm={() => {
+        setConfirmedChanged(key, [...selected]);
+        router.replace("/diff");
+      }}
+    />
+  );
+}
 
-        {changed.length === 0 ? (
-          <div className="notice" data-tone="danger">
-            <p>Nessuna sessione da confermare.</p>
-          </div>
-        ) : (
-          <>
-            <ul className="list">
-              {changed.map((change, i) => (
-                <li key={i} className="row" style={{ flexDirection: "column", alignItems: "stretch", gap: 4 }}>
-                  <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 10 }}>
-                    <span className="row-title">{change.session.title}</span>
-                    <span className="font-mono" style={{ fontSize: 12, color: "var(--ink-2)" }}>{formatShortDate(change.session.date)}</span>
-                  </div>
-                  <span className="row-meta" style={{ marginTop: 0 }}>mai eseguita</span>
-                </li>
-              ))}
-            </ul>
+function Content() {
+  const draft = useSearchParams().get("draft");
+  return draft ? <DraftDeletions id={draft} /> : <PlanDeletions />;
+}
 
-            <div className="notice" data-tone="warn">
-              <p>
-                Nessuna delle {numberToItalianWords(changed.length)} è stata svolta, quindi non perdi nessun dato di attività. Le attività già registrate non le tocco mai.
-              </p>
-            </div>
-
-            <p className="font-serif-italic" style={{ fontSize: 15, color: "var(--danger-ink)", margin: 0 }}>
-              Garmin non sa modificare un allenamento: per cambiarlo devo cancellarlo e ricrearlo. Se qualcosa va storto a metà, resti senza.
-            </p>
-
-            <div style={{ flex: 1 }} />
-
-            <div className="stack" style={{ paddingTop: 12 }}>
-              <PrimaryButton data-track="confirm-deletions.confirmrewrite"
-                state={startSync.isPending ? "loading" : "idle"}
-                onClick={confirmRewrite}
-                background="var(--danger)"
-                textColor="var(--bg)"
-                fillColor="var(--danger)"
-              >
-                <TrashIcon className="action-symbol" aria-hidden="true" />Cancella e ricrea
-              </PrimaryButton>
-              <button data-track="confirm-deletions.router-push"
-                type="button"
-                onClick={() => router.push("/diff")}
-                className="btn"
-                data-block
-              >
-                <CalendarIcon className="action-symbol" aria-hidden="true" />Lasciale come sono
-              </button>
-            </div>
-          </>
-        )}
-      </div>
-    </div>
+/** `cancellazioni`. */
+export default function ConfirmDeletionsPage() {
+  return (
+    <Suspense fallback={null}>
+      <Content />
+    </Suspense>
   );
 }
