@@ -1,6 +1,6 @@
 import { getAccessToken } from "./auth";
 import { trackApi } from "./tracker";
-import type { ApiErrorBody } from "./types";
+import type { ApiErrorBody, QuotaErrorBody } from "./types";
 
 export const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000";
 
@@ -29,6 +29,32 @@ export class ApiError extends Error {
     this.details = body.details ?? [];
     this.retryAfterSeconds = body.retry_after_seconds ?? null;
   }
+}
+
+/** The AI allowance is spent (HTTP 429 `{code: "quota_finita"}` from the two AI-guarded
+ * endpoints: `POST /plan/session-variant` and `POST /plan/drafts/{id}/generate`). Still an
+ * `ApiError` (category `rate_limited`, readable `message`), so existing error handling keeps
+ * working; screens that want the quota screen check `isQuotaError` first. */
+export class QuotaError extends ApiError {
+  code: "quota_finita";
+  kind: QuotaErrorBody["kind"];
+  resetsAt: string;
+
+  constructor(status: number, body: QuotaErrorBody) {
+    super(status, body);
+    this.name = "QuotaError";
+    this.code = body.code;
+    this.kind = body.kind;
+    this.resetsAt = body.resets_at;
+  }
+}
+
+export function isQuotaError(error: unknown): error is QuotaError {
+  return error instanceof QuotaError;
+}
+
+function isQuotaBody(body: unknown): body is QuotaErrorBody {
+  return typeof body === "object" && body !== null && (body as { code?: unknown }).code === "quota_finita";
 }
 
 /** Longest we'll wait on the backend before giving up.
@@ -87,6 +113,7 @@ async function handle<T>(response: Response): Promise<T> {
     } catch {
       body = { category: "server_error", message: response.statusText, details: [] };
     }
+    if (response.status === 429 && isQuotaBody(body)) throw new QuotaError(response.status, body);
     throw new ApiError(response.status, body);
   }
   if (response.status === 204) {
@@ -269,10 +296,12 @@ export async function apiPatch<T>(path: string, body?: unknown, signal?: AbortSi
   return handle<T>(response);
 }
 
-export async function apiDelete<T>(path: string, signal?: AbortSignal): Promise<T> {
+/** `body` for the few deletes that need one (`DELETE /account` carries its confirmation). */
+export async function apiDelete<T>(path: string, signal?: AbortSignal, body?: unknown): Promise<T> {
   const response = await timedFetch(new URL(path, API_BASE_URL), {
     method: "DELETE",
-    headers: await authHeaders(),
+    headers: { ...(await authHeaders()), ...(body !== undefined ? { "Content-Type": "application/json" } : {}) },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
     cache: "no-store",
     signal: requestSignal(signal),
   });

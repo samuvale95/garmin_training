@@ -9,7 +9,7 @@ from fastapi.testclient import TestClient
 
 from training_plan import move_check, plan_generator, plan_rules, session_variant
 from training_plan.api import routes_plan
-from training_plan.api.auth import current_user_id
+from training_plan.api.auth import current_user_email, current_user_id
 from training_plan.checkin import CheckIn
 from training_plan.models import PaceTarget, RepeatBlock, Step, TrainingSession
 from training_plan.plan_generator import PaceBand, PaceBands
@@ -273,6 +273,7 @@ def test_session_variant_endpoint_and_not_plan_write(monkeypatch):
     assert app_mod._is_plan_write("POST", "/plan/session-variant") is False
 
     app_mod.app.dependency_overrides[current_user_id] = lambda: "test-user"
+    app_mod.app.dependency_overrides[current_user_email] = lambda: None
     try:
         monkeypatch.setattr(routes_plan.plan_store, "list_sessions", lambda _u: [])
         monkeypatch.setattr(routes_plan, "_zones", lambda _u: None)
@@ -283,6 +284,9 @@ def test_session_variant_endpoint_and_not_plan_write(monkeypatch):
         monkeypatch.setattr(routes_plan.checkin, "get_range", lambda _u, _s, _e: [])
         monkeypatch.setattr(routes_plan.move_check, "confirmed_fingerprints", lambda _u: set())
         monkeypatch.setattr(routes_plan.llm, "compose_session_variant", lambda _m: None)
+        # AI-edit credits (tested in test_account_profile.py): always available here.
+        monkeypatch.setattr(routes_plan.credits, "reserve_for", lambda *_a: routes_plan.credits.Reservation(1, "edits"))
+        monkeypatch.setattr(routes_plan.credits, "settle", lambda *_a: None)
 
         client = TestClient(app_mod.app)
 

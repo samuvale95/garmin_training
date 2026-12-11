@@ -19,13 +19,14 @@ from fastapi.responses import JSONResponse
 from fastapi.concurrency import run_in_threadpool
 
 from .. import checkin, db, history, levels, move_check, plan_adaptation, plan_generator, plan_rules, plan_store, race_prediction, readiness, service, session_variant
-from .. import goal_fit, llm, programs
+from .. import credits, goal_fit, llm, programs
 from ..parser import parse_plan_document, serialize_plan
 from . import garmin_session, schemas
-from .auth import current_user_id
+from .auth import current_user_email, current_user_id
 from .cache import TTL_GOAL_FIT_NARRATIVE, TTL_PLAN_DIFF, cache, invalidate_calendar
 from .routes_coach import _zones, coach_state
 from .jobs import job_store
+from .routes_account import quota_response
 
 logger = logging.getLogger(__name__)
 
@@ -332,11 +333,22 @@ async def record_move_decision(
     return schemas.DeletePlanResponse(ok=True)
 
 
-@router.post("/plan/session-variant", response_model=schemas.SessionVariantResponse)
+@router.post(
+    "/plan/session-variant",
+    response_model=schemas.SessionVariantResponse,
+    responses={429: {"model": schemas.QuotaErrorResponse}},
+)
 async def create_session_variant(
-    payload: schemas.SessionVariantRequest, user_id: str = Depends(current_user_id)
+    payload: schemas.SessionVariantRequest,
+    user_id: str = Depends(current_user_id),
+    email: str | None = Depends(current_user_email),
 ) -> schemas.SessionVariantResponse | JSONResponse:
-    """Propose an alternative version of one session using the LLM with week context."""
+    """Propose an alternative version of one session using the LLM with week context.
+
+    AI edits allowance (`credits.py`, 3 per ISO week): a credit is reserved before the
+    model is asked and spent only when the model's variant is the one returned. Once the
+    week's credits are gone, a preset (it has a scripted, rule-based version) is still
+    served by the rules without asking the model; a free-text request answers 429."""
     has_preset = bool(payload.preset and payload.preset in session_variant.VARIANT_PRESETS)
     if payload.preset and not has_preset:
         return _error(422, "validation_failed", f"Preset '{payload.preset}' non riconosciuto.")
@@ -344,6 +356,14 @@ async def create_session_variant(
         return _error(422, "validation_failed", "Scrivi cosa vuoi cambiare oppure scegli un'opzione rapida.")
     if payload.session_id is None and payload.session is None:
         return _error(422, "validation_failed", "Specifica la seduta da adattare.")
+
+    reservation: credits.Reservation | None = None
+    try:
+        reservation = await run_in_threadpool(credits.reserve_for, user_id, email, "edits")
+    except credits.QuotaExhausted as exc:
+        if not has_preset:
+            return quota_response(exc)
+    compose = llm.compose_session_variant if reservation is not None else (lambda _messages: None)
 
     def run() -> schemas.SessionVariantResponse:
         today = date.today()
@@ -396,6 +416,7 @@ async def create_session_variant(
             goal=goal,
             bands=bands,
             confirmed=move_check.confirmed_fingerprints(user_id),
+            compose=compose,
         )
         return schemas.SessionVariantResponse(
             session=schemas.TrainingSessionOut.from_model(proposal.session),
@@ -409,7 +430,15 @@ async def create_session_variant(
             ],
         )
 
-    return await run_in_threadpool(run)
+    if reservation is None:
+        return await run_in_threadpool(run)
+    written_by = None
+    try:
+        response = await run_in_threadpool(run)
+        written_by = response.source
+        return response
+    finally:
+        await run_in_threadpool(credits.settle, reservation, written_by == session_variant.SOURCE_AI)
 
 
 # ---- adaptation ---------------------------------------------------------------------------------
