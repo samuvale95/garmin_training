@@ -23,6 +23,10 @@ from .models import SECONDS_PER_REP
 from .models import SUPPORTED_SPORTS, SUPPORTED_STEP_TYPES, SUPPORTED_DURATION_TYPES
 from .parser import parse_sessions, _validate_goal
 
+# A draft stuck in 'generating' longer than this is failed by the recovery SQL below (the
+# literal `interval '15 minutes'` there; a test keeps the two in sync and credits.RESERVATION_TTL above).
+GENERATION_LEASE = timedelta(minutes=15)
+
 # A statement trigger is needed: a row trigger acquires its lock after UPDATE has
 # locked a tuple, which would invert the activation's lock order and cause deadlocks.
 LOCK_KEY = 730297432560
