@@ -33,7 +33,7 @@ The old Wada/poster design is superseded → `design-v1-wada-superseded.md` (do 
 ## D3 — Icons (swappable set)
 
 - One component `web/src/components/v2/Icon.tsx`: `<Icon name="heart" size={22} />` renders a CSS-mask `<i>` (`mask: url(/ic/<name>.svg)`, `background: currentColor`), `aria-hidden` unless `label` is given.
-- Assets: `mockup/ic/*.svg` → `web/public/ic/` (64 hand-drawn icons + 18 workout glyphs).
+- Assets: `web/public/ic/` = **Phosphor Regular** (MIT), mapped onto the mock-up names (`web/public/ic/LICENSE-phosphor.txt`). [DEC 2026-12-11] Hand-drawn (C) and duotone (B) sets rejected; the mock-up's hand-drawn look is NOT the reference for icons.
 - **Samuele may replace the set later** ("non mi convincono fino in fondo"): no screen may reference an SVG path directly; names are the only API. The name list lives in one typed union `IconName`.
 - `WorkoutGlyph` = 46px tile + 30px icon, mapping workout kind → glyph (`GLY` map in `mockup/kit.js`); used at the start of Piano and Corse rows instead of mini charts.
 - Google sign-in mark stays a normal SVG.
@@ -49,6 +49,10 @@ The old Wada/poster design is superseded → `design-v1-wada-superseded.md` (do 
 - `<RunnerAnim kind="run|walk|idle" width ground />`: CSS mask of the strip, colour = `currentColor`, frame stepped by one rAF loop (paused when off-screen via IntersectionObserver and when the tab is hidden), dashed ground scrolling at `sp` px/s. Shadow copy only in carta. `prefers-reduced-motion`: static frame 4, no ground scroll.
 - `<Stage>` = the full-screen loader of the mock-up (`stage()` in kit.js): coloured ground `--stg`, eyebrow + step counter, animated figure, Caveat percentage, real step label, outro with big title. Rig per loader: avvio/import/arrivo → run, generazione/invio → walk, server → idle. Percentages and steps come from real progress (sync job status, generation polling); never fake progress.
 - The character is provisional (test model); strips will be re-rendered later with the same file names and frame counts.
+
+## D5b — Animation never covers text
+
+- [DEC 2026-12-11] An animated figure (RunnerAnim, Fiato, line-art reveal) always owns its own layout box: no text, number, link or control may sit on top of or under it, at any viewport (check 360×640, 375×667, 390×844, 1440×900). Use flex/grid slots, never absolute overlap. The mock-up's Oggi-card runner and loader outro overlapped text: do not copy that.
 
 ## D6 — Motion (skill `animate`, Emil Kowalski rules)
 
