@@ -1,31 +1,31 @@
 "use client";
 
 import { useEffect } from "react";
+import { Button } from "@/components/v2";
+import { AppErrorState } from "@/components/v2/global-states";
 import { trackUiError } from "@/lib/tracker";
 
-export default function GlobalError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
+/** Route error boundary (mock-up `errore`, generic): what happened, that the data is
+ * safe, retry or go back to Oggi. `unstable_retry` re-fetches and re-renders the segment
+ * (Next 16); `reset` is the fallback on versions without it. */
+export default function RouteError({ error, reset, unstable_retry }: { error: Error & { digest?: string }; reset: () => void; unstable_retry?: () => void }) {
   useEffect(() => {
     console.error(error);
     trackUiError(error);
   }, [error]);
 
   return (
-    <div className="page" data-width="reading" style={{ minHeight: "100dvh", display: "flex", alignItems: "center", justifyContent: "center" }}>
-      <div className="card stack" style={{ width: "100%", textAlign: "center", alignItems: "center", padding: 24 }}>
-        <h1 className="page-title" style={{ fontSize: "var(--text-xl)" }}>Qualcosa è andato storto.</h1>
-        <p className="card-text font-serif-italic" style={{ margin: 0, maxWidth: "36ch" }}>
-          {error.message || "Errore imprevisto."}
-        </p>
-        <button
-          data-track="error.tsx.reset"
-          type="button"
-          onClick={() => reset()}
-          className="btn"
-          data-variant="accent"
-        >
-          Riprova
-        </button>
-      </div>
+    <div style={{ minHeight: "70dvh", display: "flex", flexDirection: "column" }}>
+      <AppErrorState
+        title="Questa schermata non si è aperta"
+        body="I tuoi dati e il piano sono al sicuro. Riprova: se succede ancora, torna a Oggi."
+        onRetry={() => (unstable_retry ?? reset)()}
+        secondary={
+          <Button variant="ghost" href="/today" data-track="error.today">
+            Vai a Oggi
+          </Button>
+        }
+      />
     </div>
   );
 }

@@ -32,7 +32,16 @@ export function isPrimaryRoute(pathname: string): boolean {
 
 /** Entry and connection screens that run outside the app's frame. */
 export function isBareRoute(pathname: string): boolean {
-  return pathname === "/" || pathname === "/login" || pathname.startsWith("/connect-garmin") || pathname.startsWith("/connect-strava");
+  return (
+    pathname === "/" ||
+    pathname === "/login" ||
+    pathname.startsWith("/connect-garmin") ||
+    pathname.startsWith("/connect-strava") ||
+    // First run (W1-A) and its dev fixtures.
+    pathname === "/onboarding" ||
+    pathname.startsWith("/onboarding/") ||
+    pathname === "/dev/screens/a"
+  );
 }
 
 /** Only local workspace pages can be return destinations. */
@@ -41,7 +50,7 @@ export function safeReturnHref(value: string | null, fallback = "/week"): string
   try {
     const url = new URL(value, "https://passo.local");
     const allowed = ["/today", "/week", "/week/programs", "/week/goals", "/forma", "/forma/corse", "/profile", "/activities", "/body", "/nutrition", "/settings"];
-    return url.origin === "https://passo.local" && (allowed.includes(url.pathname) || /^\/week\/(?:programs|goals)(?:\/[a-zA-Z0-9_-]+)*$/.test(url.pathname)) ? `${url.pathname}${url.search}` : fallback;
+    return url.origin === "https://passo.local" && (allowed.includes(url.pathname) || /^\/week\/(?:programs|goals)(?:\/[a-zA-Z0-9_-]+)*$/.test(url.pathname) || /^\/(?:profile|settings)\/[a-z0-9-]+$/.test(url.pathname)) ? `${url.pathname}${url.search}` : fallback;
   } catch { return fallback; }
 }
 
