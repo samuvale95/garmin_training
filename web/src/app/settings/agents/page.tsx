@@ -1,10 +1,10 @@
 "use client";
 import { ProgramIcon, ClockIcon, LockIcon } from "@/components/Icons";
-import { SparklesIcon as ScreenSymbol } from "@/components/Icons";
 
 import { useState } from "react";
 import { dis } from "@/lib/disabled";
-import { PageHeader } from "@/components/PageHeader";
+import { ScreenHeader } from "@/components/v2/ScreenHeader";
+import { GarminSportProbe } from "@/components/GarminSportProbe";
 import { Skeleton } from "@/components/motion/primitives";
 import { ApiError } from "@/lib/apiClient";
 import { useSession } from "@/lib/auth";
@@ -33,15 +33,7 @@ export default function AgentsAdminPage() {
 
   return (
     <div className="detail stack">
-      <div className="detail-head">
-        <div className="detail-head-start">
-          <PageHeader backHref="/settings" />
-          <span className="detail-caption">impostazioni</span>
-        </div>
-      </div>
-      <h1 className="page-title" style={{ fontSize: 30 }}>
-        <ScreenSymbol className="heading-symbol" aria-hidden="true" />Agenti
-      </h1>
+      <ScreenHeader title="Agenti" back="/settings" />
       {isPending ? (
         <Skeleton height={160} radius={20} />
       ) : !me?.is_admin ? (
@@ -54,6 +46,10 @@ export default function AgentsAdminPage() {
           <Proposals />
           <Runs />
           <Admins />
+          {/* Admin diagnostics, moved here from the v1 Impostazioni (W1-U). */}
+          <div className="card">
+            <GarminSportProbe />
+          </div>
         </>
       )}
     </div>

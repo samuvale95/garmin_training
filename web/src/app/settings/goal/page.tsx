@@ -1,9 +1,8 @@
 "use client";
-import { TargetIcon as ScreenSymbol } from "@/components/Icons";
 
 import { Suspense, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { PageHeader } from "@/components/PageHeader";
+import { ScreenHeader } from "@/components/v2/ScreenHeader";
 import { SlideUp } from "@/components/motion/primitives";
 import { useMountOnce } from "@/lib/motion";
 import { useCalendarAccess } from "@/lib/guards";
@@ -118,14 +117,7 @@ function LegacyRaceGoalSettingsPage() {
 
   return (
     <div className="detail stack">
-      <div className="detail-head">
-        <div className="detail-head-start">
-          <PageHeader backHref="/settings" />
-          <h1 style={{ font: "600 20px/1.1 var(--font-sans)", letterSpacing: "-.02em", margin: 0 }}>
-            <ScreenSymbol className="heading-symbol" aria-hidden="true" />Obiettivo
-          </h1>
-        </div>
-      </div>
+      <ScreenHeader title="Obiettivo" back="/week/goals" />
 
       {stillDeciding ? (
         <p className="card-text">Carico…</p>
