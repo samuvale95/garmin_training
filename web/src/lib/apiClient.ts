@@ -4,6 +4,14 @@ import type { ApiErrorBody, QuotaErrorBody } from "./types";
 
 export const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000";
 
+/** Absolute URL for an API path. The base may carry a path (the test instance serves the
+ * API under `https://host:10000/api/`), so the leading slash of `path` must not reset it
+ * the way `new URL("/x", base)` would. */
+export function apiEndpoint(path: string): URL {
+  const base = API_BASE_URL.endsWith("/") ? API_BASE_URL : `${API_BASE_URL}/`;
+  return new URL(path.replace(/^\/+/, ""), base);
+}
+
 /** Every route on the backend now requires a signed-in caller (see `api/app.py`'s
  * auth-gated routers) -- this is the one place that attaches the header, so no call
  * site can forget it. `null` (signed out) still sends the request rather than short-
@@ -127,7 +135,7 @@ export async function apiGet<T>(
   params?: Record<string, string | undefined>,
   signal?: AbortSignal
 ): Promise<T> {
-  const url = new URL(path, API_BASE_URL);
+  const url = apiEndpoint(path);
   if (params) {
     for (const [key, value] of Object.entries(params)) {
       if (value !== undefined) url.searchParams.set(key, value);
@@ -197,7 +205,7 @@ function flush(): void {
 async function sendBatch(items: PendingGet[]): Promise<void> {
   const settled = new Set<number>();
   try {
-    const response = await timedFetch(new URL("/batch", API_BASE_URL), {
+    const response = await timedFetch(apiEndpoint("/batch"), {
       method: "POST",
       headers: { ...(await authHeaders()), "Content-Type": "application/json" },
       body: JSON.stringify({ paths: items.map((item) => item.url.pathname + item.url.search) }),
@@ -237,7 +245,7 @@ export async function apiGetBlob(
   path: string,
   params?: Record<string, string | undefined>
 ): Promise<Blob> {
-  const url = new URL(path, API_BASE_URL);
+  const url = apiEndpoint(path);
   if (params) {
     for (const [key, value] of Object.entries(params)) {
       if (value !== undefined) url.searchParams.set(key, value);
@@ -253,7 +261,7 @@ export async function apiGetBlob(
 /** `timeoutMs` for the few calls that are slow by design (plan generation waits on a
  * model); everything else keeps the default above. */
 export async function apiPost<T>(path: string, body?: unknown, signal?: AbortSignal, timeoutMs?: number): Promise<T> {
-  const response = await timedFetch(new URL(path, API_BASE_URL), {
+  const response = await timedFetch(apiEndpoint(path), {
     method: "POST",
     headers: { ...(await authHeaders()), ...(body !== undefined ? { "Content-Type": "application/json" } : {}) },
     body: body !== undefined ? JSON.stringify(body) : undefined,
@@ -264,7 +272,7 @@ export async function apiPost<T>(path: string, body?: unknown, signal?: AbortSig
 }
 
 export async function apiPut<T>(path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
-  const response = await timedFetch(new URL(path, API_BASE_URL), {
+  const response = await timedFetch(apiEndpoint(path), {
     method: "PUT",
     headers: { ...(await authHeaders()), ...(body !== undefined ? { "Content-Type": "application/json" } : {}) },
     body: body !== undefined ? JSON.stringify(body) : undefined,
@@ -275,7 +283,7 @@ export async function apiPut<T>(path: string, body?: unknown, signal?: AbortSign
 }
 
 export async function apiPostForm<T>(path: string, form: FormData): Promise<T> {
-  const response = await timedFetch(new URL(path, API_BASE_URL), {
+  const response = await timedFetch(apiEndpoint(path), {
     method: "POST",
     headers: await authHeaders(),
     body: form,
@@ -286,7 +294,7 @@ export async function apiPostForm<T>(path: string, form: FormData): Promise<T> {
 }
 
 export async function apiPatch<T>(path: string, body?: unknown, signal?: AbortSignal): Promise<T> {
-  const response = await timedFetch(new URL(path, API_BASE_URL), {
+  const response = await timedFetch(apiEndpoint(path), {
     method: "PATCH",
     headers: { ...(await authHeaders()), ...(body !== undefined ? { "Content-Type": "application/json" } : {}) },
     body: body !== undefined ? JSON.stringify(body) : undefined,
@@ -298,7 +306,7 @@ export async function apiPatch<T>(path: string, body?: unknown, signal?: AbortSi
 
 /** `body` for the few deletes that need one (`DELETE /account` carries its confirmation). */
 export async function apiDelete<T>(path: string, signal?: AbortSignal, body?: unknown): Promise<T> {
-  const response = await timedFetch(new URL(path, API_BASE_URL), {
+  const response = await timedFetch(apiEndpoint(path), {
     method: "DELETE",
     headers: { ...(await authHeaders()), ...(body !== undefined ? { "Content-Type": "application/json" } : {}) },
     body: body !== undefined ? JSON.stringify(body) : undefined,
@@ -315,7 +323,7 @@ export function apiUrl(path: string): string {
   if (path.startsWith("data:") || path.startsWith("http://") || path.startsWith("https://")) {
     return path;
   }
-  return new URL(path, API_BASE_URL).toString();
+  return apiEndpoint(path).toString();
 }
 
 /** Whether a failed request is worth repeating by itself: the server was asleep or briefly
@@ -334,7 +342,7 @@ export function isTransientError(error: unknown): boolean {
  * expected to wait out a cold start. */
 export async function wakeServer(timeoutMs = 90_000): Promise<boolean> {
   try {
-    const response = await fetch(new URL("/health", API_BASE_URL), {
+    const response = await fetch(apiEndpoint("/health"), {
       cache: "no-store",
       signal: requestSignal(undefined, timeoutMs),
     });

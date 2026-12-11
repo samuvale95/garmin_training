@@ -1,0 +1,15 @@
+[Unit]
+Description=Passo TEST API (FastAPI, local Postgres, Garmin read-only)
+After=network-online.target postgresql.service
+Wants=network-online.target
+
+[Service]
+User=samu
+WorkingDirectory=/opt/passo-test/current
+EnvironmentFile=/opt/passo-test/api.env
+ExecStart=/opt/passo-test/current/.venv/bin/uvicorn training_plan.api:app --host 127.0.0.1 --port 8001 --proxy-headers --forwarded-allow-ips=127.0.0.1
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

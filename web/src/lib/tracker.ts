@@ -27,6 +27,9 @@ interface TrackedEvent {
 }
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL ?? "http://127.0.0.1:8000";
+// Same joining rule as `apiUrl` in apiClient (kept local: apiClient imports this file).
+const API_ROOT = API_BASE_URL.endsWith("/") ? API_BASE_URL : `${API_BASE_URL}/`;
+const API_ROOT_PATH = new URL(API_ROOT).pathname.replace(/\/$/, "");
 const QUEUE_KEY = "passo-events-queue";
 const PREF_KEY = "passo-tracking";
 const MAX_QUEUE = 500;
@@ -140,7 +143,7 @@ export async function flush(urgent = false): Promise<void> {
     const token = urgent && lastToken ? lastToken : await getAccessToken();
     if (!token) return;
     lastToken = token;
-    const response = await fetch(new URL("/events/batch", API_BASE_URL), {
+    const response = await fetch(new URL("events/batch", API_ROOT), {
       method: "POST",
       keepalive: true,
       headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
@@ -477,7 +480,8 @@ export function trackUiError(error: Error): void {
 /** An endpoint with its ids and dates masked, never its query string. */
 export function endpointOf(url: string): string {
   try {
-    const path = new URL(url, API_BASE_URL).pathname;
+    const full = new URL(url, API_ROOT).pathname;
+    const path = API_ROOT_PATH && full.startsWith(API_ROOT_PATH) ? full.slice(API_ROOT_PATH.length) || "/" : full;
     return path.replace(/\/(?:[0-9a-f-]{20,}|[\d-]+)(?=\/|$)/g, "/:id");
   } catch {
     return "unknown";
