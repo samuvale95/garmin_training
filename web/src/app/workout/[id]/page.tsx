@@ -4,6 +4,7 @@ import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { SessionDetailBody } from "@/components/SessionDetailBody";
+import { CorsaScreen } from "@/components/v2/forma/containers";
 import { DeleteConfirmStrip, DeleteIconButton, DetailScaffold } from "@/components/DetailScaffold";
 import { MoveControl } from "@/components/MoveControl";
 import { matchPlannedActivities } from "@/components/OffPlanCard";
@@ -151,6 +152,12 @@ function WorkoutDetailContent() {
         </div>
       </DetailScaffold>
     );
+  }
+
+  // A done workout opens as its run analysis (mock-up `corsa`), like a run from Forma.
+  const doneActivityId = isDone ? ((workoutIndex >= 0 ? matchedStored.done[workoutIndex]?.activity_id : null) ?? matchQuery.data?.activity_id ?? null) : null;
+  if (doneActivityId) {
+    return <CorsaScreen activityId={doneActivityId} back={`/week?date=${workout.date}`} title={workout.title} stravaHref={`/workout/${params.id}/strava?date=${date}`} />;
   }
 
   return (
