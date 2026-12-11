@@ -136,3 +136,8 @@ a.dayRow { cursor: pointer; }
 .stageLinks { display: flex; gap: 14px; justify-content: flex-end; }
 
 .devBar { position: fixed; z-index: 400; top: 6px; right: 6px; display: flex; gap: 6px; }
+
+/* Short phases keep their whole name (shared PhaseBar proportions, but never narrower than its label). */
+.phases :global(.ui-phases) > :global(li) {
+  min-width: max-content;
+}

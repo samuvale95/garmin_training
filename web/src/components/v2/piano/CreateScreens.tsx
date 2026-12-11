@@ -215,7 +215,7 @@ export function SummaryStep({ state, phases, weeks, growthPct, credit, busy, err
             <div className="t-lbl">
               {weeks} settimane fino al {dayMonth(state.date)}
             </div>
-            <PhaseBar phases={phases} />
+            <div className={s.phases}><PhaseBar phases={phases} /></div>
             <p className={s.tiny} style={{ marginTop: 10 }}>
               Il volume di ogni settimana lo calcolo dalle tue corse quando creo il piano.
             </p>
