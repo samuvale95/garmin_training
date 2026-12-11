@@ -10,6 +10,20 @@ const nextConfig: NextConfig = {
   // dispositivi sulla stessa rete locale (es. telefono via QR code).
   allowedDevOrigins: ["192.168.*.*", "10.*.*.*", "172.16.*.*"],
 
+  // D7: v1 destinations folded into the 3 tabs. Temporary (307) while v2 is being built;
+  // the destinations are W0 placeholders until their Wave 1 screens land. Sub-routes
+  // (/body/load, /coach/allenarsi, …) are untouched: only the old tab roots move.
+  async redirects() {
+    return [
+      { source: "/activities", destination: "/forma/corse", permanent: false },
+      { source: "/body", destination: "/forma", permanent: false },
+      { source: "/nutrition", destination: "/today/cibo", permanent: false },
+      { source: "/progress", destination: "/forma", permanent: false },
+      { source: "/summary", destination: "/forma", permanent: false },
+      { source: "/coach", destination: "/forma/coach", permanent: false },
+    ];
+  },
+
   experimental: {
     // Route transitions run through React's <ViewTransition> (see RouteTransition.tsx).
     // The browser snapshots the outgoing screen and animates the two snapshots on the

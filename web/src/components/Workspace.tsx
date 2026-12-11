@@ -6,49 +6,37 @@ import { usePathname } from "next/navigation";
 import { BrandMark } from "@/components/motion/BrandMark";
 import { CalendarIcon, ProgramIcon, TargetIcon } from "@/components/Icons";
 import { Avatar } from "@/components/Avatar";
-import { TabBar } from "@/components/TabBar";
+import { TabBar } from "@/components/v2/TabBar";
 import { isPrimaryRoute } from "@/lib/navigation";
 
-/** The frame every in-app screen sits in. Phones get a top bar (brand, profile) and a
- * bottom bar on the five destinations; details and flows drop both and rely on their own
- * back link, so their sticky actions never fight the navigation for the thumb. From
- * 1024px the sidebar replaces both, on every screen, so the place of each function never
- * moves. */
+/** The frame every in-app screen sits in (D7). Phones: no top bar (each screen owns its
+ * header; Oggi carries the avatar), the 3-tab bar on the tab roots only, details and
+ * flows rely on their own back button. From 1024px a sidebar (brand, Oggi · Piano ·
+ * Forma, profile at the bottom) replaces the tab bar on every screen, and content sits in
+ * one column of at most 720px. */
 export function Workspace({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const primary = isPrimaryRoute(pathname);
-  const onProfile = pathname === "/settings" || pathname.startsWith("/settings/") || pathname === "/shoes";
+  const onProfile = pathname === "/profile" || pathname.startsWith("/profile/") || pathname.startsWith("/settings") || pathname === "/shoes";
   return (
     <div className="frame" data-bottombar={primary || undefined}>
       <a href="#contenuto" className="skip-link">Vai al contenuto</a>
 
       <nav className="sidebar" aria-label="Navigazione principale">
-        <Link href="/today" className="topbar-brand" data-track="sidebar.home">
+        <Link href="/today" className="sidebar-brand" data-track="sidebar.home">
           <BrandMark height={22} forceStatic />
           <span>Passo</span>
         </Link>
         <TabBar placement="side" />
         <div className="sidebar-foot">
-          <Link href="/settings" className="profile-link" aria-current={onProfile ? "page" : undefined} data-track="sidebar.profile">
-            <Avatar size={30} />
-            <span>Profilo e connessioni</span>
+          <Link href="/profile" className="sidebar-profile" aria-current={onProfile ? "page" : undefined} data-track="sidebar.profile">
+            <Avatar size={32} />
+            <span>Profilo</span>
           </Link>
         </div>
       </nav>
 
       <div className="frame-body">
-        {primary && (
-          <header className="topbar">
-            <Link href="/today" className="topbar-brand" aria-label="Passo, vai a Oggi" data-track="workspace.home">
-              <BrandMark height={20} forceStatic />
-              <span aria-hidden="true">Passo</span>
-            </Link>
-            <Link href="/settings" className="profile-link" aria-current={onProfile ? "page" : undefined} data-track="workspace.profile">
-              <span>Profilo</span>
-              <Avatar size={32} />
-            </Link>
-          </header>
-        )}
         <main id="contenuto" className="frame-main" data-kind={primary ? "primary" : "detail"} tabIndex={-1}>
           {children}
         </main>

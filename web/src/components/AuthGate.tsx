@@ -40,12 +40,14 @@ export function AuthGate({ children }: { children: ReactNode }) {
   }, [loading, session]);
 
   useEffect(() => {
-    if (DEV_BYPASS || loading) return;
+    if (DEV_BYPASS || loading || pathname.startsWith("/dev/")) return;
     if (!session && !onLoginPage) router.replace(LOGIN_PATH);
     if (session && onLoginPage) router.replace("/");
-  }, [loading, session, onLoginPage, router]);
+  }, [loading, session, onLoginPage, router, pathname]);
 
-  if (DEV_BYPASS) return <>{children}</>;
+  // The primitive gallery (/dev/kit) exists only in development (notFound() in
+  // production) and reads no account data, so it is reachable without a session.
+  if (DEV_BYPASS || pathname.startsWith("/dev/")) return <>{children}</>;
 
   const decided = !loading && (session ? !onLoginPage : onLoginPage);
   if (!decided) {

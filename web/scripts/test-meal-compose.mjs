@@ -13,7 +13,7 @@ const source = readFileSync(path.join(root, "src/components/MealFlowScreens.tsx"
 const compiled = ts.transpileModule(source, {
   compilerOptions: { jsx: ts.JsxEmit.ReactJSX, module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
-const module = { exports: {} };
+const cjsModule = { exports: {} };
 const load = (name) => {
   if (name === "react/jsx-runtime") return require(name);
   if (name === "react") return React;
@@ -24,8 +24,8 @@ const load = (name) => {
   if (name === "@/lib/queries") return { useUpdateEntry: () => ({}) };
   throw new Error(`Unexpected import: ${name}`);
 };
-new Function("require", "module", "exports", compiled)(load, module, module.exports);
-const { ComposeScreen, emptyComposeData } = module.exports;
+new Function("require", "module", "exports", compiled)(load, cjsModule, cjsModule.exports);
+const { ComposeScreen, emptyComposeData } = cjsModule.exports;
 const props = { onCancel() {}, onSubmit() {}, onSaveManual() {}, saving: false, onChange() {} };
 
 const text = renderToStaticMarkup(React.createElement(ComposeScreen, {

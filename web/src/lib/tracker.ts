@@ -280,7 +280,7 @@ function onClickGuard(event: MouseEvent): void {
 // of the two shimmer primitives, and every busy button carries `dis(..., "in_caricamento")`,
 // so one poll sees them all -- including on screens written after this.
 
-const LOADING_SELECTOR = ".anim-clay-shimmer, .anim-sheen";
+const LOADING_SELECTOR = ".anim-clay-shimmer, .anim-sheen, .ui-sk";
 const BUSY_BUTTON_SELECTOR = '[data-disabled-reason="in_caricamento"]';
 const ALERT_SELECTOR = '[role="alert"]';
 

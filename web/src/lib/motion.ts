@@ -3,7 +3,34 @@
 import { useSyncExternalStore } from "react";
 import { usePassoStore } from "./store";
 
-/** MOTION.md §1.2 -- canonical durations, in ms. */
+/** D6 motion tokens (mirrored as CSS custom properties in globals.css). Curves are the
+ * animate-skill set; never hand-roll another. Arrays are for framer-motion `ease`. */
+export const EASE = {
+  out: "cubic-bezier(0.23, 1, 0.32, 1)",
+  inOut: "cubic-bezier(0.77, 0, 0.175, 1)",
+  drawer: "cubic-bezier(0.32, 0.72, 0, 1)",
+} as const;
+export const EASE_ARRAY = {
+  out: [0.23, 1, 0.32, 1],
+  inOut: [0.77, 0, 0.175, 1],
+  drawer: [0.32, 0.72, 0, 1],
+} as const satisfies Record<keyof typeof EASE, readonly [number, number, number, number]>;
+
+/** D6 durations, in ms: press feedback, UI state change, tab cross-fade (100+/day, so
+ * near-instant), screen push, sheet open/close, and list stagger step. */
+export const DUR = {
+  press: 140,
+  ui: 200,
+  tab: 150,
+  screen: 280,
+  sheet: 400,
+  stagger: 40,
+} as const;
+
+/** Drag-to-dismiss settle (sheets): interruptible, keeps gesture velocity. */
+export const SPRING_DRAG = { type: "spring", duration: 0.5, bounce: 0.2 } as const;
+
+/** Legacy v1 durations (MOTION.md §1.2), still imported by v1 screens. */
 export const DURATIONS = {
   tap: 120,
   release: 180,
@@ -34,7 +61,7 @@ function getReducedMotionServerSnapshot(): boolean {
 // system (the media query) and reacting to it is exactly what the hook is for --
 // it also sidesteps the "setState synchronously in an effect" pitfall a
 // state+effect version would hit.
-function usePrefersReducedMotion(): boolean {
+export function usePrefersReducedMotion(): boolean {
   return useSyncExternalStore(subscribeToReducedMotion, getReducedMotionSnapshot, getReducedMotionServerSnapshot);
 }
 

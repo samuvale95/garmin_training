@@ -3,7 +3,7 @@
 import { motion } from "framer-motion";
 import { type ReactNode } from "react";
 import { usePathname } from "next/navigation";
-import { useMotionEnabled } from "@/lib/motion";
+import { DUR, EASE_ARRAY, useMotionEnabled } from "@/lib/motion";
 
 // Screens 04, 05, 14 -- the "still zone" (MOTION.md §1.4/§3.2): navigating into them is
 // a pure cross-fade, never a directional push.
@@ -11,7 +11,7 @@ const STILL_ZONE_PATHS = ["/diff", "/confirm-deletions", "/rate-limit"];
 
 // Oggi / Settimana / Corpo -- the three routes that share the (tabs) layout and its
 // TabBar. Switching between them is a cross-fade + slight rise, never a directional push.
-const TAB_GROUP_PATHS = ["/today", "/week", "/week/programs", "/week/goals", "/activities", "/body", "/nutrition"];
+const TAB_GROUP_PATHS = ["/today", "/week", "/week/programs", "/week/goals", "/forma", "/forma/corse"];
 
 /** Shared key for the three tabs -- see `routeKey`. */
 const TAB_GROUP_KEY = "__tabs__";
@@ -52,14 +52,10 @@ export function RouteTransition({ children }: { children: ReactNode }) {
   return (
     <motion.div
       key={key}
-      initial={stillZone ? { opacity: 0 } : { opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{
-        type: "spring",
-        stiffness: 340,
-        damping: 28,
-        mass: 0.6,
-      }}
+      // D6 screen push: 280ms, strong ease-out, enters from the right (mock-up `.vin`).
+      initial={stillZone ? { opacity: 0 } : { opacity: 0, x: 24 }}
+      animate={{ opacity: 1, x: 0 }}
+      transition={{ duration: DUR.screen / 1000, ease: EASE_ARRAY.out }}
       data-still={stillZone ? "true" : undefined}
       style={{
         width: "100%",
@@ -90,14 +86,10 @@ export function TabContentTransition({ children }: { children: ReactNode }) {
   return (
     <motion.div
       key={pathname}
-      initial={{ opacity: 0, y: 8 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{
-        type: "spring",
-        stiffness: 340,
-        damping: 28,
-        mass: 0.6,
-      }}
+      // Tab switch is a 100+/day action: near-instant cross-fade, no movement (D6).
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      transition={{ duration: DUR.tab / 1000, ease: "linear" }}
       style={{ width: "100%" }}
     >
       {children}
