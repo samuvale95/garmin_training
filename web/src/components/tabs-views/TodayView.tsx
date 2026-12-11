@@ -1,107 +1,171 @@
 "use client";
 
-import { useEffect, useState, type CSSProperties } from "react";
-import Link from "next/link";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ContextLink } from "@/components/ContextLink";
-import { WorkspaceHeading } from "@/components/Workspace";
-import { Illustration } from "@/components/Illustration";
-import { CheckInCard } from "@/components/CheckInCard";
+import { useQueryClient } from "@tanstack/react-query";
 import { ManualActivityModal } from "@/components/ManualActivityModal";
-import { AdaptationCard } from "@/components/AdaptationCard";
-import { NowMealCard } from "@/components/NowMealCard";
-import { BigEffortCard, bigEffort } from "@/components/BigEffortCard";
-import { GarminPushBar } from "@/components/GarminPushBar";
-import { PullToRefresh } from "@/components/PullToRefresh";
-import { Skeleton } from "@/components/motion/primitives";
-import { CheckIcon, UtensilsIcon, HeartIcon, MoonIcon, CalendarIcon, ClockIcon, DistanceIcon, WatchIcon } from "@/components/Icons";
-import { Badge, DateLead, EmptyState, Notice, RowLink, Section, SectionLink, SportMark, Stat, WeekRhythm } from "@/components/ui";
-import { currentMoment, useClockMinutes } from "@/lib/fuelMoment";
-import { useMountOnce } from "@/lib/motion";
+import { useToast } from "@/components/v2";
+import { TodayScreen } from "@/components/v2/oggi/TodayScreen";
+import { TodaySheets } from "@/components/v2/oggi/TodaySheets";
+import { ArrivalStage, Pull } from "@/components/v2/oggi/Pull";
+import {
+  easySession,
+  firstName,
+  longDate,
+  mainBand,
+  primeMinutes,
+  readinessCopy,
+  resetLabel,
+  sessionFigures,
+  sessionPhases,
+  softenSession,
+  weekdayName,
+} from "@/components/v2/oggi/model";
+import type { FoodRowVM, PostVM, RowVM, SessionVM, SheetId, TodayVM, WatchState } from "@/components/v2/oggi/viewModel";
+import { apiGet, apiPost } from "@/lib/apiClient";
+import { portionsInline } from "@/lib/fuelMoment";
 import { useCalendarAccess } from "@/lib/guards";
+import { useAthleteIdentity } from "@/lib/identity";
+import { recordMoveDecision } from "@/lib/moveWarnings";
+import { usePrefersReducedMotion } from "@/lib/motion";
 import {
   useActivities,
+  useAdaptation,
+  useAddSession,
+  useAnswerAdaptation,
   useBodyToday,
   useCheckAdaptation,
   useCheckIns,
+  useCredits,
   useDayVerdict,
-  useFuelStatus,
   useFuelTargets,
+  useGarminDevice,
+  useGarminPushStatus,
+  useGenerateSessionVariant,
   useRaceGoal,
   useRefreshServerData,
+  useRemoveSession,
+  useRescheduleWorkout,
+  useRetryGarminPush,
+  useSaveCheckIn,
+  useStoredActivities,
   useStravaActivityMatches,
   useStravaStatus,
+  useUpdateSession,
+  useWeekSummary,
   useWeekWorkouts,
+  useWorkoutAnalysis,
 } from "@/lib/queries";
-import { useWatchSyncStatus } from "@/lib/watchSync";
+import { classifySession, effectiveDescription, effectiveTitle, shiftDateKey, toDateKey, weekBounds, workoutsToSessions, type DisplaySession } from "@/lib/sessionVisuals";
 import { usePassoStore } from "@/lib/store";
 import { useTrainingSlot } from "@/lib/trainingHabits";
-import { EVENING_MINUTES, useDayFocus } from "@/lib/dayFocus";
-import {
-  classifySession,
-  effectiveSteps,
-  effectiveTitle,
-  sessionDistanceKm,
-  sessionDurationMinutes,
-  shiftDateKey,
-  toDateKey,
-  weekBounds,
-  workoutsToSessions,
-  type DisplaySession,
-} from "@/lib/sessionVisuals";
-import { capitalize, formatFullDate, formatMinutes, groupSteps, relativeDayLabel, stepGroupLine } from "@/lib/format";
-import { countdownLabel, goalTitle } from "@/lib/raceGoal";
 import { useScreenReady } from "@/lib/useScreenReady";
-import type { DayVerdict, ScheduledWorkout, TrainingSession } from "@/lib/types";
+import { useWatchSyncStatus } from "@/lib/watchSync";
+import type { CheckIn, CompletedActivity, FuelTargets, MoveCheck, ScheduledWorkout, SessionLoad, TrainingSession, VariantPresetId, WorkoutAnalysis } from "@/lib/types";
 
-const VERDICT_BADGE: Record<string, { tone: "ok" | "warn" | "danger"; label: string }> = {
-  pronto: { tone: "ok", label: "Corpo pronto" },
-  cauto: { tone: "warn", label: "Con cautela" },
-  scarico: { tone: "danger", label: "Corpo scarico" },
+const VERDICT_WORD: Record<WorkoutAnalysis["verdict_status"], string> = {
+  ottimo: "Centrata",
+  da_rivedere: "Da rivedere",
+  anomalia_rilevata: "Da controllare",
 };
 
-/** Oggi answers one question -- what do I do now -- in a fixed order: the next session,
- * the other sessions of the day, how the body is, the next meal, then tomorrow. The
- * order never shuffles with the clock; only the content of each block follows it. */
+const LOAD_WORD: Record<SessionLoad, string> = {
+  riposo: "Giorno leggero",
+  facile: "Giorno leggero",
+  moderato: "Giorno medio",
+  duro: "Giorno di qualità",
+  molto_lungo: "Giorno di carico",
+};
+
+const SPORT_WORD: Record<string, string> = {
+  running: "corsa",
+  cycling: "bici",
+  swimming: "nuoto",
+  strength_training: "forza",
+  calisthenics: "calisthenics",
+};
+
+function minutesAgoLabel(ts: number): string | null {
+  if (!ts) return null;
+  const m = Math.max(0, Math.round((Date.now() - ts) / 60_000));
+  if (m < 1) return "adesso";
+  if (m === 1) return "1 minuto fa";
+  if (m < 60) return `${m} minuti fa`;
+  const h = Math.round(m / 60);
+  return h === 1 ? "1 ora fa" : `${h} ore fa`;
+}
+
+function clock(iso: string | null | undefined): string | null {
+  if (!iso) return null;
+  const d = new Date(iso);
+  return Number.isNaN(d.getTime()) ? null : d.toLocaleTimeString("it-IT", { hour: "2-digit", minute: "2-digit" });
+}
+
+/** The day's meals as rows of the Cibo sheet: time and meal, the food, the number that
+ * matters for it (carbohydrate before, protein after). */
+export function foodRows(fuel: FuelTargets | undefined): FoodRowVM[] {
+  if (!fuel) return [];
+  const rows: FoodRowVM[] = [];
+  fuel.meals.forEach((meal) => {
+    rows.push({
+      key: meal.key,
+      label: meal.clock ? `${meal.clock}, ${meal.name.toLowerCase()}` : meal.name,
+      sub: portionsInline(meal.portions) || meal.timing,
+      value: meal.role === "post" ? `${Math.round(meal.protein_g)} g di proteine` : `${Math.round(meal.carb_g)} g di carboidrati`,
+    });
+    if (meal.role === "pre" && fuel.during) {
+      const [a, b] = fuel.during.total_carb_g;
+      rows.push({ key: "during", label: "Durante", sub: fuel.during.note, value: b > 0 ? `${a}–${b} g di carboidrati` : "Acqua" });
+    }
+  });
+  return rows;
+}
+
+/** Oggi (W1-O). Collects the real data, builds the view model, and wires the actions;
+ * the layout lives in components/v2/oggi. */
 export function TodayView() {
   const router = useRouter();
+  const queryClient = useQueryClient();
+  const toast = useToast();
+  const reduced = usePrefersReducedMotion();
   const access = useCalendarAccess({ redirectWhenEmpty: false });
-  const animate = useMountOnce("today");
+  const identity = useAthleteIdentity();
+
   const today = new Date();
   const todayKey = toDateKey(today);
+  const yesterdayKey = shiftDateKey(todayKey, -1);
+  const tomorrowKey = shiftDateKey(todayKey, 1);
   const { start, end } = weekBounds(today);
-  const startKey = toDateKey(start);
-  const endKey = toDateKey(end);
-  const liveMode = !access.plan && access.garminConnected;
+  const mondayKey = toDateKey(start);
+  const sundayKey = toDateKey(end);
+
+  const plan = access.plan;
+  const garmin = access.garminConnected;
+  const liveMode = !plan && garmin;
   const workoutsQuery = useWeekWorkouts(today, liveMode);
-  const bodyQuery = useBodyToday();
+  const sessions: DisplaySession[] = useMemo(() => (plan ? plan.sessions : workoutsQuery.data?.workouts ?? []), [plan, workoutsQuery.data]);
+  const planSessionsWeek = useMemo(() => (plan ? plan.sessions.filter((s) => s.date >= mondayKey && s.date <= sundayKey) : []), [plan, mondayKey, sundayKey]);
 
   const stravaStatus = useStravaStatus();
-  const planSessionsThisWeek = access.plan ? access.plan.sessions.filter((s) => s.date >= startKey && s.date <= endKey) : [];
-  const stravaEnabled = !!access.plan && !!stravaStatus.data?.connected && planSessionsThisWeek.length > 0;
-  const stravaMatches = useStravaActivityMatches(planSessionsThisWeek, stravaEnabled);
-
-  const avvisamiSeIlCorpoNonRegge = usePassoStore((s) => s.prefs.avvisamiSeIlCorpoNonRegge);
-  const [showManualModal, setShowManualModal] = useState(false);
-  const { goal } = useRaceGoal(access.plan, access.ready);
-  const watchSync = useWatchSyncStatus();
-
-  const verdictSession = access.plan?.sessions.find((s) => s.date === todayKey) ?? null;
-  const wantsVerdict = avvisamiSeIlCorpoNonRegge && !watchSync.blocking && access.ready;
-  const verdictQuery = useDayVerdict(verdictSession, goal, wantsVerdict);
-
-  // The check-in: after training today, or the next morning for yesterday's session if
-  // it went unanswered (see CheckInCard). "Trained" is a completed activity when the
-  // watch is connected, a planned session otherwise.
-  const yesterdayKey = shiftDateKey(todayKey, -1);
-  const recentActivities = useActivities(yesterdayKey, todayKey, access.ready && access.garminConnected);
+  const stravaMatches = useStravaActivityMatches(planSessionsWeek, !!plan && !!stravaStatus.data?.connected && planSessionsWeek.length > 0);
+  const recentActivities = useActivities(yesterdayKey, todayKey, access.ready && garmin);
+  const storedToday = useStoredActivities(todayKey, todayKey, access.ready);
   const recentCheckIns = useCheckIns(yesterdayKey, todayKey, access.ready);
-  const trainedOn = (day: string) =>
-    access.garminConnected
-      ? (recentActivities.data?.activities ?? []).some((a) => a.date === day)
-      : !!access.plan?.sessions.some((s) => s.date === day);
+  const bodyQuery = useBodyToday();
+  const { goal } = useRaceGoal(plan, access.ready);
+  const watchSync = useWatchSyncStatus();
+  const avvisami = usePassoStore((s) => s.prefs.avvisamiSeIlCorpoNonRegge);
+  const manualWeight = usePassoStore((s) => s.manualWeight);
+
+  const todaySessions = sessions.filter((s) => s.date === todayKey);
+  const primary = todaySessions[0] ?? null;
+  const primaryPlan = plan ? (primary as TrainingSession | null) : null;
+  const verdictQuery = useDayVerdict(primaryPlan, goal, avvisami && !watchSync.blocking && access.ready);
+
+  const activitiesOn = (day: string) => (recentActivities.data?.activities ?? []).filter((a) => a.date === day);
+  const trainedOn = (day: string) => (garmin ? activitiesOn(day).length > 0 : !!plan?.sessions.some((s) => s.date === day));
   const checkInOn = (day: string) => recentCheckIns.data?.checkins.find((c) => c.date === day) ?? null;
-  const checkInReady = recentCheckIns.isSuccess && (!access.garminConnected || recentActivities.isSuccess);
+  const checkInReady = recentCheckIns.isSuccess && (!garmin || recentActivities.isSuccess);
   const checkInDay: "oggi" | "ieri" | null = !checkInReady
     ? null
     : trainedOn(todayKey) || checkInOn(todayKey)
@@ -112,367 +176,419 @@ export function TodayView() {
 
   // Adaptation: once a day from here (and after every check-in). Only with a plan.
   const checkAdaptation = useCheckAdaptation();
-  const hasPlan = !!access.plan;
+  const hasPlan = !!plan;
   useEffect(() => {
     if (access.ready && hasPlan) checkAdaptation();
   }, [access.ready, hasPlan, checkAdaptation]);
+  const adaptationQuery = useAdaptation(hasPlan);
+  const answerAdaptation = useAnswerAdaptation();
 
-  const openMeal = () => router.push(`/nutrition?date=${todayKey}&view=diary&log=1&from=%2Ftoday`);
-  const planOrLiveSessions = access.plan ? access.plan.sessions : workoutsToSessions(workoutsQuery.data?.workouts ?? []);
-  const manualWeight = usePassoStore((s) => s.manualWeight);
+  // Food.
   const training = useTrainingSlot(todayKey, access.ready);
-  const fuelStatus = useFuelStatus(todayKey, manualWeight?.weightKg, access.ready);
-  const fuelTargets = useFuelTargets(todayKey, planOrLiveSessions, manualWeight?.weightKg, access.ready && training.ready, training.slot);
-  const refreshMutation = useRefreshServerData();
-  const nowMinutes = useClockMinutes();
-  const { focus } = useDayFocus({
-    todayKey,
-    sessionToday: planOrLiveSessions.some((s) => s.date === todayKey),
-    training,
-    garminConnected: access.garminConnected,
-    enabled: access.ready,
+  const planOrLive = plan ? plan.sessions : workoutsToSessions(workoutsQuery.data?.workouts ?? []);
+  const fuelTargets = useFuelTargets(todayKey, planOrLive, manualWeight?.weightKg, access.ready && training.ready, training.slot);
+
+  // Post-run.
+  const doneToday = !!stravaMatches.data?.matches[todayKey]?.matched || (!!primary && trainedOn(todayKey));
+  const runToday: CompletedActivity | null = activitiesOn(todayKey).find((a) => a.sport === "running") ?? activitiesOn(todayKey)[0] ?? null;
+  const postMode = !!primary && doneToday && !!runToday;
+  const analysisQuery = useWorkoutAnalysis(runToday?.activity_id ?? null, postMode);
+  const weekSummary = useWeekSummary(mondayKey, access.ready && hasPlan);
+
+  // Watch.
+  const pushStatus = useGarminPushStatus(access.ready && garmin && hasPlan);
+  const device = useGarminDevice(access.ready && garmin);
+  const retryPush = useRetryGarminPush();
+
+  // Actions.
+  const refresh = useRefreshServerData();
+  const updateSession = useUpdateSession();
+  const removeSession = useRemoveSession();
+  const addSession = useAddSession();
+  const reschedule = useRescheduleWorkout();
+  const generateVariant = useGenerateSessionVariant();
+  const credits = useCredits();
+  const saveCheckIn = useSaveCheckIn();
+
+  const [sheet, setSheetState] = useState<SheetId | null>(null);
+  const [manualOpen, setManualOpen] = useState(false);
+  const keepKey = `passo-keep-session-${todayKey}`;
+  // "Tengo la seduta" holds for the rest of the visit (sessionStorage), never longer.
+  const [kept, setKept] = useState(() => {
+    try {
+      return typeof window !== "undefined" && window.sessionStorage.getItem(keepKey) === "1";
+    } catch {
+      return false;
+    }
   });
+  const [proposalBusy, setProposalBusy] = useState(false);
+  const [arrival, setArrival] = useState<{ step: number; done: boolean } | null>(null);
+
   useScreenReady(access.ready && !(liveMode && workoutsQuery.isPending), "/today");
 
-  const heading = (
-    <WorkspaceHeading title="Oggi" description={capitalize(formatFullDate(todayKey))}>
-      <button className="btn" onClick={openMeal} data-track="today.registra-cibo-o-snack">
-        <UtensilsIcon size={16} aria-hidden="true" />
-        Registra pasto
-      </button>
-    </WorkspaceHeading>
+
+  const hrefFor = useCallback(
+    (session: DisplaySession) => {
+      const planned = session as TrainingSession;
+      if (plan && planned.id) return `/session/${encodeURIComponent(planned.id)}`;
+      const w = session as unknown as ScheduledWorkout;
+      return w.scheduled_workout_id ? `/workout/${w.scheduled_workout_id}?date=${w.date}` : "/week";
+    },
+    [plan],
   );
 
-  if (!access.ready) {
-    // No date yet: this branch is also the prerendered HTML, and the build day is not
-    // today. The date appears with the data, on the client.
-    return (
-      <div className="page">
-        <WorkspaceHeading title="Oggi" />
-        <Skeleton height={260} radius={22} />
-      </div>
-    );
-  }
-
-  if (!access.plan && !access.garminConnected) {
-    return (
-      <div className="page" data-width="reading">
-        {heading}
-        <EmptyState
-          title="Il primo passo è il tuo programma"
-          actions={
-            <>
-              <Link className="btn" data-variant="primary" href="/week/programs" data-track="today.empty-programs">Crea o importa un programma</Link>
-              <Link className="btn" href="/connect-garmin" data-track="today.empty-connect"><WatchIcon aria-hidden="true" />Collega Garmin</Link>
-            </>
-          }
-        >
-          Crea o importa gli allenamenti, oppure collega Garmin per ritrovare il calendario che hai già.
-        </EmptyState>
-      </div>
-    );
-  }
-
-  const sessions: DisplaySession[] = access.plan ? access.plan.sessions : workoutsQuery.data?.workouts ?? [];
-  const todaySessions = sessions.filter((s) => s.date === todayKey);
-  const nextSession = sessions.filter((s) => s.date > todayKey).sort((a, b) => a.date.localeCompare(b.date))[0] ?? null;
-  const evening = nowMinutes != null && nowMinutes >= EVENING_MINUTES;
-  const lookAhead = focus === "domani" || (focus === "recupero" && evening);
-  const heroSession = lookAhead ? nextSession ?? todaySessions[0] ?? null : todaySessions[0] ?? nextSession;
-  const otherToday = todaySessions.filter((s) => s !== heroSession);
-
-  const hrefFor = (session: DisplaySession) => {
-    const planned = access.plan?.sessions.find((item) => item === session) as TrainingSession | undefined;
-    if (planned?.id) return `/session/${encodeURIComponent(planned.id)}`;
-    const workout = workoutsQuery.data?.workouts.find((item) => item === session) as ScheduledWorkout | undefined;
-    return workout ? `/workout/${workout.scheduled_workout_id}?date=${workout.date}` : "/week";
+  const creditsLeft = credits.data ? Math.max(0, credits.data.edits.limit - credits.data.edits.used) : null;
+  const exhausted = !!credits.data && !credits.data.unlimited && creditsLeft === 0;
+  const setSheet = (id: SheetId | null) => {
+    // The first time Adatta is opened with the week's AI edits spent, say so first.
+    if (id === "adatta" && exhausted && sheet !== "quota_finita") {
+      setSheetState("quota_finita");
+      return;
+    }
+    setSheetState(id);
   };
-  const doneOn = (session: DisplaySession) =>
-    !!stravaMatches.data?.matches[session.date]?.matched || (session.date === todayKey && todaySessions.length === 1 && trainedOn(todayKey));
 
-  // A long run or a race yesterday or today: its analysis is what to look at.
-  const effort = bigEffort(recentActivities.data?.activities);
-  const mealMoment = fuelTargets.data ? currentMoment(fuelTargets.data, nowMinutes) : null;
-  const readiness = bodyQuery.data?.readiness_score;
-  const sleepMinutes = bodyQuery.data?.sleep?.total_minutes;
-  const carbLogged = fuelStatus.data?.totals?.carb_g;
-  const carbTarget = fuelTargets.data?.today?.carb_g;
+  /* ---------------------------------------------------------------- arrival loader */
 
-  const weekDays = Array.from({ length: 7 }, (_, i) => {
-    const d = new Date(start);
-    d.setDate(start.getDate() + i);
-    return d;
-  });
-  const doneKeys = new Set(Object.entries(stravaMatches.data?.matches ?? {}).filter(([, m]) => m.matched).map(([k]) => k));
-  if (trainedOn(todayKey)) doneKeys.add(todayKey);
+  const canArrive = garmin && !!primary && !doneToday && primary.sport === "running";
+  const startArrival = async () => {
+    setArrival({ step: 0, done: false });
+    try {
+      await refresh.mutateAsync();
+    } catch {
+      /* the cached copy stays: carry on reading */
+    }
+    setArrival({ step: 1, done: false });
+    let found: CompletedActivity | null = null;
+    try {
+      const res = await queryClient.fetchQuery({
+        queryKey: ["garmin", "activities", yesterdayKey, todayKey],
+        queryFn: ({ signal }) => apiGet<{ activities: CompletedActivity[] }>("/garmin/activities", { start: yesterdayKey, end: todayKey }, signal),
+        staleTime: 0,
+      });
+      found = res.activities.find((a) => a.date === todayKey) ?? null;
+    } catch {
+      found = null;
+    }
+    if (!found) {
+      setArrival(null);
+      toast.show("Nessuna corsa nuova dall’orologio.");
+      return;
+    }
+    setArrival({ step: 2, done: false });
+    try {
+      await queryClient.fetchQuery({
+        queryKey: ["coach", "workout-analysis", found.activity_id],
+        queryFn: ({ signal }) => apiGet<WorkoutAnalysis | null>(`/coach/workout-analysis/${found!.activity_id}`, undefined, signal),
+        staleTime: Infinity,
+      });
+    } catch {
+      /* the analysis is read again on the screen */
+    }
+    setArrival({ step: 2, done: true });
+    window.setTimeout(() => setArrival(null), reduced ? 1200 : 1800);
+  };
+  const onPull = () => (canArrive ? startArrival() : refresh.mutateAsync().catch(() => undefined));
 
-  const tomorrowKey = shiftDateKey(todayKey, 1);
-  const tomorrowSessions = sessions.filter((s) => s.date === tomorrowKey);
+  /* ---------------------------------------------------------------- view model */
 
-  return (
-    <PullToRefresh onRefresh={() => refreshMutation.mutateAsync()}>
-      <div className="page">
-        {heading}
+  const verdict = verdictQuery.data ?? null;
+  const readiness = access.ready ? readinessCopy(bodyQuery.data, verdict) : null;
 
-        {watchSync.blocking && (
-          <div style={{ marginBottom: 16 }}>
-            <Notice tone="warn" title="Alcuni dati dell’orologio non sono aggiornati">
-              Il piano resta consultabile. <Link href="/watch-sync?from=%2Ftoday" data-track="today.stale-sync">Come aggiornarli</Link>
-            </Notice>
-          </div>
-        )}
+  const pushFor = primaryPlan?.id ? pushStatus.data?.sessions.find((p) => p.session_id === primaryPlan.id) : undefined;
+  const watch: WatchState | null = !garmin
+    ? null
+    : liveMode
+      ? { state: "ok", line: "Già sul tuo orologio, dal calendario Garmin", device: device.data?.device_name ?? null, lastCheck: minutesAgoLabel(workoutsQuery.dataUpdatedAt) }
+      : pushFor
+        ? {
+            state: pushFor.status,
+            line: pushFor.status === "ok" ? "Già sul tuo orologio" : pushFor.status === "pending" ? "In invio all’orologio" : "Non è arrivata all’orologio",
+            device: device.data?.device_name ?? null,
+            lastCheck: minutesAgoLabel(pushStatus.dataUpdatedAt),
+          }
+        : pushStatus.data
+          ? { state: "unknown", line: "Non ancora inviata all’orologio", device: device.data?.device_name ?? null, lastCheck: minutesAgoLabel(pushStatus.dataUpdatedAt) }
+          : null;
 
-        <div className="split">
-          <div className="stack-lg">
-            <div className="stack">
-              <SessionHero
-                session={heroSession}
-                isToday={heroSession?.date === todayKey}
-                hasTodaySession={todaySessions.length > 0}
-                href={heroSession ? hrefFor(heroSession) : "/week"}
-                done={heroSession ? doneOn(heroSession) : false}
-                verdict={heroSession?.date === todayKey ? verdictQuery.data ?? null : null}
-                today={today}
-                animate={animate}
-              />
-              {effort && <BigEffortCard activity={effort} dayLabel={effort.date === todayKey ? "oggi" : "ieri"} animate={false} />}
-              {hasPlan && <AdaptationCard animate={animate} delayMs={0} />}
-              <div style={{ display: "flex", justifyContent: "flex-end", marginTop: 8 }}>
-                <button
-                  type="button"
-                  className="btn"
-                  data-size="sm"
-                  onClick={() => setShowManualModal(true)}
-                >
-                  + Calcetto / Altro senza orologio
-                </button>
-              </div>
-            </div>
+  const sessionVM: SessionVM | null = primary
+    ? (() => {
+        const f = sessionFigures(primary);
+        return {
+          title: f.title,
+          kicker: `Oggi, ${SPORT_WORD[primary.sport] ?? classifySession(primary).label.toLowerCase()}`,
+          minutes: f.minutes,
+          km: f.km,
+          pace: f.pace,
+          repeats: f.repeats,
+          phases: sessionPhases(primary),
+          description: effectiveDescription(primary),
+          running: primary.sport === "running",
+          href: hrefFor(primary),
+          watch,
+          editable: !!primaryPlan?.id,
+          done: doneToday,
+        };
+      })()
+    : null;
 
-            {otherToday.length > 0 && (
-              <Section title={`Altre sedute di oggi`} id="today-others">
-                <ul className="list">
-                  {otherToday.map((session, i) => {
-                    const minutes = Math.round(sessionDurationMinutes(session));
-                    return (
-                      <li key={i}>
-                        <RowLink
-                          href={hrefFor(session)}
-                          from="/today"
-                          track="today.day-session"
-                          lead={<SportMark session={session} />}
-                          title={effectiveTitle(session)}
-                          meta={[classifySession(session).label, minutes > 0 ? formatMinutes(minutes) : null].filter(Boolean).join(" · ")}
-                          end={doneOn(session) ? <Badge tone="ok"><CheckIcon size={12} aria-hidden="true" />Svolto</Badge> : <Badge>Programmato</Badge>}
-                        />
-                      </li>
-                    );
-                  })}
-                </ul>
-              </Section>
-            )}
+  const alternative = verdict?.alternative ?? null;
+  const proposal =
+    !doneToday && !kept && primaryPlan?.id && alternative && verdict && (verdict.state === "cauto" || verdict.state === "scarico") ? { detail: alternative.detail, label: alternative.label } : null;
 
-            {checkInDay && (
-              <CheckInCard
-                key={checkInDay === "oggi" ? todayKey : yesterdayKey}
-                date={checkInDay === "oggi" ? todayKey : yesterdayKey}
-                dayLabel={checkInDay}
-                trained={trainedOn(checkInDay === "oggi" ? todayKey : yesterdayKey)}
-                existing={checkInOn(checkInDay === "oggi" ? todayKey : yesterdayKey)}
-                animate={animate}
-                delayMs={0}
-              />
-            )}
+  const analysis = analysisQuery.data ?? null;
+  const plannedMinutes = sessionVM?.minutes ?? 0;
+  const post: PostVM | null =
+    postMode && primary && runToday
+      ? (() => {
+          const stored = storedToday.data?.activities.find((a) => a.activity_id === runToday.activity_id);
+          const at = clock(stored?.start_time);
+          const duration = analysis?.duration_min ?? runToday.duration_min ?? null;
+          const segs = analysis?.segments ?? [];
+          const values = segs.flatMap((g) => Array.from({ length: Math.max(1, Math.round(g.duration_min)) }, () => g.avg_pace_sec)).filter((v) => v > 0);
+          const band = mainBand(primary);
+          return {
+            context: `${effectiveTitle(primary)}${at ? `, alle ${at}` : ""}`,
+            verdict: analysis ? VERDICT_WORD[analysis.verdict_status] : "Fatta",
+            verdictText: analysis?.headline ?? (runToday.distance_km ? `${runToday.distance_km.toLocaleString("it-IT", { maximumFractionDigits: 1 })} km${duration ? `, ${primeMinutes(duration)}` : ""}.` : null),
+            ring: plannedMinutes > 0 && duration ? Math.min(100, Math.round((duration / plannedMinutes) * 100)) : null,
+            ringSub: "del piano",
+            pace: segs.length >= 2 && values.length >= 2 ? { values, avg: analysis?.avg_pace_formatted ?? null, band: band ? [band.slow, band.fast] : null, minutes: duration ?? values.length } : null,
+            checkin: checkInOn(todayKey),
+            href: hrefFor(primary),
+            loading: analysisQuery.isPending,
+          };
+        })()
+      : null;
 
-            {liveMode ? (
-              <Notice tone="neutral" title="Stai vedendo il calendario Garmin" action={<Link className="btn" data-size="sm" href="/week/programs/new?source=import" data-track="today.import">Importa un programma</Link>}>
-                Importa o crea un programma per vedere fasi, ritmi e obiettivo di ogni seduta.
-              </Notice>
-            ) : access.garminConnected ? (
-              // Plans reach the watch on their own after each change; only a problem
-              // earns a line here. Replaces the full plan-vs-calendar diff, which read the
-              // whole Garmin calendar on every visit.
-              <GarminPushBar animate={false} quietWhenOk />
-            ) : null}
-          </div>
+  const ws = weekSummary.data;
+  const weekDone = ws && ws.planned_sessions > 0 && ws.done_sessions >= ws.planned_sessions ? { done: ws.done_sessions, planned: ws.planned_sessions, minutes: ws.done_minutes } : null;
 
-          <aside className="stack-lg" aria-label="Recupero, alimentazione e prossimi giorni">
-            <Section icon={<HeartIcon size={18} />} title="Come stai" id="today-body" action={<SectionLink href="/body" track="today.body">Recupero</SectionLink>}>
-              <div className="card">
-                <div className="stats">
-                  <Stat value={readiness != null ? Math.round(readiness) : "—"} unit={readiness != null ? "/100" : undefined} icon={<HeartIcon size={15} />} label="Prontezza" note={readiness == null ? "Non disponibile" : undefined} />
-                  <Stat value={sleepMinutes != null ? formatMinutes(sleepMinutes) : "—"} icon={<MoonIcon size={15} />} label="Sonno" note={sleepMinutes == null ? "Non disponibile" : undefined} />
-                </div>
-              </div>
-            </Section>
+  // Rows.
+  const fuel = fuelTargets.data;
+  const preMeal = fuel?.meals.find((m) => m.role === "pre");
+  const postMeal = fuel?.meals.find((m) => m.role === "post");
+  const rows: RowVM[] = [];
+  const mode: TodayVM["mode"] = !access.ready ? "loading" : !plan && !garmin ? "empty" : postMode ? "post" : primary ? "pre" : "rest";
 
-            <Section icon={<UtensilsIcon size={18} />} title="Alimentazione" id="today-fuel" action={<SectionLink href={`/nutrition?date=${todayKey}`} track="today.nutrition">Nutrizione</SectionLink>}>
-              <div className="stack">
-                {fuelTargets.data && mealMoment ? (
-                  <NowMealCard fuel={fuelTargets.data} moment={mealMoment} onLog={openMeal} animate={animate} delayMs={0} />
-                ) : fuelTargets.isPending && access.ready ? (
-                  <Skeleton height={96} radius={16} />
-                ) : (
-                  <ul className="list">
-                    <li>
-                      <RowLink href={`/nutrition?date=${todayKey}&view=diary`} track="today.nutrition-fallback" title="Diario di oggi" meta="Le indicazioni non sono disponibili ora: puoi comunque registrare i pasti." />
-                    </li>
-                  </ul>
-                )}
-                {carbTarget && (
-                  <p className="muted" style={{ margin: 0, fontSize: "var(--text-sm)" }}>
-                    Carboidrati registrati oggi: <span className="figure">{carbLogged != null ? `${Math.round(carbLogged)} g` : "nessuna registrazione"}</span> su{" "}
-                    <span className="figure">{carbTarget[0]}–{carbTarget[1]} g</span> indicati.
-                  </p>
-                )}
-              </div>
-            </Section>
-
-            <Section icon={<CalendarIcon size={18} />} title="Questa settimana" id="today-week" action={<SectionLink href="/week" track="today.open-plan">Piano</SectionLink>}>
-              <div className="card">
-                <WeekRhythm
-                  days={weekDays}
-                  sessions={sessions.filter((s) => s.date >= startKey && s.date <= endKey)}
-                  todayKey={todayKey}
-                  doneKeys={doneKeys}
-                  hrefFor={(key) => `/week?date=${key}`}
-                  label="Sedute della settimana, un giorno per colonna"
-                />
-              </div>
-              {tomorrowSessions.length > 0 && heroSession?.date !== tomorrowKey && (
-                <ul className="list" style={{ marginTop: 12 }}>
-                  {tomorrowSessions.map((session, i) => (
-                    <li key={i}>
-                      <RowLink
-                        href={hrefFor(session)}
-                        from="/today"
-                        track="today.tomorrow"
-                        lead={<DateLead date={session.date} />}
-                        title={`Domani: ${effectiveTitle(session)}`}
-                        meta={[classifySession(session).label, sessionDurationMinutes(session) > 0 ? formatMinutes(sessionDurationMinutes(session)) : null].filter(Boolean).join(" · ")}
-                      />
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </Section>
-
-            {goal && (
-              <ul className="list">
-                <li>
-                  <RowLink href="/week/goals" track="today.goal" title={goalTitle(goal)} meta={`Obiettivo · ${countdownLabel(goal)}`} />
-                </li>
-              </ul>
-            )}
-          </aside>
-        </div>
-        <ManualActivityModal isOpen={showManualModal} onClose={() => setShowManualModal(false)} />
-      </div>
-    </PullToRefresh>
-  );
-}
-
-/** The one dominant surface of Oggi: what is planned next, how long, what it asks, and
- * the single action that opens it. A rest day says so and dates the next session. */
-function SessionHero({
-  session,
-  isToday,
-  hasTodaySession,
-  href,
-  done,
-  verdict,
-  today,
-  animate,
-}: {
-  session: DisplaySession | null;
-  isToday: boolean;
-  hasTodaySession: boolean;
-  href: string;
-  done: boolean;
-  verdict: DayVerdict | null;
-  today: Date;
-  animate: boolean;
-}) {
-  if (!session) {
-    return (
-      <article className="hero">
-        <p className="hero-kicker">Nessuna seduta in programma</p>
-        <h2 className="hero-title">Giorno di riposo</h2>
-        <p className="hero-text">Non ci sono allenamenti nei prossimi giorni del calendario. Puoi aggiungerne uno o costruire un programma.</p>
-        <div className="hero-actions">
-          <Link className="btn" data-variant="primary" href="/week/new?from=%2Ftoday" data-track="today.add-session">Aggiungi allenamento</Link>
-          <Link className="btn" href="/week/programs" data-track="today.programs">Programmi</Link>
-        </div>
-        <div className="hero-art"><Illustration name="riposo" width={150} height={160} position="relative" active={animate} /></div>
-      </article>
+  if (mode === "pre" && canArrive) {
+    rows.push({ key: "arrive", icon: "sync", label: "Hai già corso?", value: "Scarica la corsa", onClick: () => void startArrival(), track: "today.arrival" });
+  }
+  const yesterdayPlan = plan?.sessions.find((s) => s.date === yesterdayKey);
+  if (yesterdayPlan && garmin && recentActivities.isSuccess && !trainedOn(yesterdayKey) && !stravaMatches.data?.matches[yesterdayKey]?.matched) {
+    rows.push({ key: "missed", icon: "sync", label: "Ieri", value: `${effectiveTitle(yesterdayPlan)} saltata`, sub: "Puoi spostarla in un altro giorno", href: `/week?date=${yesterdayKey}`, track: "today.missed" });
+  }
+  if (mode === "pre") {
+    rows.push(
+      preMeal
+        ? { key: "food", icon: "food", label: "Prima di correre", value: `${Math.round(preMeal.carb_g)} g di carbo`, sheet: "cibo", track: "today.food" }
+        : { key: "food", icon: "food", label: "Cibo di oggi", value: fuel ? LOAD_WORD[fuel.today.load] : "Indicazioni", sheet: "cibo", track: "today.food" },
+    );
+  } else if (mode === "post") {
+    rows.push(
+      postMeal
+        ? { key: "food", icon: "food", label: "Entro un’ora", value: `${Math.round(postMeal.protein_g)} g di proteine`, sheet: "cibo", track: "today.food" }
+        : { key: "food", icon: "food", label: "Cibo di oggi", value: fuel ? LOAD_WORD[fuel.today.load] : "Indicazioni", sheet: "cibo", track: "today.food" },
     );
   }
+  const tomorrow = sessions.find((s) => s.date === tomorrowKey);
+  const tomorrowValue = tomorrow ? `${effectiveTitle(tomorrow)}` : "Riposo";
+  rows.push({ key: "tomorrow", icon: tomorrow ? "bolt" : "moon", label: "Domani", value: tomorrowValue, href: `/week?date=${tomorrowKey}`, track: "today.tomorrow" });
+  if (mode === "rest") {
+    rows.push({ key: "food", icon: "food", label: "Cibo", value: fuel ? LOAD_WORD[fuel.today.load] : "Indicazioni", sheet: "cibo", track: "today.food" });
+    if (!tomorrow) {
+      const next = sessions.filter((s) => s.date > tomorrowKey).sort((a, b) => a.date.localeCompare(b.date))[0];
+      if (next) rows.push({ key: "next", icon: "piano", label: "Prossimo", sub: longDate(next.date), value: effectiveTitle(next), href: hrefFor(next), track: "today.next" });
+    }
+  }
 
-  const visual = classifySession(session);
-  const minutes = Math.round(sessionDurationMinutes(session));
-  const km = sessionDistanceKm(session);
-  const steps = effectiveSteps(session);
-  const groups = steps.length > 0 ? groupSteps(steps) : [];
-  const main = groups.find((g) => g.kind === "interval") ?? null;
-  const badge = isToday && verdict && verdict.has_data ? VERDICT_BADGE[verdict.state] : undefined;
-  const when = isToday ? "Oggi" : capitalize(relativeDayLabel(session.date, today));
-  const restToday = !isToday;
+  const others: RowVM[] = todaySessions.slice(1).map((s, i) => ({
+    key: `other-${i}`,
+    glyph: classifySession(s).kind,
+    label: effectiveTitle(s),
+    sub: [classifySession(s).label, sessionFigures(s).minutes > 0 ? primeMinutes(sessionFigures(s).minutes) : null].filter(Boolean).join(" · "),
+    value: stravaMatches.data?.matches[s.date]?.matched ? "Fatta" : undefined,
+    href: hrefFor(s),
+    track: "today.day-session",
+  }));
+  // Workouts outside the plan (calcetto, a ride): listed, never judged.
+  (storedToday.data?.activities ?? [])
+    .filter((a) => !(postMode && a.activity_id === runToday?.activity_id))
+    .forEach((a) => {
+      others.push({ key: `act-${a.activity_id}`, icon: "check", label: a.title, sub: [a.label, a.minutes ? primeMinutes(a.minutes) : null].filter(Boolean).join(" · "), value: "Fatta", track: "today.offplan" });
+    });
+
+  const adaptation = adaptationQuery.data?.adaptation;
+  const adaptationVM =
+    adaptation && adaptation.status === "pending" && adaptation.changes.length > 0
+      ? {
+          id: adaptation.id,
+          busy: answerAdaptation.isPending,
+          lines: adaptation.changes.map((c) => {
+            const day = weekdayName(c.date);
+            return `${day[0].toUpperCase()}${day.slice(1)}: ${c.after.join(", ") || "riposo"} invece di ${c.before.join(", ") || "riposo"}. ${c.reason}`;
+          }),
+        }
+      : null;
+
+  const vm: TodayVM = {
+    mode,
+    dateKey: access.ready ? todayKey : null,
+    firstName: firstName(identity.name),
+    readiness,
+    proposal,
+    session: sessionVM,
+    next: null,
+    others,
+    post,
+    weekDone,
+    rows,
+    restText: trainedOn(yesterdayKey) ? "Ieri hai spinto: oggi le gambe si ricostruiscono." : "Oggi niente corsa: il riposo è parte del piano.",
+    stale: watchSync.blocking,
+    live: liveMode,
+    adaptation: adaptationVM,
+    checkinYesterday: checkInDay === "ieri",
+  };
+
+  /* ---------------------------------------------------------------- actions */
+
+  const applyProposal = () => {
+    if (!alternative || !primaryPlan?.id || proposalBusy) return;
+    const id = primaryPlan.id;
+    setProposalBusy(true);
+    const done = (ok: boolean) => {
+      setProposalBusy(false);
+      if (ok) toast.show(garmin ? "Adattata. Aggiorno l’orologio." : "Adattata.");
+    };
+    if (alternative.kind === "soften") void updateSession(id, softenSession).then(done);
+    else if (alternative.kind === "easy") void updateSession(id, easySession).then(done);
+    else void updateSession(id, (s) => ({ ...s, date: shiftDateKey(s.date, 1) })).then(done);
+  };
+  const keepSession = () => {
+    setKept(true);
+    try {
+      window.sessionStorage.setItem(keepKey, "1");
+    } catch {
+      /* storage unavailable: kept for this visit */
+    }
+  };
+
+  const days = Array.from({ length: 7 }, (_, i) => {
+    const key = shiftDateKey(todayKey, i);
+    const [y, m, d] = key.split("-").map(Number);
+    const date = new Date(y, m - 1, d);
+    return {
+      key,
+      letter: date.toLocaleDateString("it-IT", { weekday: "narrow" }).toUpperCase(),
+      day: d,
+      busy: sessions.some((s) => s.date === key && s !== primary),
+      current: key === primary?.date,
+    };
+  });
+
+  const liveWorkout = liveMode ? (primary as unknown as ScheduledWorkout | null) : null;
+  const move = primary
+    ? {
+        data: {
+          title: effectiveTitle(primary),
+          phases: sessionVM?.phases ?? [],
+          days,
+          editable: !!primaryPlan?.id,
+          credits: credits.data
+            ? { left: creditsLeft ?? 0, limit: credits.data.edits.limit, reset: resetLabel(credits.data.edits.resets_at), unlimited: credits.data.unlimited }
+            : null,
+        },
+        actions: {
+          checkMove: async (date: string): Promise<MoveCheck | null> => {
+            if (!primaryPlan?.id) return null;
+            return apiPost<MoveCheck>("/plan/move-check", { session_id: primaryPlan.id, date, from_date: primaryPlan.date });
+          },
+          move: async (date: string, check: MoveCheck | null, adapted: boolean): Promise<boolean> => {
+            const day = weekdayName(date);
+            if (primaryPlan?.id) {
+              const id = primaryPlan.id;
+              const from = primaryPlan.date;
+              const easier = adapted ? check?.adapted : null;
+              const ok = await updateSession(id, (s) => (easier ? { ...s, title: easier.title, description: easier.description, steps: easier.steps, date } : { ...s, date }));
+              if (ok && check && check.warnings.length > 0) recordMoveDecision({ sessionId: id, from, to: date, check }, adapted ? "adatta" : "confermo");
+              if (ok) toast.show(`Spostata a ${day}.${garmin ? " Aggiorno l’orologio." : ""}`);
+              return ok;
+            }
+            if (liveWorkout) {
+              try {
+                await reschedule.mutateAsync({ workout: liveWorkout, newDate: date });
+                toast.show(`Spostata a ${day} sul calendario Garmin.`);
+                return true;
+              } catch {
+                return false;
+              }
+            }
+            return false;
+          },
+          skip: () => {
+            if (!primaryPlan?.id) return;
+            const before = primaryPlan;
+            removeSession(primaryPlan.id);
+            setSheetState(null);
+            checkAdaptation(true);
+            toast.show("Seduta saltata. Il piano si sistema.", {
+              action: { label: "Annulla", onClick: () => void addSession({ ...before, id: undefined }) },
+            });
+          },
+          generate: (preset: VariantPresetId) =>
+            generateVariant.mutateAsync({ session_id: primaryPlan?.id ?? null, session: primaryPlan?.id ? null : (primary as TrainingSession), instruction: "", preset }),
+          applyVariant: async (variant: TrainingSession): Promise<boolean> => {
+            if (!primaryPlan?.id) return false;
+            const ok = await updateSession(primaryPlan.id, (s) => ({ ...s, title: variant.title, description: variant.description, steps: variant.steps }));
+            if (ok) toast.show(garmin ? "Adattata. Aggiorno l’orologio." : "Adattata.");
+            return ok;
+          },
+        },
+      }
+    : null;
+
+  const checkinDate = checkInDay === "ieri" ? yesterdayKey : todayKey;
+  const onSaveCheckin = async (c: CheckIn) => {
+    await saveCheckIn.mutateAsync(c);
+    checkAdaptation(true);
+    toast.show("Check-in salvato.");
+    if (c.date === todayKey && weekDone) {
+      const key = `passo-festa-${mondayKey}`;
+      let seen = false;
+      try {
+        seen = window.localStorage.getItem(key) === "1";
+        window.localStorage.setItem(key, "1");
+      } catch {
+        seen = true;
+      }
+      if (!seen) router.push("/today/festa");
+    }
+  };
 
   return (
-    <>
-    {restToday && <section className="today-rest"><strong>{hasTodaySession ? "Oggi · Allenamento in programma" : "Oggi · Riposo"}</strong><span>{hasTodaySession ? "Le sedute di oggi sono indicate qui sotto." : "Nessun allenamento in programma oggi."}</span></section>}
-    <article className="hero" style={{ "--sport": visual.accent } as CSSProperties} aria-labelledby="today-hero-title">
-      {restToday && <p className="today-next-heading">Prossimo allenamento <span>{when} · {formatFullDate(session.date)}</span></p>}
-      <div className="hero-kicker">
-        <span className="sport-tag" style={{ "--sport": visual.accent } as CSSProperties}>
-          <SportMark session={session} />
-          {visual.label}
-        </span>
-        {!restToday && <><span aria-hidden="true">·</span><span>{when}</span></>}
-        {done ? <Badge tone="ok"><CheckIcon size={12} aria-hidden="true" />Svolto</Badge> : null}
-        {session.is_short_active && <Badge tone="accent">Versione breve</Badge>}
-        {badge && (
-          <Link href="/body/stato?from=%2Ftoday" data-track="today.verdict" style={{ textDecoration: "none" }}>
-            <Badge tone={badge.tone}>{badge.label}</Badge>
-          </Link>
-        )}
-      </div>
-      <h2 className="hero-title" id="today-hero-title" style={{ paddingRight: 0 }}>{effectiveTitle(session)}</h2>
-
-      <div className="hero-figures">
-        {minutes > 0 && <Stat value={formatMinutes(minutes)} icon={<ClockIcon size={15} />} label="Durata prevista" />}
-        {km > 0 && <Stat value={km.toLocaleString("it-IT", { maximumFractionDigits: 1 })} unit="km" icon={<DistanceIcon size={15} />} label="Distanza stimata" />}
-        {main && <Stat value={<span style={{ fontSize: "var(--text-lg)" }}>{stepGroupLine(main)}</span>} label="Parte principale" />}
-      </div>
-
-      {verdict?.headline && badge && badge.tone !== "ok" && (
-        <p className="hero-text">
-          {verdict.headline}
-          {/* Why, on the same card: the reasons used to live only on the Recupero page. */}
-          {verdict.signals.some((sig) => sig.severity !== "info") && (
-            <span className="muted" style={{ display: "block", fontSize: "var(--text-sm)", marginTop: 2 }}>
-              {verdict.signals
-                .filter((sig) => sig.severity !== "info")
-                .sort((a, b) => (a.severity === "forte" ? 0 : 1) - (b.severity === "forte" ? 0 : 1))
-                .slice(0, 2)
-                .map((sig) => sig.label)
-                .join(" · ")}
-            </span>
-          )}
-        </p>
-      )}
-
-      <div className="hero-actions">
-        <ContextLink className="btn" data-variant="primary" href={href} from="/today" data-track="today.open-session">
-          {done ? "Apri il resoconto" : restToday ? (when.toLowerCase() === "domani" ? "Apri allenamento di domani" : `Apri allenamento del ${formatFullDate(session.date)}`) : "Apri allenamento"}
-        </ContextLink>
-      </div>
-      {visual.illustration && (
-        <div className="hero-art" aria-hidden="true">
-          <Illustration name={visual.illustration} width={150} height={160} position="relative" active={animate} priority />
-        </div>
-      )}
-    </article>
-    </>
+    <Pull onRefresh={onPull}>
+      <TodayScreen
+        vm={vm}
+        actions={{
+          openSheet: setSheet,
+          applyProposal,
+          keepSession,
+          proposalBusy,
+          answerAdaptation: (action) => adaptation && answerAdaptation.mutate({ id: adaptation.id, action }),
+          addManual: () => setManualOpen(true),
+        }}
+      />
+      <TodaySheets
+        sheet={sheet}
+        setSheet={setSheet}
+        session={sessionVM}
+        move={move}
+        checkin={{ date: checkinDate, dayLabel: checkInDay === "ieri" ? "ieri" : "oggi", trained: trainedOn(checkinDate), existing: checkInOn(checkinDate), onSave: onSaveCheckin }}
+        food={{ advice: fuel?.advice ?? null, rows: foodRows(fuel), loading: fuelTargets.isPending && access.ready, error: fuelTargets.isError }}
+        watchRetry={{ run: () => retryPush.mutate(), busy: retryPush.isPending }}
+      />
+      <ManualActivityModal isOpen={manualOpen} onClose={() => setManualOpen(false)} />
+      {arrival && <ArrivalStage step={arrival.step} done={arrival.done} kicker={today.getHours() < 12 ? "Corsa di stamattina" : "Corsa di oggi"} onClose={() => setArrival(null)} />}
+    </Pull>
   );
 }
