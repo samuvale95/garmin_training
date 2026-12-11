@@ -87,4 +87,8 @@ def test_no_route_writes_the_level():
         for method in getattr(route, "methods", set())
         if route.path.startswith("/profile") and method in {"POST", "PUT", "PATCH", "DELETE"}
     ]
-    assert writes == [("/profile/adaptation-mode", "PUT")]
+    # `/profile/athlete` writes the onboarding answers (its own table), never the level.
+    assert sorted(writes) == [("/profile/adaptation-mode", "PUT"), ("/profile/athlete", "PUT")]
+    from training_plan.api import schemas
+
+    assert not {"level", "reached_level"} & set(schemas.AthleteDataIn.model_fields)

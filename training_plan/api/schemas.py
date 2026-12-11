@@ -13,7 +13,7 @@ from datetime import datetime
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 from .. import (
     aerobic_efficiency,
@@ -2949,3 +2949,157 @@ class ConfirmFoodRequest(BaseModel):
     corrected: bool = True
     portion: float = Field(default=1,gt=0,le=10)
     thumbnail_b64: str | None = Field(default=None,max_length=280000)
+
+
+# ---- v2 profile: athlete data, settings, records, stats, account, AI credits ---------------
+
+AthleteSex = Literal["uomo", "donna", "non_dico"]
+AthleteExperience = Literal["iniziato", "1_3_anni", "3_piu"]
+AthleteInjury = Literal["caviglia_achille", "ginocchio", "polpaccio", "anca_schiena", "piede"]
+
+
+class AthleteDataIn(BaseModel):
+    """`PUT /profile/athlete`: the onboarding answers, replaced as a whole. Every field is
+    optional (the athlete may skip any question); what is sent must be plausible."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    birth_year: int | None = Field(default=None, ge=1920)
+    height_cm: float | None = Field(default=None, ge=100, le=250, allow_inf_nan=False)
+    weight_kg: float | None = Field(default=None, ge=25, le=300, allow_inf_nan=False)
+    sex: AthleteSex | None = None
+    experience: AthleteExperience | None = None
+    runs_per_week: int | None = Field(default=None, ge=1, le=7)
+    injuries: list[AthleteInjury] = Field(default_factory=list, max_length=5)
+
+    @field_validator("birth_year")
+    @classmethod
+    def _plausible_birth_year(cls, value: int | None) -> int | None:
+        if value is not None and value > date_type.today().year - 10:
+            raise ValueError("Anno di nascita non plausibile")
+        return value
+
+    @field_validator("injuries")
+    @classmethod
+    def _unique_injuries(cls, value: list[str]) -> list[str]:
+        return sorted(set(value))
+
+
+class AthleteDataOut(BaseModel):
+    birth_year: int | None = None
+    height_cm: float | None = None
+    weight_kg: float | None = None
+    sex: AthleteSex | None = None
+    experience: AthleteExperience | None = None
+    runs_per_week: int | None = None
+    injuries: list[AthleteInjury] = Field(default_factory=list)
+    updated_at: datetime | None = None
+
+
+class AthleteDataResponse(BaseModel):
+    # null until the athlete has answered the onboarding questions.
+    athlete: AthleteDataOut | None
+
+
+class NotificationSettings(BaseModel):
+    reminder: bool
+    checkin: bool
+    weekly_summary: bool
+    plan_changes: bool
+    reminder_time: str
+
+
+class UserSettingsOut(BaseModel):
+    units: Literal["km", "mi"]
+    theme: Literal["auto", "carta", "grafite", "notte"]
+    language: Literal["it"]
+    haptics: bool
+    notifications: NotificationSettings
+
+
+_HHMM = r"^([01]\d|2[0-3]):[0-5]\d$"
+
+
+class NotificationSettingsPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    reminder: bool | None = None
+    checkin: bool | None = None
+    weekly_summary: bool | None = None
+    plan_changes: bool | None = None
+    reminder_time: str | None = Field(default=None, pattern=_HHMM)
+
+
+class UserSettingsPatch(BaseModel):
+    """`PATCH /settings`: only the fields sent change; `notifications` merges per key."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    units: Literal["km", "mi"] | None = None
+    theme: Literal["auto", "carta", "grafite", "notte"] | None = None
+    language: Literal["it"] | None = None
+    haptics: bool | None = None
+    notifications: NotificationSettingsPatch | None = None
+
+
+class PersonalRecordOut(BaseModel):
+    distance: float  # km: the run's recorded distance (target distance for a best effort)
+    time_s: int
+    date: date_type
+    activity_id: int
+    source: Literal["best_effort", "activity"]
+
+
+class PersonalRecordsResponse(BaseModel):
+    records: dict[Literal["5k", "10k", "half", "marathon"], PersonalRecordOut | None]
+
+
+class ProfileStatsResponse(BaseModel):
+    year: int
+    km: float
+    runs: int
+    streak_weeks: int
+
+
+class DeleteAccountRequest(BaseModel):
+    # `extra="forbid"`: there is no field naming whose account -- it is always the caller's.
+    model_config = ConfigDict(extra="forbid")
+
+    confirm: str = Field(max_length=40)
+
+
+class DeleteAccountResponse(BaseModel):
+    deleted: bool
+    rows_deleted: int
+    tables: list[str]
+
+
+class AccountErrorResponse(BaseModel):
+    code: str  # "conferma_errata" | "ultimo_admin"
+    category: str
+    message: str
+    details: list[str] = Field(default_factory=list)
+
+
+class CreditBucketOut(BaseModel):
+    used: int
+    limit: int
+    resets_at: datetime
+
+
+class CreditsResponse(BaseModel):
+    plan: CreditBucketOut
+    edits: CreditBucketOut
+    unlimited: bool
+
+
+class QuotaErrorResponse(BaseModel):
+    """HTTP 429 from the AI-guarded endpoints. `category`/`message`/`details` keep it
+    readable by clients that only know `ErrorResponse`."""
+
+    code: Literal["quota_finita"] = "quota_finita"
+    kind: Literal["plan", "edits"]
+    resets_at: datetime
+    category: str = "rate_limited"
+    message: str
+    details: list[str] = Field(default_factory=list)

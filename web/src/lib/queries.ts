@@ -7,6 +7,14 @@ import { usePassoStore } from "./store";
 import { clearTrackingQueue } from "./tracker";
 import { shiftDateKey, toDateKey, weekBounds } from "./sessionVisuals";
 import type {
+  AthleteDataInput,
+  AthleteDataResponse,
+  Credits,
+  DeleteAccountResult,
+  PersonalRecords,
+  ProfileStats,
+  UserSettings,
+  UserSettingsPatch,
   SessionVariantRequest,
   SessionVariantResponse,
   ActivityForm,
@@ -591,7 +599,10 @@ export function useToggleSessionShort() {
 
 const SESSION_VARIANT_TIMEOUT_MS = 120_000;
 
+/** Rejects with `QuotaError` (`isQuotaError`, apiClient) when the week's AI edits are spent
+ * and the request has no preset to fall back on. Credits are refreshed either way. */
 export function useGenerateSessionVariant() {
+  const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (payload: SessionVariantRequest) =>
       apiPost<SessionVariantResponse>(
@@ -600,6 +611,7 @@ export function useGenerateSessionVariant() {
         undefined,
         SESSION_VARIANT_TIMEOUT_MS,
       ),
+    onSettled: () => queryClient.invalidateQueries({ queryKey: CREDITS_KEY }),
   });
 }
 
@@ -2111,4 +2123,105 @@ function nudgeGarminPush(queryClient: ReturnType<typeof useQueryClient>): void {
 export const SAVE_FAILED_EVENT = "passo:save-failed";
 function reportSaveFailed(): void {
   if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(SAVE_FAILED_EVENT));
+}
+
+// ---- v2 profile: athlete data, settings, records, stats, credits, account (D9) --------------
+
+const ATHLETE_PROFILE_KEY = ["profile", "athlete"] as const;
+const SETTINGS_KEY = ["settings"] as const;
+const RECORDS_KEY = ["profile", "records"] as const;
+const PROFILE_STATS_KEY = ["profile", "stats"] as const;
+const CREDITS_KEY = ["credits"] as const;
+
+/** The onboarding answers (`GET /profile/athlete`); `data.athlete` is null until given. */
+export function useAthleteProfile() {
+  return useQuery({
+    queryKey: ATHLETE_PROFILE_KEY,
+    queryFn: ({ signal }) => apiGet<AthleteDataResponse>("/profile/athlete", undefined, signal),
+    staleTime: 10 * 60_000,
+  });
+}
+
+/** Replace the onboarding answers as a whole (`PUT /profile/athlete`). A 422 `ApiError`
+ * carries the validation message. */
+export function useSaveAthleteProfile() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (data: AthleteDataInput) => apiPut<AthleteDataResponse>("/profile/athlete", data),
+    onSuccess: (saved) => queryClient.setQueryData(ATHLETE_PROFILE_KEY, saved),
+  });
+}
+
+/** `GET /settings`: always a full object (server defaults when never saved). */
+export function useSettings() {
+  return useQuery({
+    queryKey: SETTINGS_KEY,
+    queryFn: ({ signal }) => apiGet<UserSettings>("/settings", undefined, signal),
+    staleTime: 10 * 60_000,
+  });
+}
+
+/** `PATCH /settings` with only what changed. Optimistic: the toggle moves at once and
+ * goes back if the server refuses. */
+export function useUpdateSettings() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (patch: UserSettingsPatch) => apiPatch<UserSettings>("/settings", patch),
+    onMutate: async (patch: UserSettingsPatch) => {
+      await queryClient.cancelQueries({ queryKey: SETTINGS_KEY });
+      const before = queryClient.getQueryData<UserSettings>(SETTINGS_KEY);
+      if (before) {
+        queryClient.setQueryData<UserSettings>(SETTINGS_KEY, {
+          ...before,
+          ...patch,
+          notifications: { ...before.notifications, ...patch.notifications },
+        });
+      }
+      return { before };
+    },
+    onError: (_error, _patch, context) => {
+      if (context?.before) queryClient.setQueryData(SETTINGS_KEY, context.before);
+    },
+    onSuccess: (saved) => queryClient.setQueryData(SETTINGS_KEY, saved),
+  });
+}
+
+/** Best 5 km / 10 km / half / marathon (`GET /profile/records`); each null when none. */
+export function useRecords() {
+  return useQuery({
+    queryKey: RECORDS_KEY,
+    queryFn: ({ signal }) => apiGet<PersonalRecords>("/profile/records", undefined, signal),
+    staleTime: 30 * 60_000,
+  });
+}
+
+/** Profile header: km and runs this year, week streak (`GET /profile/stats`). */
+export function useProfileStats() {
+  return useQuery({
+    queryKey: PROFILE_STATS_KEY,
+    queryFn: ({ signal }) => apiGet<ProfileStats>("/profile/stats", undefined, signal),
+    staleTime: LIVE_STALE_TIME,
+  });
+}
+
+/** AI credits left (`GET /credits`). Refreshed after every AI session edit; a plan credit
+ * is charged when the background generation finishes, so this stays short-lived. */
+export function useCredits() {
+  return useQuery({
+    queryKey: CREDITS_KEY,
+    queryFn: ({ signal }) => apiGet<Credits>("/credits", undefined, signal),
+    staleTime: 30_000,
+  });
+}
+
+/** `DELETE /account` with the confirmation phrase. On success everything this browser
+ * holds for the account is cleared; signing out and leaving the screen is the caller's
+ * (so it can show the confirmation first). A 409 `ApiError` means the caller is the last
+ * admin; a 422 means the phrase was wrong. */
+export function useDeleteAccount() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (confirm: "ELIMINA") => apiDelete<DeleteAccountResult>("/account", undefined, { confirm }),
+    onSuccess: () => clearLocalAccountData(queryClient),
+  });
 }
