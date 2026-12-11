@@ -1,145 +1,99 @@
-## Context
+# Design — Passo v2 (from mock-up round 8)
 
-- Locked 2026-12-04 (brain `projects/passo/shared.md`, archive `passo-ui-redesign.md`): 3 tabs, `Sposta o adatta`, 5 infographics, rejection log v1–v4, craft gate.
-- Current code (main @ 9c15e67): 5 tabs (`/today /week /activities /body /nutrition`), Archivo, crimson `--accent #c42250`, 18 clay PNGs in `web/public/illustrazioni`, framer-motion 12, `lib/motion.ts` durations 120–1300 ms.
-- Stale, ignore: `PIANO_RIPROGETTAZIONE_UX.md` (2026-10-30, 5-tab plan), branches `redesign-ui`, `feat/airbnb-style-motion-ui` (Sept, unrelated history).
-- References 2026-12-10: Cool Cat's, Brew Bliss (ultramarine field + white line art + self-drawing loader), fuzzy 3D mood creature (slider drives face + background), Bloom (big rounded blocks), play dot (one red dot on periwinkle line art), yellow mood tracker (week strip of faces).
-- Decisions 2026-12-10 (Samuele): line art + exactly one 3D character; Wada #179; character only in post-run check-in and celebrations; Blender work runs on his Mac through Blender MCP.
-- Correction: the brain's "Wada #194 = #f8f4e8/#233663/#eb5324/#fdd4bd" is wrong. Real #194 = Jasper Red `#eb5324`, Seashell Pink `#fdd4bd`, Olympic Blue `#5a82b3` (checked with `wada.py combo 194`).
+Approved by Samuele 2026-12-11 ("per il primo prototipo può andare molto bene, iniziamo a implementare").
+Decisions page: https://claude.ai/artifact/9KsUKr8TSWVREdQURVCApR (all 16 rows agreed; changes folded in below).
+The old Wada/poster design is superseded → `design-v1-wada-superseded.md` (do not follow it).
 
-## Goals / Non-Goals
+## D0 — Source of truth
 
-Goals: understand today in under 2 s; adapt in 1 tap; post-run check-in that feels like play; infographics readable without a legend; one coherent visual language a stranger could not mistake for a template.
+- **The mock-up is the spec.** `mockup/` in this folder is the round-8 clickable prototype (open `mockup/index.html` in a browser; pick a mood top-right; every screen is in the left list).
+  - `mockup/index.html` = all CSS (tokens per mood `.s[data-m=carta|grafite|notte]`, components, stage/loader, phases).
+  - `mockup/kit.js` = render helpers (icons `ic()`, glyphs `glyph()`, line art `la()`, loader `stage()`, animation `anim()`/`animStep()`, charts).
+  - `mockup/screens.js` = every screen's markup, copy and navigation (`S` array: id, flow, title, html).
+- **Reference renders**: `reference/carta/<id>.png` (Editoriale chiaro, default) and `reference/grafite/<id>.png` (dark), 380×820 phone. List with flow and title: `reference/screens.txt` (76 screens).
+- Every app screen is built from its mock-up twin: same hierarchy, copy (Italian), components, spacing. Real data replaces mock numbers. When mock and real data disagree (a field we do not have), keep the layout and show the honest empty/unknown state — never invent numbers.
 
-Non-goals: see proposal.
+## D1 — Themes
 
-## D1 — Visual thesis
+- 3 themes from CSS tokens only, `:root[data-theme=carta|grafite|notte]` on `<html>`:
+  - **carta = Editoriale chiaro** (default, built and polished first),
+  - **grafite = Grafite e crema** (dark warm),
+  - **notte = Notte luminosa** (dark, lime/teal).
+- Token names: take the mock-up's per-mood variables (`--sbg --sf --sfs --bd --tx --mu --g1 --g2 --g3 --ink --paper --track --track2 --onp --pri --ok --warn --sheet --fill --fillb` + the stage set `--stg --sink --sdot --stx`) and give them readable names in `globals.css` (e.g. `--bg`, `--surface`, `--surface-solid`, `--border`, `--text`, `--text-muted`, `--accent` …). Keep one mapping table as a comment. No raw hex outside the token block.
+- Carta specific rules from the mock-up: `.grad` text becomes solid `--g1`; small orange text uses `#c2410c` (AA); cards get the soft double shadow.
+- Dark themes: filled inputs/chips/segmented (Strava/NRC style: fill slightly lighter than ground, faint border, orange focus ring) — mock-up lines `.s[data-m=grafite] .fld input…`.
+- Settings › Tema: `Automatico` (carta if system light, grafite if dark), `Chiaro`, `Grafite`, `Notte`. Stored server-side (D9) + localStorage for first paint; an inline script in `layout.tsx` sets `data-theme` before paint (no flash).
+- Phase colours (piano fasi): Base `#3a3632`, Costruzione `#c98a3a`, Picco `#ff7a3d`, Scarico `#34407e`; on carta Base = `#d9d3cb` with dark text (mock-up line `.s[data-m=carta] .phase>div:nth-child(1)`).
 
-> **A screen-printed race poster pinned on the fridge, with today's bib on it.**
+## D2 — Type
 
-Real-world references: screen-printed race posters (flat ink fields, 2–3 inks, huge numerals), the race bib (pettorale: one big number, small facts around it), the pen sketches in a coach's notebook.
+- `next/font/google` (self-hosted at build): **Inter** 400/500/600/700 (UI), **Barlow Condensed** 500–800 (titles, big numbers, uppercase headings), **Instrument Serif** italic (only the greeting "Buongiorno," and the loader subtitles), **Caveat** 600 (only loader percentages). Remove Archivo.
+- `font-variant-numeric: tabular-nums` on every number. Minimum text 12px (mock-up labels), body 14–16.
 
-Consequences:
-- Big flat **Deep Lyons Blue fields** that run to the screen edges carry the moment of value (today's workout, the check-in). Everything else sits on paper.
-- **Single-stroke line art** in paper colour on blue, or blue on paper. No fills, no gradients, no grain.
-- **The bollino**: a 12 px Red Orange dot means "now / here". Today in Piano, `Oggi` on the Corsia di Forma, `Ora` on the Righello gara, the active pattern on Oggi, the selected slider detent. At most **one bollino per screen**. On blue it gets a 2 px paper ring, because Red Orange on blue is only 2.23:1.
-- Hierarchy through size and space, not boxes. No card stacks, no box-in-box.
+## D3 — Icons (swappable set)
 
-## D2 — Colour tokens (Wada #179, verified)
+- One component `web/src/components/v2/Icon.tsx`: `<Icon name="heart" size={22} />` renders a CSS-mask `<i>` (`mask: url(/ic/<name>.svg)`, `background: currentColor`), `aria-hidden` unless `label` is given.
+- Assets: `mockup/ic/*.svg` → `web/public/ic/` (64 hand-drawn icons + 18 workout glyphs).
+- **Samuele may replace the set later** ("non mi convincono fino in fondo"): no screen may reference an SVG path directly; names are the only API. The name list lives in one typed union `IconName`.
+- `WorkoutGlyph` = 46px tile + 30px icon, mapping workout kind → glyph (`GLY` map in `mockup/kit.js`); used at the start of Piano and Corse rows instead of mini charts.
+- Google sign-in mark stays a normal SVG.
 
-| Token | Light | Dark | Use |
-|---|---|---|---|
-| `--paper` | `#fdeee1` | `#0d1e3c` | page ground |
-| `--paper-sunk` | `#f1e4da` | `#192742` | sheet / grouped rows |
-| `--ink` | `#122b57` | `#fadabc` | text, strokes |
-| `--ink-muted` | `#5a6781` | `#a7988f` | secondary text (5.0:1 / 5.9:1) |
-| `--field` | `#1c4286` | `#1c4286` | poster fields, primary button fill |
-| `--on-field` | `#fdeee1` | `#fdeee1` | text/line art on field (8.51:1) |
-| `--dot` | `#dd4027` | `#dd4027` | bollino, non-text only (3.82:1 on paper) |
-| `--dot-text` | `#b8331f` | `#f0a897` | small warning text (5.24:1) |
-| `--warm` | `#f3a257` | `#f3a257` | Fiato's fur, "facile" share in 80/20, warm highlights |
-| `--line` | `#d3cbc8` | `#384053` | hairlines only |
+## D4 — Line art and Fiato
 
-Effort ramp (block heights, 5 steps): mixes of `--field` with `--paper` at 25/40/55/75/100 %. Height also encodes effort, so colour is never the only signal.
-Rule: no hue outside #179. Semantic states (caution, error) = `--dot` + icon + text, always.
+- Line art: `mockup/la/*.svg` → `web/public/la/`, rendered as mask in `currentColor` (`<LineArt name>`). Replaces clay PNGs in `web/public/illustrazioni/` (delete once unreferenced).
+- **Fiato: do not modify.** `mockup/fiato/*.png` → `web/public/fiato/`. Component `<Fiato mood="facile|giusta|dura|troppo|festa|neutro|perplesso|dolore" />` shows the static PNG (check-in slider crossfades between the images exactly as the mock-up's `apply()` does). It is a placeholder: the real-time 3D Fiato will replace the component's internals later; props stay.
 
-## D3 — Type, space, shape
+## D5 — Loader animation
 
-- Archivo variable (already in `app/layout.tsx`). Display: weight 800, `wdth 125` (expanded, the poster's numerals). UI: weight 500/700, `wdth 100`. `tabular-nums` on every number.
-- 4 sizes: 13 (labels), 16 (body/UI), 24 (section verdicts), 56 (one hero number per screen). Nothing smaller than 13.
-- Spacing: 4, 8, 12, 16, 24, 32, 48. Gutter 16.
-- 3 radii: 28 (sheets, hero field bottom corners), 16 (controls, blocks), 999 (pills, bollino). Nested: `R_in = max(0, R_out − padding)`.
-- Elevation: one soft shadow token for sheets only (`0 -8px 32px rgb(18 43 87 / 14%)`). No hard 0 4px 0 lips.
-- Controls `white-space: nowrap`, ≥44 px tall, verified at 390 px.
+- Sprite strips `mockup/anim/{run,walk,idle}.png` → `web/public/anim/`. Frame data `ANIM={run:{n:20,d:.62,sp:300},walk:{n:24,d:.95,sp:150},idle:{n:30,d:2.6,sp:0}}`, frame aspect 393/521.
+- `<RunnerAnim kind="run|walk|idle" width ground />`: CSS mask of the strip, colour = `currentColor`, frame stepped by one rAF loop (paused when off-screen via IntersectionObserver and when the tab is hidden), dashed ground scrolling at `sp` px/s. Shadow copy only in carta. `prefers-reduced-motion`: static frame 4, no ground scroll.
+- `<Stage>` = the full-screen loader of the mock-up (`stage()` in kit.js): coloured ground `--stg`, eyebrow + step counter, animated figure, Caveat percentage, real step label, outro with big title. Rig per loader: avvio/import/arrivo → run, generazione/invio → walk, server → idle. Percentages and steps come from real progress (sync job status, generation polling); never fake progress.
+- The character is provisional (test model); strips will be re-rendered later with the same file names and frame counts.
 
-## D4 — Motion system (5 named motions, nothing else)
+## D6 — Motion (skill `animate`, Emil Kowalski rules)
 
-| Name | What moves | Why (cause → effect) | Spec |
-|---|---|---|---|
-| `draw` | line art + block profile outline stroke reveal, left → right | the profile is time: drawing it in time order explains it | 700 ms ease-out, once per session per illustration (sessionStorage flag) |
-| `dot-travel` | the bollino slides between days / scale positions | shows where "now" moved after a move/adapt | spring 420/34, shared `layoutId` |
-| `sheet-rise` | `Sposta o adatta` sheet grows from its button | continuity: the sheet comes from what you tapped | spring 300/30, `layoutId` on button ↔ sheet |
-| `before-after` | blocks morph `Prima → Ora` in the adapt sheet | shows exactly what changed | 250 ms per block, 40 ms stagger |
-| `fiato-scrub` | character frame + background tint follow the slider | your input changes the character | frame = f(slider), 0 ms latency, tint interpolated in OKLCH between paper and `--dot` at 18 % |
+- Tokens in `web/src/lib/motion.ts` + CSS: `--ease-out: cubic-bezier(0.23,1,0.32,1)`, `--ease-in-out: cubic-bezier(0.77,0,0.175,1)`, `--ease-drawer: cubic-bezier(0.32,0.72,0,1)`.
+- transform/opacity (and clip-path) only. Press feedback 100–160ms (`scale(.97)`), UI ≤ 250ms, sheets 300–500ms with `--ease-drawer`, screen push 280ms. No animation on actions done 100+/day (tab switch is instant crossfade ≤150ms). Stagger 30–60ms for lists entering once. `:hover` motion gated by `(hover:hover) and (pointer:fine)`.
+- `prefers-reduced-motion`: opacity-only, loaders static frame.
+- Haptics `web/src/lib/haptics.ts`: `tick()` detents, `confirm()` save, `warn()` blocked move. Feature-detected, setting in Impostazioni › Vibrazione. Never sounds.
+- framer-motion stays (already a dependency) for sheets/drag; CSS for everything else.
 
-- Response to touch ≤120 ms; UI transitions 120–250 ms; only `draw` is longer.
-- Transform/opacity only (plus canvas frame swaps). No layout animation of width/height.
-- `prefers-reduced-motion`: every motion jumps to its end state. Fiato shows a static frame per detent.
-- `lib/motion.ts`: replace `DURATIONS` with `SPRINGS` + `TIMINGS` named as above. Delete unused clay motions (`ClayFloat`, `ClayLoader`, `TiltCard`) once nothing imports them.
+## D7 — Navigation and shell
 
-**Haptics** (`lib/haptics.ts`): `tick()` on slider detent and bollino landing, `confirm()` on save, `warn()` on a blocked move. Android: `navigator.vibrate(8 | [12,40,12])`. iOS Safari ≥17.4: hidden `<input type="checkbox" switch>` toggle trick, progressive enhancement only. Never audio. A setting in `/settings` turns haptics off.
+- 3 tabs: **Oggi** `/today`, **Piano** `/week`, **Forma** `/forma` (new). Tab bar exactly as mock-up (icon + label, active = text colour + filled icon tint).
+- Profile: avatar top-right on Oggi → `/profile`; gear on profile → `/settings`. Corse = `/forma/corse` (also "Tutte" from Forma).
+- Redirects (`next.config.ts`): `/activities → /forma/corse`, `/body → /forma`, `/nutrition → /today/cibo` (or the route chosen for Cibo), `/progress`, `/summary → /forma`, `/coach → /forma/coach`. Detail routes (`/session/[id]`, `/workout/[id]`) stay.
+- Desktop ≥1024px: left sidebar (brand, 3 items, profile at bottom) + content column max 720px, same components. No desktop-only screens.
+- **No v1/v2 flag**: v2 replaces v1 directly (Samuele is the only user). Old views are deleted in the cleanup task once every route is covered.
 
-## D5 — Navigation (5 → 3)
+## D8 — Screens (ids from `reference/screens.txt`)
 
-| Tab | Route | Absorbs |
+| Flow | Mock-up ids | Route(s) |
 |---|---|---|
-| Oggi | `/today` | today, check-in, 1 nutrition row |
-| Piano | `/week` | week, programs (`/week/programs`) |
-| Forma | `/forma` (new) | `/activities`, `/body`, `/body/*` (level-3 drill-downs keep their routes), `/progress`, `/summary`, `/coach`, `/week/goals` |
+| Primo accesso | avvio, benvenuto, su_di_te, come_corri, garmin, garmin_2fa, import, strava, obiettivo, livello, generazione, piano_pronto | `/login`, `/onboarding/[step]`, `/connect-garmin`, `/connect-strava`, `/import` |
+| Prima della corsa | oggi_pre, oggi_low, fasi (sheet), garmin_stato (sheet), sposta, adatta, quota_finita, cibo | `/today` (+ sheets), `/today/cibo` |
+| Dopo la corsa | sync, oggi_post, oggi_fatto, corsa, strava_cmp, checkin, checkin_dolore, festa | `/today`, `/session/[id]`, sheets |
+| Piano | piano, giorno, giorno_saltato, programmi, nuovo, nuovo_finito, importa, singolo, crea_obiettivo, crea_tempo, crea_pref, crea_riepilogo, generazione_piano, bozza, invio_diff, cancellazioni, invio_progress, invio_ok, rate_limit | `/week`, `/week/[day]`, `/week/programs`, `/week/new/*`, `/watch-sync`, `/confirm-deletions`, `/rate-limit` |
+| Forma | forma, forma_det, prontezza, gara, pattern, corse, coach | `/forma`, `/forma/*` |
+| Cibo | pasto, diario | `/today/cibo`, `/today/cibo/diario` |
+| Profilo | profilo, dati, zone, record, impostazioni, notifiche, privacy, elimina, livello_set, crediti, peso, scarpe, collegamenti, orologio | `/profile`, `/profile/*`, `/settings/*` |
+| Stati | vuoto, riposo, caricamento, offline, errore, server | shared components |
 
-Redirects in `next.config.ts`: `/activities → /forma#corse`, `/body → /forma`, `/nutrition → /today?foglio=cibo`, `/progress` and `/summary → /forma`. Detail routes (`/session/[id]`, `/workout/[id]`, `/body/stato`…) stay and are reached from Forma rows. `Workspace.tsx` keeps the desktop sidebar with 3 items.
+Existing routes may be kept/renamed by the owning task; the owner updates redirects.
 
-## D6 — Screens
+## D9 — Backend additions (FastAPI, `training_plan/`)
 
-**Oggi, before the run**
-1. Blue field (top ~55 % of the 390×844 viewport, full bleed, bottom corners 28): date, sync state; sport line art (`draw`); kind `Soglia` (24) + structure `3×2 km` (56, expanded); figures `52′` and `10,5 km` as two labelled figures (never a middot line); readiness as one quiet line (`Corpo pronto`), or loud on caution (`⚠ Prontezza bassa · Sonno 5 h 10′`, with bollino).
-2. **Profilo a Blocchi** inside the field: paper blocks, width = time share, height = effort 1–5, direct labels under (`15′ risc.`, `3× 2 km 4:35–4:45`, `2′`, `10′ def.`). Tap → phases sheet.
-3. Primary action under the field: `Sposta o adatta` (field fill, paper text, 999 radius). Secondary text link `Su Garmin ✓`.
-4. Rows on paper (no cards): `Cibo · spuntino ~40 g carbo 90′ prima`, `Domani · Riposo`.
+1. **Athlete profile (onboarding)**: birth year, height cm, weight kg, sex (optional: `uomo|donna|non_dico`), experience (`iniziato|1_3_anni|3_piu`), runs per week (1–7), injuries (list of `caviglia_achille|ginocchio|polpaccio|anca_schiena|piede`) + timestamps. `GET/PUT /profile/athlete`. Used by zones (max HR estimate when no Garmin data) and plan generation constraints.
+2. **User settings**: units (`km|mi`), theme (`auto|carta|grafite|notte`), language (`it`), haptics on/off, notifications (`reminder`, `checkin`, `weekly_summary`, `plan_changes`, each bool + reminder time). `GET/PATCH /settings`.
+3. **Personal records**: best 5 km, 10 km, half, marathon from activities (Garmin best efforts if available, else fastest activity of matching distance ±3%), with date and activity id. `GET /profile/records`.
+4. **Year stats** for profile header: km this year, run count, consecutive weeks with ≥1 run. `GET /profile/stats`.
+5. **Account deletion**: `DELETE /account` (confirm phrase in body), removes user rows + Garmin/Strava tokens; audited; admin cannot be deleted by mistake.
+6. **AI credits**: custom plan 1 per calendar month, AI session edits 3 per ISO week, rule-based features unlimited, admins unlimited. `GET /credits` → `{plan: {used, limit, resets_at}, edits: {…}}`; enforced server-side on `/plan/generate` (custom) and `/plan/session-variant` (AI variant only) with 429 + `{code: "quota_finita", resets_at}`.
+- Every new table via the existing db layer and its migration pattern; tests with `uv run pytest`.
 
-**Oggi, after the run**: the field shows **Previsto / Eseguito** (dashed paper outline = plan, solid paper fill = done) + verdict (`Centrata`, `Troppo forte sul facile`) + `Com'è andata?` → **Check-in** sheet.
+## D10 — Craft gate (impeccable + animate)
 
-**Check-in with Fiato** (full-height sheet)
-- Background = paper tinted by slider (`fiato-scrub`). Fiato centred, ~45 % of height.
-- Title `Com'è andata la corsa?`. Slider with 4 detents, labels always visible: `Facile · Giusta · Dura · Troppo`. The active detent carries the bollino. Maps 1:1 to the existing `CheckInEffort` (`facile|giusta|dura|troppo`), no API change.
-- Then `E il corpo?` chips `Bene / Stanco / Dolore` (Dolore opens the existing area chips). Save fires when both answers exist (existing "no Salva button" rule), `confirm()` haptic, Fiato does a small settle, the sheet closes.
-
-**Piano**: week header `11 – 17 mag` with arrows; `28 / 46 km · 3 di 5`; one row per day (no cards), proportional micro block profile per session, ✓/○ status with text; bollino on today; missed session row has `Recupera` (opens the sheet pre-filled). Move = `dot-travel` + row reorder.
-
-**Forma** (one scroll, verdict first):
-1. `Stai costruendo bene` (24) + **Corsia di Forma**: 28 d history + 7 d projection, 3 bands (`Sovraccarico` / `Zona produttiva` highlighted / `Scarico`), bollino at today; scrub → level-3 sheet (HRV, sleep, RHR, CTL/ATL/TSB, EF). Data `/body/fitness-fatigue`, `/body/load`.
-2. **Aderenza 4×7** (`●` done, `◐` adapted, `○` skipped, `·` rest) + `4/4` + **80/20 bar** with direct % labels. Data `/plan`, `/activities`, `/checkins`.
-3. **Righello gara**: ±5 min honest scale, `Ora` pin (bollino) or uncertainty band, `Target` flag, gap `4″/km · 6 sett.`; max 3 levers. Data `/plan/goal-prediction`, `/plan/goal-fit`. No goal → one-line invite.
-4. **I tuoi pattern**: cause → effect rows in runner units (`Sonno < 6 h → +13″/km`). Data `/body/correlations` (extended). Tap → paired runs.
-5. **Ultime corse** (planned vs done) → `Tutte (42)`.
-
-**Sposta o adatta** sheet: segmented `Sposta giorno | Adatta seduta`. Sposta: 7-day strip with conflict check (`/plan/move-check`), apply → `/garmin/workouts/reschedule`. Adatta: context chip `↺ Recupera salite di ieri` (new 48 h context), presets, text + voice dictation (Web Speech where available, otherwise text only), preview `Prima → Ora` (`before-after`), `Applica al piano` + 8 s undo.
-
-## D7 — Fiato, the 3D character (Blender MCP on the Mac)
-
-- **Brief**: a fuzzy ball about the size of a tennis ball, fur in `--warm` `#f3a257`, two thin legs in small `--field` blue running shoes, large simple eyes, small mouth. No arms, no text, no logo. One light from top-left, soft contact shadow, transparent background.
-- **Poses (shape keys + fur params)**: `facile` (half-closed eyes, small smile, fur relaxed), `giusta` (bright eyes, determined), `dura` (squint, sweat drop, fur puffed), `troppo` (flattened, dizzy eyes, tongue out). Fur colour **never** changes; only pose and background tint. The emotion reads from the face, not from red/green.
-- **Renders**: Cycles, 512×512, RGBA, 24 fps.
-  - `scrub`: 48 frames interpolating facile → troppo (detents at 0, 16, 32, 47).
-  - `idle_<pose>`: 16-frame loop each (breathing + 1 blink).
-  - `festa_settimana`, `festa_gara`: 36 frames each (jump, fur poof, land).
-- **Delivery**: pack each set into one WebP sprite atlas (8 columns) + JSON frame map in `web/public/mascotte/`. Budget: check-in set ≤ 1.2 MB total, each celebration ≤ 500 KB. A `<FiatoCanvas>` component draws frames from the atlas onto `<canvas>`. Lazy-load when the check-in opens; preload after a new activity sync.
-- **Reproducibility**: Blender MCP is used for interactive modelling, but the result must be saved as `assets-src/mascotte/fiato.blend` + `assets-src/mascotte/render.py` (bpy, headless: `blender -b fiato.blend -P render.py`) + `pack_atlas.py` (Pillow). Re-rendering must never need the MCP session.
-- **Placeholder**: until the renders land, `<FiatoCanvas>` falls back to a 2D line-art Fiato (4 SVG faces), so the frontend wave is not blocked.
-
-## D8 — Line art set
-
-About 10 single-stroke SVGs, 2 px stroke at 390 px width, round caps, `currentColor`, ≤ 6 KB each: `corsa`, `bici`, `forza`, `riposo`, `sync`, `attesa`, `nessun-obiettivo`, `errore-rete`, `benvenuto`, `cibo`. Source: Blender Grease Pencil **Line Art** modifier on simple scenes (same Mac session) → SVG export → `svgo` + a path-merge script to get a few long continuous strokes (needed for `draw`). Fallback if it looks mechanical: Samuele sketches on iPad → `potrace` → same cleanup. Gate: side by side with the references, no visible jitter, recognisable at 96 px.
-
-## D9 — Celebrations (peak-end)
-
-Triggers, from existing data, at most once each (flag in `localStorage` + server-side `progress.py` dedupe): **week completed** (every planned session done or adapted; reuse `WeekState` from `training_plan/progress.py`), **race done** (activity matched on the goal race date). Full-screen paper sheet, Fiato `festa_*`, one sentence with the real figure (`5 di 5 sedute, 46 km`), `confirm()` haptic, tap anywhere to close. Never for points, streak counters or badges.
-
-## Risks / Trade-offs
-
-- **Fur in a PWA**: realtime fur is impossible on phones → pre-rendered atlas. Trade-off: fixed frames, ~1.2 MB; mitigated by lazy load + cache in `public/sw.js`.
-- **Blender MCP only on the Mac**: cloud agents cannot render → strict interface: the Mac task delivers atlas + JSON with a fixed contract; the web side codes against the placeholder.
-- **iOS haptics**: no Vibration API; the switch trick may break with Safari updates → optional, feature-detected, never required for feedback (visual feedback always exists).
-- **Red Orange contrast**: 2.23:1 on blue, 3.82:1 on paper → bollino only as a non-text mark with a ring on blue; small text uses `--dot-text`.
-- **"Contro-cliché" risk** (cream + accent): avoided by the saturated blue fields carrying the first screen, the expanded Archivo numerals and the absence of serif/mono labels.
-- **Line art from Blender can look technical**: gate in D8 with a hand-drawn fallback.
-
-## Migration Plan
-
-Ship in waves behind a cookie flag `passo_v2=1` (read in `AppShell`) so `development` can run v1 and v2 side by side; flip the default when Wave 3 QA passes; delete v1 views in the cleanup task. Rollback = clear the flag.
-
-## Open Questions
-
-- [OPEN] Fiato's final name (working name *Fiato*).
-- [OPEN] Line art source: Blender Line Art vs Samuele's iPad sketches; decided at the D8 gate.
-- [OPEN] 2–3 Mobbin / 60fps motion references (brain open item); the 12-10 references cover the visual side, not yet interaction timing.
+- impeccable `craft-floor.md` + `audit.md`: contrast AA (body ≥4.5:1, large ≥3:1), touch targets ≥44px, spacing on 4/8, more space above headings than below, `nowrap` controls at 390px, no box-in-box, no side-stripe borders, focus rings visible and themed, tabular numerals, real copy that never overflows at 360/390/1440.
+- `impeccable detect` clean on built pages except the known accepted ones (Inter as brand font; marquee/repeating stripes on the loader ground).
+- animate "Never ship" table must pass.
+- Tracking rules of `web/AGENTS.md`: `useScreenReady`, `dis()`, `role="alert"`, `data-track`.

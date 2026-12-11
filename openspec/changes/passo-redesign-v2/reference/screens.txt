@@ -1,0 +1,76 @@
+avvio|Primo accesso|Avvio
+benvenuto|Primo accesso|Benvenuto
+su_di_te|Primo accesso|Su di te
+come_corri|Primo accesso|Come corri
+garmin|Primo accesso|Collega l'orologio
+garmin_2fa|Primo accesso|Codice di verifica
+import|Primo accesso|Leggo le tue corse
+strava|Primo accesso|Strava (facoltativo)
+obiettivo|Primo accesso|Obiettivo
+livello|Primo accesso|Disponibilità
+generazione|Primo accesso|Creo il piano
+piano_pronto|Primo accesso|Piano pronto
+oggi_pre|Prima della corsa|Oggi
+oggi_low|Prima della corsa|Oggi, prontezza bassa
+fasi|Prima della corsa|Fasi della seduta
+garmin_stato|Prima della corsa|Stato sull'orologio
+sposta|Prima della corsa|Sposta o adatta
+adatta|Prima della corsa|Adatta seduta
+quota_finita|Prima della corsa|Ritocchi finiti
+cibo|Prima della corsa|Cibo di oggi
+sync|Dopo la corsa|Arriva la corsa
+oggi_post|Dopo la corsa|Oggi, dopo
+oggi_fatto|Dopo la corsa|Oggi, check-in fatto
+corsa|Dopo la corsa|Analisi della corsa
+strava_cmp|Dopo la corsa|Confronto Strava
+checkin|Dopo la corsa|Check-in con Fiato
+checkin_dolore|Dopo la corsa|Check-in, dolore
+festa|Dopo la corsa|Settimana completa
+piano|Piano|Piano
+giorno|Piano|Seduta del giorno
+giorno_saltato|Piano|Seduta saltata
+programmi|Piano|Programmi
+nuovo|Piano|Nuovo programma
+nuovo_finito|Piano|Nuovo, credito usato
+importa|Piano|Importa un file
+singolo|Piano|Allenamento singolo
+crea_obiettivo|Piano|Su misura 1: obiettivo
+crea_tempo|Piano|Su misura 2: tempo
+crea_pref|Piano|Su misura 3: preferenze
+crea_riepilogo|Piano|Su misura 4: riepilogo
+generazione_piano|Piano|Creo il piano
+bozza|Piano|Bozza
+invio_diff|Piano|Confronto con l'orologio
+cancellazioni|Piano|Conferma cancellazioni
+invio_progress|Piano|Scrivo sull'orologio
+invio_ok|Piano|Tutto sull'orologio
+rate_limit|Piano|Troppi accessi
+forma|Forma|Forma
+forma_det|Forma|Dettaglio forma
+prontezza|Forma|Prontezza
+gara|Forma|Previsione gara
+pattern|Forma|Pattern
+corse|Forma|Tutte le corse
+coach|Forma|Analisi del coach
+pasto|Cibo|Segna un pasto
+diario|Cibo|Diario
+profilo|Profilo|Profilo
+dati|Profilo|Dati personali
+zone|Profilo|Zone
+record|Profilo|Record personali
+impostazioni|Profilo|Impostazioni
+notifiche|Profilo|Notifiche
+privacy|Profilo|Privacy e account
+elimina|Profilo|Elimina l'account
+livello_set|Profilo|Livello
+crediti|Profilo|Crediti AI
+peso|Profilo|Peso
+scarpe|Profilo|Scarpe
+collegamenti|Profilo|Collegamenti
+orologio|Profilo|Orologio
+vuoto|Stati|Nessun piano
+riposo|Stati|Giorno di riposo
+caricamento|Stati|Caricamento
+offline|Stati|Senza rete
+errore|Stati|Errore
+server|Stati|Il server si sveglia

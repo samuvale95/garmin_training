@@ -1,3 +1,5 @@
+> **2026-12-11 — superseded direction.** The visual system below (Wada #179, poster, bollino, Archivo) was replaced by the approved mock-up round 8: premium sport, 3 themes (Editoriale chiaro default, Grafite e crema, Notte luminosa), hand-drawn icons/line art, 3D line-art loader animations, Fiato as static placeholder, profile/onboarding/settings, AI credits. v2 replaces v1 directly (no flag). See `design.md` and `tasks.md`; the old ones are kept as `*-superseded.md`.
+
 ## Why
 
 The 2026-12-04 redesign (3 tabs, `Sposta o adatta`, 5 infographics) was locked on paper but never built: the app still ships 5 tabs, clay 3D illustrations and a crimson accent. In the meantime Samuele collected visual references (2026-12-10): ultramarine/cream line-art apps (Cool Cat's, Brew Bliss), a periwinkle illustration pack with one red dot (play dot), a 3D fuzzy mood creature driven by a slider, Bloom's big rounded blocks. This change turns the locked architecture plus those references into one buildable, phased plan.
