@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { BrandMark } from "@/components/motion/BrandMark";
+import { AppStartStage } from "@/components/v2/global-states";
 import { useSession } from "@/lib/auth";
 import { resetPlanHydration } from "@/lib/queries";
 
@@ -14,14 +14,13 @@ const LOGIN_PATH = "/login";
 // a login button that can't work.
 const DEV_BYPASS = process.env.NEXT_PUBLIC_DEV_AUTH_BYPASS === "1";
 
-/** Gates every route behind a Supabase session -- the backend now rejects every call
- * without one (see `api/app.py`'s auth-gated routers), so a signed-out visitor getting
- * as far as a screen full of failed requests would be a worse experience than never
- * letting them past `/login` at all.
+/** Gates every route behind a Supabase session -- the backend rejects every call without
+ * one. Signed out → /login (mock-up `benvenuto`); signed in on /login → `/`, which does
+ * the first-run routing (onboarding for a new account, Oggi for one with a plan).
  *
- * Mirrors the "wait for the first check before deciding" shape `app/page.tsx` already
- * uses for the Garmin-status check: `loading` and "definitely signed out" must render
- * differently, or a signed-in user flashes the login screen on every reload.
+ * `loading` and "definitely signed out" render differently, or a signed-in user would
+ * flash the login screen on every reload: while undecided, the app-start loader (mock-up
+ * `avvio`) shows, fading in only if the check lasts.
  */
 export function AuthGate({ children }: { children: ReactNode }) {
   const { session, loading } = useSession();
@@ -45,21 +44,12 @@ export function AuthGate({ children }: { children: ReactNode }) {
     if (session && onLoginPage) router.replace("/");
   }, [loading, session, onLoginPage, router, pathname]);
 
-  // The primitive gallery (/dev/kit) exists only in development (notFound() in
-  // production) and reads no account data, so it is reachable without a session.
+  // The dev galleries (/dev/kit, /dev/screens) exist only in development (notFound() in
+  // production) and read no account data, so they are reachable without a session.
   if (DEV_BYPASS || pathname.startsWith("/dev/")) return <>{children}</>;
 
   const decided = !loading && (session ? !onLoginPage : onLoginPage);
-  if (!decided) {
-    return (
-      <div style={{ padding: "30px 22px 0", minHeight: "100dvh" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-          <BrandMark height={26} />
-          <span style={{ fontSize: 18, fontWeight: 600 }}>Passo</span>
-        </div>
-      </div>
-    );
-  }
+  if (!decided) return <AppStartStage />;
 
   return <>{children}</>;
 }
