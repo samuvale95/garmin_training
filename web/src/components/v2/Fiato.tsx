@@ -122,7 +122,7 @@ export function FiatoCheckin({ value, onChange, size = 190, label = "Fatica perc
           ))}
         </div>
       </div>
-      <div className="t-disp t-brand ui-checkin-label" aria-hidden="true">
+      <div className="t-disp t-brand-text ui-checkin-label" aria-hidden="true">
         {EFFORT[n].label}
       </div>
       <input
