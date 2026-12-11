@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { useMotionEnabled } from "@/lib/motion";
 import { isBareRoute } from "@/lib/navigation";
 import { MoveWarningSheet } from "@/components/MoveWarningSheet";
+import { SettingsSync } from "@/components/v2/profile/SettingsSync";
 import { OfflineBanner } from "@/components/v2/OfflineBanner";
 import { ToastProvider } from "@/components/v2/Toast";
 import { InstallPrompt } from "@/components/InstallPrompt";
@@ -24,6 +25,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="ui-offline-slot">
           <OfflineBanner />
         </div>
+        <SettingsSync />
         <TrackerProvider />
         {bare ? (
           <RouteTransition>{children}</RouteTransition>

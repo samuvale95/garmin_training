@@ -21,7 +21,6 @@ import type { AthleteExperience, RecordDistance } from "@/lib/types";
 import { useScreenReady } from "@/lib/useScreenReady";
 import { CardLabel } from "./parts";
 import { capitalize, formatAgo, formatDay, formatNumber, formatRaceTime, initialOf } from "./format";
-import { SettingsSync } from "./SettingsSync";
 import s from "./profile.module.css";
 
 const EXPERIENCE: Record<AthleteExperience, string> = {
@@ -77,7 +76,6 @@ export function ProfileView() {
 
   return (
     <div className={s.screen}>
-      <SettingsSync />
       <ScreenHeader
         title="Profilo"
         back="/today"
@@ -124,8 +122,21 @@ export function ProfileView() {
             const rec = records.data?.records[key];
             return (
               <li key={key}>
-                <b>{records.isPending ? <Skeleton width="70%" height={22} /> : rec ? formatRaceTime(rec.time_s) : "—"}</b>
-                <span>{short}</span>
+                {(() => {
+                  const body = (
+                    <>
+                      <b>{records.isPending ? <Skeleton width="70%" height={22} /> : rec ? formatRaceTime(rec.time_s) : "—"}</b>
+                      <span>{short}</span>
+                    </>
+                  );
+                  return rec?.activity_id ? (
+                    <Link href={`/forma/corsa/${rec.activity_id}`} className={s.pbLink} aria-label={`${short}, ${formatRaceTime(rec.time_s)}: apri la corsa`}>
+                      {body}
+                    </Link>
+                  ) : (
+                    body
+                  );
+                })()}
               </li>
             );
           })}

@@ -7,7 +7,6 @@ import { usePassoStore } from "@/lib/store";
 import type { NotificationSettings } from "@/lib/types";
 import { useScreenReady } from "@/lib/useScreenReady";
 import { LoadError, LoadingCards } from "./parts";
-import { SettingsSync } from "./SettingsSync";
 import { useSettingsWrite } from "./useSettingsWrite";
 import s from "./profile.module.css";
 
@@ -26,7 +25,6 @@ export function NotificheView() {
 
   return (
     <div className={s.screen}>
-      <SettingsSync />
       <ScreenHeader title="Notifiche" back="/settings" />
       {settings.isPending ? (
         <LoadingCards count={1} height={260} />

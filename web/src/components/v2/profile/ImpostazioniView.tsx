@@ -10,7 +10,6 @@ import { useTheme, type ThemePref } from "@/lib/theme";
 import type { UnitsSetting } from "@/lib/types";
 import { useScreenReady } from "@/lib/useScreenReady";
 import { CardLabel } from "./parts";
-import { SettingsSync } from "./SettingsSync";
 import { useSettingsWrite } from "./useSettingsWrite";
 import pkg from "../../../../package.json";
 import s from "./profile.module.css";
@@ -29,7 +28,7 @@ const THEMES: { value: ThemePref; label: string }[] = [
 
 /** Impostazioni (mock-up `impostazioni`): units, theme, notifications, language,
  * vibration. Theme and vibration apply on this device at once and are stored on the
- * server too (`/settings`), which wins on the next start (SettingsSync). */
+ * server too (`/settings`), which wins on the next start. */
 export function ImpostazioniView() {
   // Every control renders from the first paint with the local value; the server's fills in.
   useScreenReady(true);
@@ -46,7 +45,6 @@ export function ImpostazioniView() {
 
   return (
     <div className={s.screen}>
-      <SettingsSync />
       <ScreenHeader title="Impostazioni" back="/profile" />
 
       <Card>

@@ -28,6 +28,7 @@ export function RecordView() {
               return (
                 <Row
                   key={key}
+                  href={rec?.activity_id ? `/forma/corsa/${rec.activity_id}` : undefined}
                   label={long}
                   sub={rec ? `${formatDay(rec.date)}${rec.source === "best_effort" ? ", dentro una corsa più lunga" : ""}` : "Nessuna corsa di questa distanza, ancora"}
                   value={<span className="t-num" style={{ fontSize: 20 }}>{rec ? formatRaceTime(rec.time_s) : "—"}</span>}

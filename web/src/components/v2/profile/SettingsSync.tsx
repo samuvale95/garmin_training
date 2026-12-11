@@ -10,8 +10,7 @@ import { setThemePref, useTheme } from "@/lib/theme";
  * reacts to a *new server answer* (its update time), so a change made on this screen,
  * which writes both sides, never bounces back.
  *
- * Mounted by the Profilo and Impostazioni screens; for a sync on every app start it
- * belongs app-wide (AppShell, owned by W0) — see the W1-U report. Renders nothing. */
+ * Mounted once, app-wide, in AppShell so it runs on every app start. Renders nothing. */
 export function SettingsSync(): null {
   const { data, dataUpdatedAt, isFetchedAfterMount } = useSettings();
   const { pref } = useTheme();
