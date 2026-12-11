@@ -8,7 +8,7 @@ the verified token only; none accepts a user id from the request.
 from __future__ import annotations
 
 import logging
-from datetime import date
+from datetime import datetime
 
 from fastapi import APIRouter, Depends
 from fastapi.concurrency import run_in_threadpool
@@ -91,10 +91,10 @@ async def get_records(user_id: str = Depends(current_user_id)) -> schemas.Person
 @router.get("/profile/stats", response_model=schemas.ProfileStatsResponse)
 async def get_stats(user_id: str = Depends(current_user_id)) -> schemas.ProfileStatsResponse:
     def compute() -> schemas.ProfileStatsResponse:
-        return schemas.ProfileStatsResponse(**athlete.profile_stats(user_id, date.today()).__dict__)
+        return schemas.ProfileStatsResponse(**athlete.profile_stats(user_id, datetime.now(credits.TZ).date()).__dict__)
 
     def cached() -> schemas.ProfileStatsResponse:
-        key = (date.today(), history.activities_version(user_id))
+        key = (datetime.now(credits.TZ).date(), history.activities_version(user_id))
         return cache.get_or_call("profile:stats", user_id, key, TTL_PROFILE_LEVEL, compute)
 
     return await run_in_threadpool(cached)

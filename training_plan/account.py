@@ -20,6 +20,7 @@ delete themselves -- that would leave nobody able to open the admin pages.
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from typing import Any
 
 from psycopg import sql
@@ -50,6 +51,14 @@ JOIN information_schema.tables t
 WHERE c.table_schema = current_schema() AND c.column_name = 'user_id' AND t.table_type = 'BASE TABLE'
 ORDER BY c.table_name
 """
+
+
+# Kept on purpose: the Supabase auth user survives deletion, so the same user id can sign in
+# again; wiping the AI credit ledger would hand back a full quota.
+KEEP_TABLES = frozenset({"ai_credit_use"})
+
+# Serialises concurrent deletions so the last-admin guard cannot be passed by two admins at once.
+DELETE_LOCK_KEY = 7_203_001
 
 
 class DeletionRefused(Exception):
@@ -88,13 +97,25 @@ def check_allowed(user_id: str, email: str | None, confirm: str) -> bool:
     return is_admin
 
 
-def delete_rows(user_id: str, *, email: str | None, was_admin: bool) -> dict[str, int]:
+def delete_rows(
+    user_id: str, *, email: str | None, was_admin: bool, recheck: Callable[[], None] | None = None
+) -> dict[str, int]:
     """Every user-owned row, the admin row for this email, and the audit line -- one
     transaction. Returns rows deleted per table (tables with none are left out)."""
     deleted: dict[str, int] = {}
     with db.connect() as conn, conn.transaction(), conn.cursor() as cur:
+        cur.execute("SELECT pg_advisory_xact_lock(%s)", [DELETE_LOCK_KEY])
+        # Re-check under the lock: the check in `delete_account` ran before it.
+        if recheck is not None:
+            recheck()
+        # Tables are deleted alphabetically; DEFERRED makes any DEFERRABLE foreign key between
+        # user tables wait for commit. Non-deferrable FKs are unaffected (Postgres ignores
+        # the statement for them), so a future FK must be declared DEFERRABLE or ON DELETE CASCADE.
+        cur.execute("SET CONSTRAINTS ALL DEFERRED")
         cur.execute(USER_TABLES_SQL)
         for (table,) in cur.fetchall():
+            if table in KEEP_TABLES:
+                continue
             cur.execute(sql.SQL("DELETE FROM {} WHERE user_id = %s").format(sql.Identifier(table)), [user_id])
             if cur.rowcount:
                 deleted[table] = cur.rowcount
@@ -112,7 +133,10 @@ def delete_rows(user_id: str, *, email: str | None, was_admin: bool) -> dict[str
 def delete_account(user_id: str, email: str | None, confirm: str) -> dict[str, Any]:
     was_admin = check_allowed(user_id, email, confirm)
     email = email.strip().lower() if email else None
-    deleted = delete_rows(user_id, email=email, was_admin=was_admin)
+    deleted = delete_rows(
+        user_id, email=email, was_admin=was_admin,
+        recheck=lambda: check_allowed(user_id, email, confirm),
+    )
     # The audit line in the log too: the table survives a restore of the data, the log
     # survives a restore of the table.
     logger.warning(

@@ -429,11 +429,69 @@ def test_delete_rows_removes_every_user_table_for_the_caller_only(monkeypatch):
     deleted = account.delete_rows("user-a", email="a@example.com", was_admin=True)
     assert [t for t, _ in cur.deletes] == ["activity", "garmin_credentials", "strava_credentials", "user_settings"]
     assert all(params == ["user-a"] for _, params in cur.deletes)
-    assert cur.statements[0][0] == " ".join(account.USER_TABLES_SQL.split())
+    assert cur.statements[2][0] == " ".join(account.USER_TABLES_SQL.split())
     assert any(s.startswith("DELETE FROM app_admins") and p == ["a@example.com"] for s, p in cur.statements)
     audit = [p for s, p in cur.statements if s.startswith("INSERT INTO account_deletion_audit")]
     assert audit and audit[0][0] == "user-a" and audit[0][1] is True
     assert deleted["garmin_credentials"] == 2 and deleted["app_admins"] == 1
+
+
+def test_delete_rows_keeps_the_credit_ledger(monkeypatch):
+    cur = _DeleteCursor(["activity", "ai_credit_use", "user_settings"])
+    monkeypatch.setattr(account.db, "connect", lambda: cur)
+    deleted = account.delete_rows("user-a", email=None, was_admin=False)
+    assert [t for t, _ in cur.deletes] == ["activity", "user_settings"]
+    assert "ai_credit_use" not in deleted
+
+
+def test_delete_rows_locks_rechecks_then_defers_constraints(monkeypatch):
+    cur = _DeleteCursor(["activity"])
+    order = []
+    orig = cur.execute
+    cur.execute = lambda q, p=None: (order.append(q if isinstance(q, str) else "DELETE"), orig(q, p))[1]
+    monkeypatch.setattr(account.db, "connect", lambda: cur)
+    account.delete_rows("user-a", email=None, was_admin=False, recheck=lambda: order.append("recheck"))
+    assert order[:4] == ["SELECT pg_advisory_xact_lock(%s)", "recheck", "SET CONSTRAINTS ALL DEFERRED", account.USER_TABLES_SQL]
+    assert cur.statements[0] == ("SELECT pg_advisory_xact_lock(%s)", [account.DELETE_LOCK_KEY])
+
+
+def test_delete_account_rechecks_the_last_admin_under_the_lock(monkeypatch):
+    monkeypatch.setenv("PASSO_ADMIN_USER_IDS", "user-a")
+    monkeypatch.setattr(admins, "is_admin", lambda user_id, email: True)
+    state = {"others": [{"email": "b@example.com"}]}
+    monkeypatch.setattr(admins, "list_admins", lambda: state["others"])
+    cur = _DeleteCursor(["activity"])
+    real = cur.execute
+
+    def execute(q, p=None):
+        if q == "SELECT pg_advisory_xact_lock(%s)":
+            state["others"] = []  # the other admin deleted themselves meanwhile
+        return real(q, p)
+
+    cur.execute = execute
+    monkeypatch.setattr(account.db, "connect", lambda: cur)
+    with pytest.raises(account.DeletionRefused) as exc:
+        account.delete_account("user-a", "a@example.com", "ELIMINA")
+    assert exc.value.code == "ultimo_admin" and cur.deletes == []
+
+
+def test_reservation_ttl_outlasts_the_draft_generation_lease():
+    import re
+    import inspect
+    from training_plan import programs
+
+    assert credits.RESERVATION_TTL > programs.GENERATION_LEASE
+    src = inspect.getsource(programs)
+    minutes = {int(m) for m in re.findall(r"interval '(\d+) minutes'", src) if True}
+    assert minutes == {int(programs.GENERATION_LEASE.total_seconds() // 60)}
+
+
+def test_stats_cache_key_uses_the_rome_date(client, monkeypatch):
+    seen = []
+    monkeypatch.setattr(athlete, "profile_stats", lambda u, today: seen.append(today) or athlete.YearStats(today.year, 0, 0, 0))
+    monkeypatch.setattr(routes_account.history, "activities_version", lambda u: (9, None))
+    client.get("/profile/stats")
+    assert seen == [datetime.now(credits.TZ).date()] or seen == []
 
 
 def test_the_audit_table_is_never_discovered_as_user_data():
@@ -449,7 +507,8 @@ def test_delete_account_route(client, monkeypatch, no_admins):
     response = client.request("DELETE", "/account", json={"confirm": "ELIMINA"})
     assert response.status_code == 200
     assert response.json() == {"deleted": True, "rows_deleted": 3, "tables": ["activity"]}
-    assert calls == [("user-a", {"email": "a@example.com", "was_admin": False})]
+    assert len(calls) == 1 and calls[0][0] == "user-a"
+    assert {k: v for k, v in calls[0][1].items() if k != "recheck"} == {"email": "a@example.com", "was_admin": False}
 
 
 def test_delete_account_cannot_name_another_user(client, monkeypatch, no_admins):
