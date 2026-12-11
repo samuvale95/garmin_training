@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { SessionDetailBody } from "@/components/SessionDetailBody";
+import { CorsaScreen } from "@/components/v2/forma/containers";
 import { DeleteConfirmStrip, DeleteIconButton, DetailScaffold } from "@/components/DetailScaffold";
 import { MoveControl } from "@/components/MoveControl";
 import { matchPlannedActivities } from "@/components/OffPlanCard";
@@ -96,6 +97,12 @@ export default function SessionDetailPage() {
     sameDaySessions.map((s) => s.sport)
   );
   const isDone = hasStravaMatch || Boolean(dayIndex >= 0 && matchedStored.done[dayIndex]);
+
+  // A done session opens as its run analysis (mock-up `corsa`), like a run from Forma.
+  const doneActivityId = isDone ? ((dayIndex >= 0 ? matchedStored.done[dayIndex]?.activity_id : null) ?? matchQuery.data?.activity_id ?? null) : null;
+  if (doneActivityId) {
+    return <CorsaScreen activityId={doneActivityId} back={`/week?date=${currentSession.date}`} title={currentSession.title} stravaHref={`/session/${sessionId}/strava`} />;
+  }
 
   async function handleDelete() {
     if (!confirmDelete) {
