@@ -70,16 +70,3 @@ export function PlanNavigation() {
     </nav>
   );
 }
-
-/** A destination's title row: the title always matches the navigation label. */
-export function WorkspaceHeading({ title, description, children }: { title: string; description?: ReactNode; children?: ReactNode }) {
-  return (
-    <header className="page-head">
-      <div>
-        <h1 className="page-title">{title}</h1>
-        {description && <p className="page-sub">{description}</p>}
-      </div>
-      {children && <div className="page-actions">{children}</div>}
-    </header>
-  );
-}

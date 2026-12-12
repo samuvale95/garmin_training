@@ -1,0 +1,13 @@
+/* Esito della sincronizzazione (/sync/result). Tokens only. */
+
+.screen { padding-bottom: 24px; }
+.hero { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.heroText { min-width: 0; flex: 1; }
+.big { margin: 6px 0 0; font: 700 56px/1 var(--font-display); font-variant-numeric: tabular-nums; }
+.big small { font-size: 26px; font-weight: 600; color: var(--text-muted); margin-left: 2px; }
+.verdict { margin: 8px 0 0; font-size: 15px; line-height: 1.4; color: var(--text-muted); }
+.art { flex: none; width: 104px; color: var(--text); }
+.err { color: var(--danger); }
+.actions { display: flex; flex-direction: column; gap: 8px; margin: 20px 16px 0; }
+.alert { display: flex; align-items: center; gap: 6px; margin: 12px 16px 0; font-size: 13px; font-weight: 600; color: var(--danger); }
+.sk { margin: 12px 16px 0; }
