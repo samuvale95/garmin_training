@@ -191,6 +191,19 @@ const analysis: WorkoutAnalysis = {
   ].map(([pace, hr], i) => ({ label: `Km ${i}–${i + 1}`, start_km: i, end_km: i + 1, duration_min: pace, avg_pace_formatted: "", avg_pace_sec: pace * 60, avg_hr: hr, avg_cadence: null, avg_stride_m: null, elevation_gain_m: 0 })),
   mechanics_summary: {},
   vigilia_context: {},
+  laps: null,
+  repeats: [
+    { n: 1, distance_m: 2000, duration_s: 548, avg_pace_sec: 274, avg_pace_formatted: "4:34/km", avg_hr: 165, recovery_s: 120, recovery_distance_m: 250 },
+    { n: 2, distance_m: 2000, duration_s: 544, avg_pace_sec: 272, avg_pace_formatted: "4:32/km", avg_hr: 171, recovery_s: 120, recovery_distance_m: 240 },
+    { n: 3, distance_m: 2000, duration_s: 541, avg_pace_sec: 270, avg_pace_formatted: "4:30/km", avg_hr: 175, recovery_s: null, recovery_distance_m: null },
+  ],
+  hr_time_in_zones: [
+    { zone: 1, seconds: 300, low_bpm: 95, high_bpm: 113 },
+    { zone: 2, seconds: 960, low_bpm: 114, high_bpm: 132 },
+    { zone: 3, seconds: 520, low_bpm: 133, high_bpm: 151 },
+    { zone: 4, seconds: 1250, low_bpm: 152, high_bpm: 170 },
+    { zone: 5, seconds: 454, low_bpm: 171, high_bpm: null },
+  ],
 };
 
 const match: StravaActivityMatch = { matched: true, activity_id: 1, distance_km: 10.79, duration_min: 58.07, gear_name: "Pegasus 41" };

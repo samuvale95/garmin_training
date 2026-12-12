@@ -1269,6 +1269,35 @@ export interface WorkoutSegment {
   elevation_gain_m: number | null;
 }
 
+export interface RunLap {
+  index: number;
+  intensity: "active" | "rest" | "warmup" | "cooldown" | null;
+  distance_m: number | null;
+  duration_s: number;
+  avg_pace_sec: number | null;
+  avg_pace_formatted: string | null;
+  avg_hr: number | null;
+  max_hr: number | null;
+}
+
+export interface RunRepeat {
+  n: number;
+  distance_m: number | null;
+  duration_s: number;
+  avg_pace_sec: number | null;
+  avg_pace_formatted: string | null;
+  avg_hr: number | null;
+  recovery_s: number | null;
+  recovery_distance_m: number | null;
+}
+
+export interface HrZoneTime {
+  zone: number;
+  seconds: number;
+  low_bpm: number | null;
+  high_bpm: number | null;
+}
+
 export interface WorkoutAnalysis {
   activity_id: number;
   date: string;
@@ -1289,6 +1318,10 @@ export interface WorkoutAnalysis {
   vigilia_context: Record<string, unknown>;
   hr_reliability?: HrReliability | null;
   race_analysis?: RaceAnalysis | null;
+  /** Garmin laps / active intervals / real seconds per HR zone; null or absent when unavailable. */
+  laps?: RunLap[] | null;
+  repeats?: RunRepeat[] | null;
+  hr_time_in_zones?: HrZoneTime[] | null;
 }
 
 export interface HrReliability {

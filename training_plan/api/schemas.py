@@ -2890,6 +2890,35 @@ class WorkoutSegmentOut(BaseModel):
         )
 
 
+class RunLapOut(BaseModel):
+    index: int
+    intensity: Literal["active", "rest", "warmup", "cooldown"] | None = None
+    distance_m: float | None = None
+    duration_s: float
+    avg_pace_sec: int | None = None
+    avg_pace_formatted: str | None = None
+    avg_hr: int | None = None
+    max_hr: int | None = None
+
+
+class RunRepeatOut(BaseModel):
+    n: int
+    distance_m: float | None = None
+    duration_s: float
+    avg_pace_sec: int | None = None
+    avg_pace_formatted: str | None = None
+    avg_hr: int | None = None
+    recovery_s: float | None = None
+    recovery_distance_m: float | None = None
+
+
+class HrZoneTimeOut(BaseModel):
+    zone: int = Field(ge=1, le=5)
+    seconds: float
+    low_bpm: int | None = None
+    high_bpm: int | None = None
+
+
 class WorkoutAnalysisResponse(BaseModel):
     activity_id: int
     date: date_type
@@ -2910,6 +2939,9 @@ class WorkoutAnalysisResponse(BaseModel):
     vigilia_context: dict[str, Any] = Field(default_factory=dict)
     hr_reliability: dict[str, Any] | None = None
     race_analysis: dict[str, Any] | None = None
+    laps: list[RunLapOut] | None = None
+    repeats: list[RunRepeatOut] | None = None
+    hr_time_in_zones: list[HrZoneTimeOut] | None = None
 
     @classmethod
     def from_model(cls, res: "workout_analysis.WorkoutAnalysisResult") -> "WorkoutAnalysisResponse":
@@ -2933,6 +2965,9 @@ class WorkoutAnalysisResponse(BaseModel):
             vigilia_context=res.vigilia_context,
             hr_reliability=res.hr_reliability,
             race_analysis=res.race_analysis,
+            laps=[RunLapOut(**l) for l in res.laps] if res.laps else None,
+            repeats=[RunRepeatOut(**r) for r in res.repeats] if res.repeats else None,
+            hr_time_in_zones=[HrZoneTimeOut(**z) for z in res.hr_time_in_zones] if res.hr_time_in_zones else None,
         )
 
 

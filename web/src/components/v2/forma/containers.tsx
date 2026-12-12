@@ -62,6 +62,8 @@ import {
   weeklyAdherence,
   weeklyKm,
   zoneSeconds,
+  garminZones,
+  repeatRows,
 } from "./derive";
 import { empty, fromQuery, isSettled, loading, ready, type Section } from "./section";
 
@@ -408,7 +410,9 @@ export function corsaData(a: WorkoutAnalysis | null | undefined, f: ActivityForm
     ],
     verdict: a ? { headline: a.headline, summary: a.summary_deterministic } : f?.headline ? { headline: f.headline, summary: f.focus ?? "" } : null,
     hr: hr.values.length >= 2 ? { values: hr.values, minutes: hr.minutes, avg, totalLabel: minutesText(durationMin) } : avg != null ? { values: [], minutes: [], avg, totalLabel: "" } : null,
-    zones: zones && segments.length ? zoneSeconds(segments, zones.aerobic_hr, zones.threshold_hr) : null,
+    zones: garminZones(a?.hr_time_in_zones) ?? (zones && segments.length ? zoneSeconds(segments, zones.aerobic_hr, zones.threshold_hr) : null),
+    zonesReal: garminZones(a?.hr_time_in_zones) != null,
+    repeats: repeatRows(a?.repeats),
     segments: segments.map((s) => ({ label: s.label, pace: paceText(s.avg_pace_sec), hr: s.avg_hr != null ? `${Math.round(s.avg_hr)} bpm` : "" })),
   };
 }

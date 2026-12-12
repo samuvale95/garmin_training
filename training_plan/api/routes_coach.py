@@ -17,7 +17,7 @@ from datetime import date, timedelta
 from fastapi import APIRouter, Depends, Query
 from fastapi.concurrency import run_in_threadpool
 
-from .. import history, intensity, llm, nutrition, paces, prescription, technique, workout_analysis, zone_recalibration
+from .. import history, intensity, run_laps, llm, nutrition, paces, prescription, technique, workout_analysis, zone_recalibration
 from . import garmin_session, routes_strava, schemas
 from .auth import current_user_id
 from .cache import (
@@ -78,6 +78,16 @@ async def coach_technique_narrative(
     )
 
 
+def _with_laps(user_id: str, res: workout_analysis.WorkoutAnalysisResult) -> workout_analysis.WorkoutAnalysisResult:
+    """Attach Garmin laps / repeats / HR-zone seconds; a failure leaves them None."""
+    try:
+        extra = garmin_session.run(user_id, lambda sync: run_laps.fetch(sync, res.activity_id, res.title))
+        res.laps, res.repeats, res.hr_time_in_zones = extra["laps"], extra["repeats"], extra["hr_time_in_zones"]
+    except Exception:  # noqa: BLE001 - Garmin not linked/unreachable: the km-split screen still works
+        logger.info("laps enrichment skipped for %s", res.activity_id, exc_info=True)
+    return res
+
+
 def _workout_analysis(
     user_id: str, activity_id: int, refresh: bool = False
 ) -> workout_analysis.WorkoutAnalysisResult | None:
@@ -85,7 +95,7 @@ def _workout_analysis(
         zones = _zones(user_id)
         res = workout_analysis.compute_workout_analysis(user_id, activity_id, zones=zones)
         if res is not None:
-            return res
+            return _with_laps(user_id, res)
         # If not found in stored history, attempt live Strava streams
         try:
             streams = routes_strava._run(user_id, lambda sync: sync.get_activity_streams(activity_id))

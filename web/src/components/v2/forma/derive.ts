@@ -4,7 +4,7 @@
 import { matchPlannedActivities, planFamily } from "@/components/OffPlanCard";
 import { classifySession, shiftDateKey, toDateKey } from "@/lib/sessionVisuals";
 import type { DayState } from "./charts";
-import type { FitnessFatigueData, StoredActivity, TrainingSession, WorkoutSegment } from "@/lib/types";
+import type { FitnessFatigueData, HrZoneTime, RunRepeat, StoredActivity, TrainingSession, WorkoutSegment } from "@/lib/types";
 
 const WEEKDAY = ["Dom", "Lun", "Mar", "Mer", "Gio", "Ven", "Sab"];
 const MONTHS = ["gennaio", "febbraio", "marzo", "aprile", "maggio", "giugno", "luglio", "agosto", "settembre", "ottobre", "novembre", "dicembre"];
@@ -276,6 +276,43 @@ export function zoneSeconds(segments: WorkoutSegment[], aerobicHr: number, thres
     { label: "Medio", seconds: mid },
     { label: "Forte", seconds: hard },
   ];
+}
+
+/** Real time in Z1–Z5 (Garmin), with the bpm range as the sub-label. Null without data. */
+export function garminZones(zones: HrZoneTime[] | null | undefined): { label: string; sub?: string; seconds: number }[] | null {
+  if (!zones || zones.length === 0 || zones.every((z) => !(z.seconds > 0))) return null;
+  return [...zones].sort((a, b) => a.zone - b.zone).map((z) => ({
+    label: `Z${z.zone}`,
+    seconds: z.seconds,
+    sub: z.low_bpm != null ? (z.high_bpm != null ? `${z.low_bpm}–${z.high_bpm} bpm` : `da ${z.low_bpm} bpm`) : undefined,
+  }));
+}
+
+/** "4′00″" for a duration in seconds; "—" when missing. */
+export function clock(sec: number | null | undefined): string {
+  if (sec == null || !Number.isFinite(sec) || sec <= 0) return "—";
+  const total = Math.round(sec);
+  const m = Math.floor(total / 60);
+  const r = total % 60;
+  return m > 0 ? `${m}′${String(r).padStart(2, "0")}″` : `${r}″`;
+}
+
+/** "1 km" / "400 m" for a distance in metres. */
+export function metres(m: number | null | undefined): string {
+  if (m == null || !Number.isFinite(m) || m <= 0) return "";
+  return m >= 1000 ? `${(m / 1000).toFixed(m % 1000 === 0 ? 0 : 2).replace(".", ",")} km` : `${Math.round(m)} m`;
+}
+
+export interface RepeatRow { n: number; size: string; pace: string; hr: string; recovery: string }
+
+export function repeatRows(repeats: RunRepeat[] | null | undefined): RepeatRow[] {
+  return (repeats ?? []).map((r) => ({
+    n: r.n,
+    size: metres(r.distance_m) || clock(r.duration_s),
+    pace: r.avg_pace_sec ? paceText(r.avg_pace_sec) : "—",
+    hr: r.avg_hr != null ? `${Math.round(r.avg_hr)}` : "—",
+    recovery: r.recovery_s != null ? clock(r.recovery_s) : "",
+  }));
 }
 
 export { planFamily };

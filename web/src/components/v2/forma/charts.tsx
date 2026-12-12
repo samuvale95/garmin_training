@@ -318,15 +318,17 @@ export function Ruler({ gapSeconds, nowLabel, targetLabel }: { gapSeconds: numbe
 }
 
 /** Time per zone as horizontal bars with the share at the end (mock-up zones()). */
-export function ZoneBars({ zones }: { zones: { label: string; seconds: number }[] }) {
+export function ZoneBars({ zones }: { zones: { label: string; sub?: string; seconds: number }[] }) {
   const total = zones.reduce((a, z) => a + z.seconds, 0) || 1;
   const top = Math.max(1, ...zones.map((z) => z.seconds));
-  const fills = ["var(--brand-3)", "var(--brand-2)", "var(--brand)"];
+  const fills = zones.length > 3
+    ? ["var(--brand-3)", "var(--brand-2)", "var(--brand)", "var(--warn)", "var(--danger)"]
+    : ["var(--brand-3)", "var(--brand-2)", "var(--brand)"];
   return (
     <ul className={s.zones}>
       {zones.map((z, i) => (
         <li key={z.label} className={s.zr}>
-          <span>{z.label}</span>
+          <span>{z.label}{z.sub && <small className={s.zs}>{z.sub}</small>}</span>
           <span className={s.zt} aria-hidden="true">
             <i className={s.zb} style={{ width: `${(z.seconds / top) * 100}%`, background: fills[Math.min(i, fills.length - 1)], animationDelay: `${i * 40}ms` }} />
           </span>

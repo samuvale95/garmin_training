@@ -13,6 +13,7 @@ import { Stat, StatGroup } from "@/components/v2/Stat";
 import { ErrorState } from "@/components/v2/States";
 import { Button } from "@/components/v2/Button";
 import { LineChart, ZoneBars } from "./charts";
+import type { RepeatRow } from "./derive";
 import { SectionBody, type Section } from "./section";
 import s from "./forma.module.css";
 
@@ -22,7 +23,11 @@ export interface CorsaData {
   metrics: { value: string; label: string }[];
   verdict: { headline: string; summary: string } | null;
   hr: { values: number[]; minutes: number[]; avg: number | null; totalLabel: string } | null;
-  zones: { label: string; seconds: number }[] | null;
+  zones: { label: string; sub?: string; seconds: number }[] | null;
+  /** True when `zones` are the watch's real Z1–Z5 seconds, false for the 3-band estimate. */
+  zonesReal?: boolean;
+  /** Active intervals from the watch; empty/absent -> the km splits are shown instead. */
+  repeats?: RepeatRow[];
   segments: { label: string; pace: string; hr: string }[];
 }
 
@@ -93,13 +98,32 @@ export function CorsaView({ data, links, back }: { data: Section<CorsaData>; lin
               {d.zones ? (
                 <>
                   <ZoneBars zones={d.zones} />
-                  <p className={s.small} style={{ marginTop: 8 }}>Stimato sul battito medio di ogni tratto.</p>
+                  <p className={s.small} style={{ marginTop: 8 }}>{d.zonesReal ? "Tempo reale registrato dall’orologio." : "Stimato sul battito medio di ogni tratto."}</p>
                 </>
               ) : (
                 <p className={s.empty}>Servono le tue zone di battito e il battito per tratti.</p>
               )}
             </Card>
-            {d.segments.length > 0 && (
+            {d.repeats && d.repeats.length > 0 && (
+              <Card>
+                <h2 className="t-lbl">Ripetute</h2>
+                <div className={s.repHead} aria-hidden="true">
+                  <span>N°</span><span>Distanza</span><span>Ritmo</span><span>FC</span><span>Recupero</span>
+                </div>
+                <ul className={s.rep} style={{ marginTop: 0 }} aria-label="Ripetute, una per riga">
+                  {d.repeats.map((r) => (
+                    <li key={r.n} aria-label={`Ripetuta ${r.n}: ${r.size}, ${r.pace} al km, battito ${r.hr}${r.recovery ? `, recupero ${r.recovery}` : ""}`}>
+                      <span className={s.repN}>{r.n}</span>
+                      <span>{r.size}</span>
+                      <span className={s.num}>{r.pace}</span>
+                      <span className={s.num}>{r.hr}</span>
+                      <span className={s.num}>{r.recovery || "—"}</span>
+                    </li>
+                  ))}
+                </ul>
+              </Card>
+            )}
+            {!(d.repeats && d.repeats.length > 0) && d.segments.length > 0 && (
               <Card variant="list">
                 <h2 className="t-lbl" style={{ margin: "8px 0 0" }}>Tratti</h2>
                 {d.segments.map((seg, i) => (
