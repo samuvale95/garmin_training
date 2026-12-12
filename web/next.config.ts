@@ -32,15 +32,6 @@ const nextConfig: NextConfig = {
       r("/coach/:path*", "/forma/coach"),
     ];
   },
-
-  experimental: {
-    // Route transitions run through React's <ViewTransition> (see RouteTransition.tsx).
-    // The browser snapshots the outgoing screen and animates the two snapshots on the
-    // compositor, so the incoming page's mount cost -- every screen here is a client
-    // component that reads the query cache and localStorage on mount -- happens *before*
-    // the animation starts instead of stalling it halfway through.
-    viewTransition: true,
-  },
 };
 
 export default nextConfig;

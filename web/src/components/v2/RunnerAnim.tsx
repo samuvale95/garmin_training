@@ -8,9 +8,11 @@ export type RunnerKind = "run" | "walk" | "idle";
 /** Sprite strips in public/anim (D5): frame count, loop duration (s), ground speed (px/s).
  * Frames are 393×521. The character is provisional: re-renders keep names and counts. */
 export const ANIM: Record<RunnerKind, { n: number; d: number; sp: number }> = {
-  run: { n: 20, d: 0.62, sp: 300 },
-  walk: { n: 24, d: 0.95, sp: 150 },
-  idle: { n: 30, d: 2.6, sp: 0 },
+  // d/n is a whole number of 60Hz ticks (run/walk 33.3ms, idle 83.3ms) so frames hold evenly;
+  // sp keeps the original stride length per loop.
+  run: { n: 20, d: 2 / 3, sp: 279 },
+  walk: { n: 24, d: 0.8, sp: 178 },
+  idle: { n: 30, d: 2.5, sp: 0 },
 };
 
 const STATIC_FRAME = 4;
@@ -85,17 +87,18 @@ export function RunnerAnim({ kind = "run", width = "100%", ground = true, shadow
       if (groundRef.current) groundRef.current.style.transform = "";
       return;
     }
+    const dpr = window.devicePixelRatio || 1;
     let t0: number | null = null;
     let last = -1;
     const frame: Frame = (ts) => {
       t0 ??= ts;
-      const t = (ts - t0) / 1000;
-      const f = Math.floor(((t % spec.d) / spec.d) * spec.n);
+      const t = Math.round(((ts - t0) / 1000) * 60) / 60; // snap to 60Hz ticks: no uneven frame holds
+      const f = Math.floor(((t % spec.d) / spec.d) * spec.n + 1e-6);
       if (f !== last) {
         last = f;
         setFrame(f);
       }
-      if (groundRef.current) groundRef.current.style.transform = `translate3d(${(-((t * spec.sp) % GROUND_PERIOD)).toFixed(1)}px,0,0)`;
+      if (groundRef.current) groundRef.current.style.transform = `translate3d(${(Math.round(-((t * spec.sp) % GROUND_PERIOD) * dpr) / dpr).toFixed(3)}px,0,0)`;
     };
     let unsubscribe: (() => void) | null = null;
     const io = new IntersectionObserver(([entry]) => {

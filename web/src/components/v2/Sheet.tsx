@@ -105,7 +105,7 @@ export function Sheet({ open, onClose, title, heading, full = false, footer, tra
   const seconds = DUR.sheet / 1000;
   const panelMotion = reduced
     ? { initial: { opacity: 0 }, animate: { opacity: 1 }, exit: { opacity: 0 }, transition: { duration: DUR.ui / 1000, ease: EASE_ARRAY.out } }
-    : { initial: { y: "100%" }, animate: { y: 0 }, exit: { y: "100%" }, transition: { duration: seconds, ease: EASE_ARRAY.drawer } };
+    : { initial: { y: "100%" }, animate: { y: 0 }, exit: { y: "100%", transition: { duration: DUR.sheetExit / 1000, ease: EASE_ARRAY.drawer } }, transition: { duration: seconds, ease: EASE_ARRAY.drawer } };
 
   if (!host || !hydrated) return null;
   return createPortal(
@@ -119,7 +119,7 @@ export function Sheet({ open, onClose, title, heading, full = false, footer, tra
             data-track={`${track}.scrim`}
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
+            exit={{ opacity: 0, transition: { duration: reduced ? DUR.ui / 1000 : DUR.sheetExit / 1000, ease: reduced ? EASE_ARRAY.out : EASE_ARRAY.drawer } }}
             transition={{ duration: reduced ? DUR.ui / 1000 : 0.25, ease: EASE_ARRAY.out }}
           />
           <motion.div

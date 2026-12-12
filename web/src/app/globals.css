@@ -50,6 +50,7 @@
   /* ---- motion (D6; mirrored in lib/motion.ts) ---- */
   --ease-out: cubic-bezier(0.23, 1, 0.32, 1);
   --ease-in-out: cubic-bezier(0.77, 0, 0.175, 1);
+  --ease-drawer: cubic-bezier(0.32, 0.72, 0, 1);
   --dur-press: 140ms;
   --dur-ui: 200ms;
 
@@ -791,66 +792,7 @@ a.rhythm-day:hover, button.rhythm-day:hover { color: var(--ink); }
 /* A card being carried between days: lifted off the page, the rest of the week pulled
    back so the day it would land on is the only thing competing with it. */
 
-/* ---- page transitions: View Transitions API (see RouteTransition.tsx) ----------------
-   The flavor class comes from the `enter`/`exit` props on <ViewTransition>, so the
-   outgoing screen animates with the class its own route had and the incoming one with
-   the class of the route being entered.
-
-   Exits are deliberately shorter than entrances: the outgoing screen gets out of the way
-   while the incoming one is already arriving. Both snapshots are composited by the
-   browser, so nothing here can be stalled by the incoming screen's render work. */
-:root {
-}
-
-@keyframes vtFade {
-  from {
-    opacity: 0;
-  }
-  to {
-    opacity: 1;
-  }
-}
-/* `translate` rather than `transform`: it composites without clobbering any transform
-   the snapshot's own group already carries. */
-@keyframes vtShift {
-  from {
-    translate: var(--vt-x, 0) var(--vt-y, 0);
-  }
-  to {
-    translate: 0 0;
-  }
-}
-
-/* The document's default `root` group would cross-fade everything *outside* the animating
-   screen -- here that's just the shell background, and on a tab switch the TabBar, which
-   must not fade at all. Disabling it also spares the browser a second full-page snapshot
-   per navigation. */
-::view-transition-group(root) {
-  animation: none;
-}
-::view-transition-old(root) {
-  display: none;
-}
-::view-transition-new(root) {
-  animation: none;
-}
-
-/* Going deeper: detail, editor, sync flow. Screen push 280ms (D6), ease-out only. */
-
-/* Tab switch (100+/day): instant-feeling cross-fade, no movement, <= 150ms (D6). */
-
-/* Still zone (screens 04/05/14): opacity only, never movement. */
-
-/* The in-app "Meno movimento" toggle is handled in RouteTransition (it passes the class
-   `none`, so React skips the transition entirely); this covers the system preference. */
-@media (prefers-reduced-motion: reduce) {
-  ::view-transition-group(*),
-  ::view-transition-old(*),
-  ::view-transition-new(*) {
-    animation-duration: 1ms !important;
-    animation-delay: 0s !important;
-  }
-}
+/* Screen push (D6, 280ms) lives in RouteTransition.tsx (framer-motion, transform/opacity). */
 
 /* ---- reduced motion: system preference is the default signal, the in-app "Meno
    movimento" toggle is applied via [data-motion="reduced"] on the shell (design.md
@@ -1025,7 +967,7 @@ a.ui-card[data-inset], button.ui-card[data-inset] { width: 100%; }
 a.ui-card:active, button.ui-card:active { transform: scale(0.985); }
 
 /* ---- button ---- */
-.ui-btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 52px; padding: 0 20px; border-radius: var(--r-btn); border: 0; font: 700 15px/1.2 var(--font-ui); white-space: nowrap; text-decoration: none; cursor: pointer; transition: transform var(--dur-press) var(--ease-out), opacity var(--dur-ui) ease; }
+.ui-btn { display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 52px; padding: 0 20px; border-radius: var(--r-btn); border: 0; font: 700 15px/1.2 var(--font-ui); white-space: nowrap; text-decoration: none; cursor: pointer; transition: transform var(--dur-press) var(--ease-out), opacity var(--dur-ui) var(--ease-out); }
 .ui-btn:active { transform: scale(0.97); }
 .ui-btn[data-variant="primary"] { background: var(--primary); color: var(--on-primary); }
 .ui-btn[data-variant="secondary"] { background: var(--btn-secondary-bg); box-shadow: inset 0 0 0 1px var(--btn-secondary-border); color: var(--text); }
@@ -1035,10 +977,10 @@ a.ui-card:active, button.ui-card:active { transform: scale(0.985); }
 .ui-btn[aria-disabled="true"]:active, .ui-btn[aria-busy="true"]:active { transform: none; }
 .ui-btn[aria-busy="true"] { cursor: progress; opacity: 1; }
 /* Busy: one light sweep across the button while the request runs (state indication). */
-.ui-btn { position: relative; overflow: hidden; }
-.ui-btn[aria-busy="true"]::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--paper) 30%, transparent), transparent); transform: translateX(-100%); animation: uiSkx 1.2s var(--ease-in-out) infinite; pointer-events: none; }
+.ui-btn { position: relative; overflow: hidden; isolation: isolate; }
+.ui-btn[aria-busy="true"]::after { content: ""; position: absolute; z-index: -1; inset: 0; background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--paper) 30%, transparent), transparent); transform: translateX(-100%); animation: uiSkx 1.2s var(--ease-in-out) infinite; pointer-events: none; }
 .ui-btn[data-variant="primary"][aria-busy="true"]::after { background: linear-gradient(90deg, transparent, color-mix(in srgb, var(--on-primary) 28%, transparent), transparent); }
-@media (prefers-reduced-motion: reduce) { .ui-btn[aria-busy="true"]::after { animation: none; transform: none; opacity: 0.25; } }
+@media (prefers-reduced-motion: reduce) { .ui-btn[aria-busy="true"]::after { display: none; } }
 .ui-iconbtn { width: 44px; height: 44px; border-radius: 50%; border: 0; background: none; color: var(--text); display: grid; place-items: center; flex: none; padding: 0; text-decoration: none; transition: transform var(--dur-press) var(--ease-out); }
 .ui-iconbtn[data-tone="track"] { background: var(--track); }
 .ui-iconbtn:active { transform: scale(0.94); }
@@ -1065,7 +1007,7 @@ a.ui-card:active, button.ui-card:active { transform: scale(0.985); }
 .ui-fld { display: flex; flex-direction: column; gap: 6px; margin-top: 14px; }
 .ui-fld-label { font: 600 13px/1.3 var(--font-ui); color: var(--text-muted); }
 .ui-fld-box { position: relative; display: flex; }
-.ui-fld input, .ui-fld textarea, .ui-fld select { width: 100%; min-height: 52px; border-radius: var(--r-field); border: 1px solid var(--control-border); background: var(--control-bg); color: var(--text); font: 400 16px/1.3 var(--font-ui); padding: 0 14px; transition: border-color 150ms ease, box-shadow 150ms ease; }
+.ui-fld input, .ui-fld textarea, .ui-fld select { width: 100%; min-height: 52px; border-radius: var(--r-field); border: 1px solid var(--control-border); background: var(--control-bg); color: var(--text); font: 400 16px/1.3 var(--font-ui); padding: 0 14px; transition: border-color 150ms var(--ease-out), box-shadow 150ms var(--ease-out); }
 .ui-fld textarea { padding: 14px; resize: vertical; }
 :root[data-theme="grafite"] .ui-fld input, :root[data-theme="notte"] .ui-fld input { min-height: 54px; }
 .ui-fld input::placeholder, .ui-fld textarea::placeholder { color: var(--text-muted); opacity: 1; }
@@ -1077,7 +1019,7 @@ a.ui-card:active, button.ui-card:active { transform: scale(0.985); }
 .ui-fld-error { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; color: var(--danger); }
 
 /* ---- switch ---- */
-.ui-switch { position: relative; width: 51px; height: 31px; flex: none; border-radius: var(--r-pill); border: 0; padding: 0; background: var(--toggle-off); cursor: pointer; transition: background-color var(--dur-ui) ease; }
+.ui-switch { position: relative; width: 51px; height: 31px; flex: none; border-radius: var(--r-pill); border: 0; padding: 0; background: var(--toggle-off); cursor: pointer; transition: background-color var(--dur-ui) var(--ease-out); }
 .ui-switch::before { content: ""; position: absolute; inset: -7px -2px; }
 .ui-switch i { position: absolute; top: 2px; left: 2px; width: 27px; height: 27px; border-radius: 50%; background: var(--knob); box-shadow: 0 2px 4px rgb(0 0 0 / 0.25); transition: transform var(--dur-ui) var(--ease-out); }
 .ui-switch[aria-checked="true"] { background: var(--brand); }
@@ -1087,7 +1029,7 @@ a.ui-card:active, button.ui-card:active { transform: scale(0.985); }
 /* ---- rows ---- */
 .ui-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 54px; padding: 8px 0; border: 0; border-top: 1px solid var(--border); background: none; color: var(--text); font: inherit; text-align: left; text-decoration: none; }
 .ui-row:first-child { border-top: 0; }
-a.ui-row, button.ui-row { cursor: pointer; transition: opacity 120ms ease; }
+a.ui-row, button.ui-row { cursor: pointer; transition: opacity 120ms var(--ease-out); }
 a.ui-row:active, button.ui-row:active { opacity: 0.6; }
 .ui-row-main { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .ui-row-sub { color: var(--text-muted); font-size: 13px; }
@@ -1160,7 +1102,7 @@ a.ui-row:active, button.ui-row:active { opacity: 0.6; }
 
 /* ---- sheet (motion via framer-motion in Sheet.tsx: --ease-drawer, 400ms) ---- */
 .ui-sheet-root { position: fixed; inset: 0; z-index: 200; display: flex; flex-direction: column; justify-content: flex-end; }
-.ui-sheet-scrim { position: absolute; inset: 0; background: var(--scrim); -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px); }
+.ui-sheet-scrim { position: absolute; inset: 0; background: var(--scrim); }
 .ui-sheet { position: relative; display: flex; flex-direction: column; width: 100%; max-width: 560px; max-height: 88dvh; margin: 0 auto; padding-bottom: calc(24px + env(safe-area-inset-bottom, 0px)); background: var(--sheet); color: var(--text); border-radius: var(--r-sheet) var(--r-sheet) 0 0; overflow: hidden; outline: none; }
 .ui-sheet[data-full] { height: 94dvh; max-height: none; }
 .ui-sheet::before { content: ""; position: absolute; inset: 0; background: var(--ambient); opacity: 0.6; pointer-events: none; }
@@ -1176,7 +1118,7 @@ a.ui-row:active, button.ui-row:active { opacity: 0.6; }
 /* ---- toast: CSS transition + @starting-style (no keyframes: it can fire twice) ---- */
 .ui-toast { position: fixed; left: 16px; right: 16px; bottom: calc(var(--tabbar-h) + 16px + env(safe-area-inset-bottom, 0px)); z-index: 210; max-width: 520px; margin: 0 auto; padding: 14px 16px; border-radius: 18px; background: var(--text); color: var(--paper); font-weight: 600; display: flex; justify-content: space-between; align-items: center; gap: 12px; box-shadow: 0 12px 28px -8px rgb(0 0 0 / 0.35); opacity: 1; transform: translateY(0); transition: opacity 240ms var(--ease-out), transform 240ms var(--ease-out); }
 @starting-style { .ui-toast { opacity: 0; transform: translateY(12px); } }
-.ui-toast[data-leaving] { opacity: 0; transform: translateY(12px); }
+.ui-toast[data-leaving] { opacity: 0; transform: translateY(12px); transition-duration: 160ms; }
 .ui-toast-action { flex: none; min-height: 44px; margin: -14px 0; padding: 0 4px; background: none; border: 0; color: inherit; font: inherit; font-weight: 800; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 @media (min-width: 1024px) { .ui-toast { bottom: 24px; left: calc(var(--sidebar-w) + 16px); } }
 @media (prefers-reduced-motion: reduce) {
@@ -1212,9 +1154,9 @@ a.ui-row:active, button.ui-row:active { opacity: 0.6; }
 .ui-stage[data-inline] { position: absolute; z-index: 3; }
 .ui-stage-col { position: relative; height: 100%; max-width: 440px; margin: 0 auto; padding: calc(58px + env(safe-area-inset-top, 0px)) 24px 22px; container-type: inline-size; }
 .ui-stage-top { position: relative; z-index: 2; display: flex; justify-content: space-between; color: var(--stage-muted); border-top: 1.5px solid currentColor; padding-top: 8px; font: 600 12px/1.2 var(--font-ui); letter-spacing: 0.14em; text-transform: uppercase; font-variant-numeric: tabular-nums; }
-.ui-stage-rig { position: absolute; left: 22%; right: 22%; top: 17%; color: var(--stage-ink); transition: opacity 400ms var(--ease-out), transform 400ms var(--ease-out); }
-.ui-stage-pct { position: absolute; left: 0; right: 0; top: calc(17% + 76cqw + 44px); text-align: center; font: 600 34px/1 var(--font-hand); color: var(--stage-ink); font-variant-numeric: tabular-nums; transition: opacity 300ms var(--ease-out); }
-.ui-stage-step { position: absolute; left: 24px; right: 24px; top: calc(17% + 76cqw + 92px); text-align: center; font: 600 14px/1.35 var(--font-ui); color: var(--stage-muted); text-wrap: balance; transition: opacity 300ms var(--ease-out); }
+.ui-stage-rig { position: absolute; left: 22%; right: 22%; top: 17%; color: var(--stage-ink); transition: opacity 180ms var(--ease-out), transform 180ms var(--ease-out); }
+.ui-stage-pct { position: absolute; left: 0; right: 0; top: calc(17% + 76cqw + 44px); text-align: center; font: 600 34px/1 var(--font-hand); color: var(--stage-ink); font-variant-numeric: tabular-nums; transition: opacity 180ms var(--ease-out); }
+.ui-stage-step { position: absolute; left: 24px; right: 24px; top: calc(17% + 76cqw + 92px); text-align: center; font: 600 14px/1.35 var(--font-ui); color: var(--stage-muted); text-wrap: balance; transition: opacity 180ms var(--ease-out); }
 .ui-stage-out { position: absolute; inset: 96px 0 calc(78px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; opacity: 0; pointer-events: none; transition: opacity 300ms var(--ease-out); }
 .ui-stage-kicker { margin: 0; font: inherit; letter-spacing: inherit; text-transform: inherit; }
 .ui-stage-title { margin: 0; padding: 0 24px; text-align: right; overflow: hidden; font: 800 64px/0.86 var(--font-display); text-transform: uppercase; letter-spacing: -0.01em; }
@@ -1229,9 +1171,10 @@ a.ui-row:active, button.ui-row:active { opacity: 0.6; }
 .ui-stage-action :is(a, button) { min-height: 44px; min-width: 44px; padding: 0 4px; background: none; border: 0; color: var(--stage-muted); font: 600 15px/1.2 var(--font-ui); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; display: inline-flex; align-items: center; }
 .ui-stage[data-done] .ui-stage-rig { opacity: 0; transform: scale(0.94); }
 .ui-stage[data-done] .ui-stage-pct, .ui-stage[data-done] .ui-stage-step { opacity: 0; }
-.ui-stage[data-done] .ui-stage-out { opacity: 1; }
-.ui-stage[data-done] .ui-stage-title span, .ui-stage[data-done] .ui-stage-tag { transform: none; }
-.ui-stage[data-done] .ui-stage-big { transform: none; opacity: 1; }
+.ui-stage[data-done] .ui-stage-out { opacity: 1; transition-delay: 200ms; }
+.ui-stage[data-done] .ui-stage-title span { transform: none; transition-delay: calc(var(--i, 0) * 60ms + 200ms); }
+.ui-stage[data-done] .ui-stage-tag { transform: none; }
+.ui-stage[data-done] .ui-stage-big { transform: none; opacity: 1; transition-delay: 200ms; }
 @media (prefers-reduced-motion: reduce) {
   .ui-stage-rig, .ui-stage-title span, .ui-stage-tag, .ui-stage-big { transform: none !important; transition-property: opacity; }
 }
@@ -1240,7 +1183,7 @@ a.ui-row:active, button.ui-row:active { opacity: 0.6; }
 .ui-fiato { position: relative; display: grid; place-items: center; flex: none; }
 .ui-fiato-glow { position: absolute; inset: -12%; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--mood, var(--brand)) 34%, transparent), transparent 65%); }
 .ui-fiato img { position: relative; width: 100%; height: 100%; object-fit: contain; ; -webkit-mask-image: radial-gradient(closest-side, black 80%, transparent 100%); mask-image: radial-gradient(closest-side, black 80%, transparent 100%); }
-.ui-fiato img[data-layer] { position: absolute; inset: 0; transition: opacity 120ms linear; }
+.ui-fiato img[data-layer] { position: absolute; inset: 0; }
 .ui-checkin { display: flex; flex-direction: column; align-items: stretch; background-image: linear-gradient(180deg, color-mix(in srgb, var(--mood) 34%, transparent) 0%, transparent 62%); border-radius: inherit; }
 .ui-sheet .ui-checkin { background-image: none; }
 .ui-sheet:has(.ui-checkin) { background-image: linear-gradient(180deg, color-mix(in srgb, var(--mood) 26%, var(--sheet)) 0%, var(--sheet) 70%); }

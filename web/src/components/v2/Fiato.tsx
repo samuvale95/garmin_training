@@ -117,7 +117,7 @@ export function FiatoCheckin({ value, onChange, size = 190, label = "Fatica perc
               unoptimized
               loading="eager"
               data-layer=""
-              style={{ opacity: k === i ? 1 - sq : k === i + 1 ? sq : 0 }}
+              style={{ opacity: k === i ? (sq < 1 ? 1 : 0) : k === i + 1 ? sq : 0 }}
             />
           ))}
         </div>

@@ -24,6 +24,7 @@ export const DUR = {
   tab: 150,
   screen: 280,
   sheet: 400,
+  sheetExit: 260,
   stagger: 40,
 } as const;
 
