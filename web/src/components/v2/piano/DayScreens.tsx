@@ -214,7 +214,7 @@ export function MoveSheet({ open, onClose, mode, onMode, strip, fromKey, picked,
                 key={d.key}
                 type="button"
                 aria-pressed={picked === d.key}
-                aria-label={`${weekdayName(d.key)} ${d.day}${d.busy ? ", c'è già una seduta" : ""}${d.key === fromKey ? ", giorno attuale" : ""}`}
+                aria-label={`${weekdayName(d.key)} ${d.day}${d.busy ? ", c'è già una seduta" : ""}${d.key === fromKey ? ", giorno attuale" : d.disabled ? ", non disponibile" : ""}`}
                 data-cur={d.key === fromKey || undefined}
                 data-busy={d.busy || undefined}
                 data-track="move-sheet.day"

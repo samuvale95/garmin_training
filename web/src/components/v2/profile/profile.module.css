@@ -117,7 +117,8 @@
 /* ---- delete sheet ---- */
 .sheetText { margin: 4px 2px 0; font-size: 14px; line-height: 1.45; color: var(--text-muted); }
 .sheetActions { display: flex; flex-direction: column; gap: 8px; }
-.danger { color: var(--danger); }
+button.danger[data-variant] { color: var(--danger); }
+button.danger[aria-disabled="true"] { opacity: 0.72; }
 
 /* ---- skeleton block ---- */
 .skCard { display: flex; flex-direction: column; gap: 10px; }

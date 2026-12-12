@@ -30,7 +30,7 @@
 .ringArc { stroke: var(--brand); transition: stroke-dashoffset 600ms var(--ease-out); }
 .ringVal { position: relative; display: flex; flex-direction: column; align-items: center; text-align: center; line-height: 1; }
 .ringVal b { font-family: var(--font-display); font-weight: 700; font-variant-numeric: tabular-nums; }
-.ringVal small { font-size: 9px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); margin-top: 2px; }
+.ringVal small { font-size: 12px; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; color: var(--text-muted); margin-top: 2px; }
 
 /* ---- week card ---- */
 .weekCard { display: flex; align-items: center; gap: 14px; }
@@ -110,14 +110,14 @@ a.dayRow { cursor: pointer; }
 .qdots i[data-used] { background: var(--track-strong); border-color: var(--track-strong); }
 
 /* ---- weekday toggles (crea_tempo) ---- */
-.weekdays { display: flex; gap: 6px; }
-.weekdays button { flex: 1; min-width: 0; height: 52px; border-radius: 16px; border: 1px solid var(--fill-border); background: var(--control-bg); color: var(--text); font: 700 15px var(--font-ui); cursor: pointer; transition: transform var(--dur-press) var(--ease-out); }
+.weekdays { display: flex; gap: 4px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; }
+.weekdays button { flex: 1 0 44px; min-width: 44px; scroll-snap-align: center; height: 52px; border-radius: 16px; border: 1px solid var(--fill-border); background: var(--control-bg); color: var(--text); font: 700 15px var(--font-ui); cursor: pointer; transition: transform var(--dur-press) var(--ease-out); }
 .weekdays button:active { transform: scale(0.95); }
 .weekdays button[aria-pressed="true"] { background: var(--primary); color: var(--on-primary); border-color: transparent; }
 
 /* ---- move sheet strip ---- */
-.week7 { display: flex; gap: 6px; }
-.week7 button { flex: 1; min-width: 0; min-height: 64px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border-radius: 16px; border: 1px solid var(--fill-border); background: var(--control-bg); color: var(--text); font: inherit; cursor: pointer; position: relative; }
+.week7 { display: flex; gap: 4px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; }
+.week7 button { flex: 1 0 44px; min-width: 44px; scroll-snap-align: center; min-height: 64px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; border-radius: 16px; border: 1px solid var(--fill-border); background: var(--control-bg); color: var(--text); font: inherit; cursor: pointer; position: relative; }
 .week7 button span { font-size: 12px; font-weight: 600; color: var(--text-muted); }
 .week7 button b { font-family: var(--font-display); font-size: 20px; font-variant-numeric: tabular-nums; }
 .week7 button i { width: 6px; height: 6px; border-radius: 50%; background: transparent; }
@@ -125,7 +125,9 @@ a.dayRow { cursor: pointer; }
 .week7 button[data-cur] { box-shadow: inset 0 0 0 2px var(--brand); }
 .week7 button[aria-pressed="true"] { background: var(--primary); border-color: transparent; }
 .week7 button[aria-pressed="true"] span, .week7 button[aria-pressed="true"] b { color: var(--on-primary); }
-.week7 button[aria-disabled="true"] { opacity: 0.4; cursor: not-allowed; }
+.week7 button[aria-disabled="true"] { background: transparent; border-style: dashed; cursor: not-allowed; }
+.week7 button[aria-disabled="true"] span, .week7 button[aria-disabled="true"] b { color: var(--text-muted); }
+.week7 button[aria-disabled="true"] b { text-decoration: line-through; text-decoration-thickness: 1px; }
 
 /* ---- art-led screens ---- */
 .artSlot { display: flex; align-items: flex-end; min-height: 120px; color: var(--ink); }

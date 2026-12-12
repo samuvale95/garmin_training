@@ -288,6 +288,7 @@ export function FestaScreen({ vm }: { vm: FestaVM }) {
   return (
     <div className={s.festa}>
       <div className={s.festaBody}>
+        <h1 className="sr-only">Settimana completa</h1>
         <Fiato mood="festa" size={220} />
         <div className={s.dots7} aria-label={`Giorni con allenamento: ${vm.days.filter(Boolean).length} su 7`} role="img">
           {vm.days.map((on, i) => (

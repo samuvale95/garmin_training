@@ -6,7 +6,7 @@
 
 /* ---------- text helpers ---------- */
 .verdict { font-family: var(--font-serif); font-style: italic; font-weight: 400; font-size: 28px; line-height: 1.05; margin: 0; text-wrap: balance; }
-.lead { font-family: var(--font-serif); font-style: italic; font-weight: 400; font-size: 26px; line-height: 1.1; margin: 0; text-wrap: balance; }
+.lead { font-family: var(--font-serif); font-style: italic; font-weight: 400; font-size: 26px; line-height: 1.35; margin: 0; text-wrap: balance; }
 .small { font-size: 13px; line-height: 1.4; color: var(--text-muted); margin: 4px 0 0; }
 .body { font-size: 14px; line-height: 1.45; color: var(--text-muted); margin: 8px 0 0; max-width: 62ch; }
 .spread { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
@@ -31,8 +31,8 @@
 .chart[data-interactive] { cursor: crosshair; }
 .chart:focus-visible { box-shadow: 0 0 0 2px var(--focus); }
 .chart svg { display: block; width: 100%; height: auto; overflow: visible; }
-.chartLabel { font-size: 11px; fill: var(--text-muted); font-family: var(--font-ui); font-variant-numeric: tabular-nums; }
-.chartLabelStrong { font-size: 11px; font-weight: 700; fill: var(--text); font-family: var(--font-ui); font-variant-numeric: tabular-nums; }
+.chartLabel { font-size: 12px; fill: var(--text-muted); font-family: var(--font-ui); font-variant-numeric: tabular-nums; }
+.chartLabelStrong { font-size: 12px; font-weight: 700; fill: var(--text); font-family: var(--font-ui); font-variant-numeric: tabular-nums; }
 .grid { stroke: var(--border); stroke-dasharray: 2 5; }
 .tip { position: absolute; top: -6px; left: 0; transform: translate(-50%, -100%); padding: 5px 9px; border-radius: 9px; background: var(--text); color: var(--paper); font-weight: 700; font-size: 12px; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity 150ms var(--ease-out); font-variant-numeric: tabular-nums; }
 .chart[data-on] .tip { opacity: 1; }

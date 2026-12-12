@@ -42,7 +42,7 @@ export function Stage({ kicker, steps, step, progress, rig, done = false, title 
     <section className="ui-stage" data-done={done || undefined} data-inline={inline || undefined} aria-label={kicker} aria-busy={!done}>
       <div className="ui-stage-col">
         <div className="ui-stage-top">
-          <span>{kicker}</span>
+          <h1 className="ui-stage-kicker">{kicker}</h1>
           {steps.length > 1 && (
             <span>
               <b>{index + 1}</b>/{steps.length}

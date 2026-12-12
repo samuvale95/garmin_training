@@ -52,7 +52,7 @@ export function Ring({ value, display, size, stroke, sub, label }: RingProps) {
           {display ?? (value == null ? "—" : Math.round(value))}
         </div>
         {sub && (
-          <div className="t-lbl" style={{ fontSize: Math.max(10, Math.round(size * 0.1)), marginTop: 2 }}>
+          <div className="t-lbl" style={{ fontSize: 12, marginTop: 2, textTransform: "none", letterSpacing: 0 }}>
             {sub}
           </div>
         )}

@@ -95,8 +95,8 @@
 .flatList { padding: 2px 16px; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface-fill); box-shadow: var(--card-shadow); }
 
 /* sposta: 7 days (mock-up .week7, .d7) */
-.week7 { display: flex; gap: 6px; margin-top: 6px; }
-.d7 { flex: 1; min-width: 0; min-height: 60px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 8px 0; border-radius: 16px; border: 1px solid var(--border); background: var(--surface-fill); color: var(--text); cursor: pointer; font: inherit; transition: transform var(--dur-press) var(--ease-out); }
+.week7 { display: flex; gap: 4px; margin-top: 6px; overflow-x: auto; scroll-snap-type: x proximity; scrollbar-width: none; }
+.d7 { flex: 1 0 44px; min-width: 44px; scroll-snap-align: center; min-height: 60px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; padding: 8px 0; border-radius: 16px; border: 1px solid var(--border); background: var(--surface-fill); color: var(--text); cursor: pointer; font: inherit; transition: transform var(--dur-press) var(--ease-out); }
 .d7:active { transform: scale(0.96); }
 .d7 b { font-size: 20px; }
 .d7 i { width: 6px; height: 6px; border-radius: 50%; }
@@ -125,6 +125,7 @@
 .checkin { display: flex; flex-direction: column; min-height: 100%; }
 .checkinStill { display: grid; place-items: center; padding: 24px 0; }
 .checkin :global(.ui-chips) { margin-top: 8px; }
+.checkin > .center { margin-top: 16px; }
 .checkinFoot { margin-top: auto; padding-top: 16px; }
 
 /* pull to refresh */
@@ -141,7 +142,7 @@
 @keyframes festaPop { from { transform: scale(0.6); opacity: 0; } }
 @media (prefers-reduced-motion: reduce) { .dots7 i[data-on] { animation-name: festaFade; } }
 @keyframes festaFade { from { opacity: 0; } }
-.festaNum { margin-top: 8px; font-size: 56px; color: var(--brand); }
+.festaNum { margin-top: 8px; font-size: 56px; color: var(--brand-text); }
 .festaSer { font-size: 26px; }
 .festaText { margin: 8px 0 0; max-width: 32ch; color: var(--text-muted); }
 .festaFoot { display: flex; flex-direction: column; gap: 8px; width: 100%; max-width: 480px; margin: 0 auto; }

@@ -1238,6 +1238,7 @@ a.ui-row:active, button.ui-row:active { opacity: 0.6; }
 .ui-stage-pct { position: absolute; left: 0; right: 0; top: calc(17% + 76cqw + 44px); text-align: center; font: 600 34px/1 var(--font-hand); color: var(--stage-ink); font-variant-numeric: tabular-nums; transition: opacity 300ms var(--ease-out); }
 .ui-stage-step { position: absolute; left: 24px; right: 24px; top: calc(17% + 76cqw + 92px); text-align: center; font: 600 14px/1.35 var(--font-ui); color: var(--stage-muted); text-wrap: balance; transition: opacity 300ms var(--ease-out); }
 .ui-stage-out { position: absolute; inset: 96px 0 calc(78px + env(safe-area-inset-bottom, 0px)); display: flex; flex-direction: column; opacity: 0; pointer-events: none; transition: opacity 300ms var(--ease-out); }
+.ui-stage-kicker { margin: 0; font: inherit; letter-spacing: inherit; text-transform: inherit; }
 .ui-stage-title { margin: 0; padding: 0 24px; text-align: right; overflow: hidden; font: 800 64px/0.86 var(--font-display); text-transform: uppercase; letter-spacing: -0.01em; }
 .ui-stage-title span { display: block; transform: translateX(110%); transition: transform 600ms var(--ease-out); transition-delay: calc(var(--i, 0) * 60ms + 100ms); }
 .ui-stage-title span:nth-child(2) { font: 600 64px/1 var(--font-hand); text-transform: none; }
@@ -1260,7 +1261,7 @@ a.ui-row:active, button.ui-row:active { opacity: 0.6; }
 /* ---- Fiato (D4 placeholder: static PNGs, crossfade on the check-in slider) ---- */
 .ui-fiato { position: relative; display: grid; place-items: center; flex: none; }
 .ui-fiato-glow { position: absolute; inset: -12%; border-radius: 50%; background: radial-gradient(circle, color-mix(in srgb, var(--mood, var(--brand)) 34%, transparent), transparent 65%); }
-.ui-fiato img { position: relative; width: 100%; height: 100%; object-fit: contain; }
+.ui-fiato img { position: relative; width: 100%; height: 100%; object-fit: contain; ; -webkit-mask-image: radial-gradient(closest-side, black 80%, transparent 100%); mask-image: radial-gradient(closest-side, black 80%, transparent 100%); }
 .ui-fiato img[data-layer] { position: absolute; inset: 0; transition: opacity 120ms linear; }
 .ui-checkin { display: flex; flex-direction: column; align-items: stretch; background-image: linear-gradient(180deg, color-mix(in srgb, var(--mood) 34%, transparent) 0%, transparent 62%); border-radius: inherit; }
 .ui-sheet .ui-checkin { background-image: none; }

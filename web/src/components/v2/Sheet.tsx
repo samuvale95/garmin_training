@@ -57,11 +57,13 @@ export function Sheet({ open, onClose, title, heading, full = false, footer, tra
     const root = document.documentElement;
     const prevOverflow = root.style.overflow;
     root.style.overflow = "hidden";
+    root.dataset.sheetOpen = "";
     const raf = requestAnimationFrame(() => panelRef.current?.focus());
     return () => {
       cancelAnimationFrame(raf);
       siblings.forEach((el) => (el.inert = false));
       root.style.overflow = prevOverflow;
+      delete root.dataset.sheetOpen;
       previous?.focus?.();
     };
   }, [open, host]);
