@@ -40,7 +40,7 @@ import type {
   TrainingSession,
   WorkoutAnalysis,
 } from "@/lib/types";
-import { readinessBand } from "@/components/BodyCards";
+import { readinessBand } from "@/lib/readinessBand";
 import type { IconName } from "@/components/v2/Icon";
 import { CorsaView, type CorsaData, type CorsaLinks } from "./CorsaView";
 import { CorseView, type CorseData, type ManualRunInput } from "./CorseView";

@@ -2,7 +2,7 @@
 
 import { motion } from "framer-motion";
 import { useMotionEnabled } from "@/lib/motion";
-import { Illustration } from "@/components/Illustration";
+import { Icon } from "@/components/v2/Icon";
 import { ModalDialog } from "@/components/ModalDialog";
 import { EVIDENCE_LABELS, clearPendingMove, recordMoveDecision, usePendingMove } from "@/lib/moveWarnings";
 import { useUpdateSession } from "@/lib/queries";
@@ -56,8 +56,8 @@ export function MoveWarningSheet() {
               Spostata a {formatFullDate(move.to)}. Puoi tenerla così: decidi tu.
             </p>
           </div>
-          <div style={{ flexShrink: 0, width: 48, height: 48, position: "relative" }}>
-            <Illustration name="scarico" size={48} position="relative" />
+          <div style={{ flexShrink: 0, width: 48, height: 48, display: "grid", placeItems: "center", color: "var(--warn)" }}>
+            <Icon name="alert" size={32} />
           </div>
         </div>
 
