@@ -2,7 +2,9 @@
 
 import { useEffect, useRef, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
+import { Tag } from "@/components/v2";
 import { AppStartStage } from "@/components/v2/global-states";
+import { DEV_TEST_LOGIN } from "@/lib/devTestUser";
 import { useSession } from "@/lib/auth";
 import { resetPlanHydration } from "@/lib/queries";
 
@@ -51,5 +53,14 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const decided = !loading && (session ? !onLoginPage : onLoginPage);
   if (!decided) return <AppStartStage />;
 
-  return <>{children}</>;
+  return (
+    <>
+      {DEV_TEST_LOGIN && session?.access_token.startsWith("dev-test:") && (
+        <div style={{ position: "fixed", top: 6, right: 6, zIndex: 50, pointerEvents: "none", opacity: 0.85 }}>
+          <Tag tone="warn">Utente di prova</Tag>
+        </div>
+      )}
+      {children}
+    </>
+  );
 }

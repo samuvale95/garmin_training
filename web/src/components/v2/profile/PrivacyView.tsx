@@ -3,6 +3,7 @@
 import { useId, useState } from "react";
 import { Button, Card, Field, Row, ScreenHeader, Sheet, Switch, useToast } from "@/components/v2";
 import { ApiError } from "@/lib/apiClient";
+import { DEV_TEST_LOGIN, devTestUserId } from "@/lib/devTestUser";
 import { signOut } from "@/lib/auth";
 import { warn as hapticWarn } from "@/lib/haptics";
 import { useMounted } from "@/lib/hydration";
@@ -28,6 +29,8 @@ export function PrivacyView({ initialDeleteOpen = false }: { initialDeleteOpen?:
   const [confirmReset, setConfirmReset] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const del = useDeleteAccount();
+  const isTestUser = DEV_TEST_LOGIN && mounted && devTestUserId() !== null;
   const [deleteOpen, setDeleteOpen] = useState(initialDeleteOpen);
   const trackingId = useId();
 
@@ -66,6 +69,20 @@ export function PrivacyView({ initialDeleteOpen = false }: { initialDeleteOpen?:
       setError("Non sono riuscito a uscire. Riprova.");
       setSigningOut(false);
     }
+  }
+
+  function onDeleteTestUser() {
+    setError(null);
+    del.mutate(PHRASE, {
+      onSuccess: async () => {
+        try {
+          await signOut();
+        } finally {
+          window.location.href = "/login";
+        }
+      },
+      onError: () => setError("Non sono riuscito a eliminare l'utente di prova. Riprova."),
+    });
   }
 
   return (
@@ -113,6 +130,18 @@ export function PrivacyView({ initialDeleteOpen = false }: { initialDeleteOpen?:
         </p>
       )}
 
+      {isTestUser && (
+        <Card variant="flat">
+          <Row
+            icon="trash"
+            label={del.isPending ? "Elimino…" : "Esci ed elimina utente di prova"}
+            sub="Solo sviluppo: cancella i dati di questo utente e chiude la sessione"
+            onClick={del.isPending ? undefined : onDeleteTestUser}
+            chevron={false}
+            data-track="privacy.delete-test-user"
+          />
+        </Card>
+      )}
       <Card variant="flat">
         <Row icon="trash" label={<span className={s.warnText}>Elimina l&apos;account</span>} onClick={() => setDeleteOpen(true)} data-track="privacy.delete-open" />
       </Card>

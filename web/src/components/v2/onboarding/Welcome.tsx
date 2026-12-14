@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { Button, Fiato, Icon } from "@/components/v2";
+import { DEV_TEST_LOGIN, signInAsNewTestUser } from "@/lib/devTestUser";
 import { signInDev, signInWithGoogle } from "@/lib/auth";
 import s from "./onboarding.module.css";
 
@@ -19,7 +20,7 @@ function GoogleMark() {
 export function Welcome() {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const devLogin = process.env.NEXT_PUBLIC_DEV_AUTH_BYPASS === "1" || process.env.NODE_ENV === "development";
+  const devLogin = DEV_TEST_LOGIN;
 
   async function signIn() {
     setError(null);
@@ -60,6 +61,11 @@ export function Welcome() {
         {devLogin && (
           <Button variant="ghost" data-track="login.dev" onClick={() => signInDev()}>
             Accedi in locale (sviluppo)
+          </Button>
+        )}
+        {DEV_TEST_LOGIN && (
+          <Button variant="ghost" data-track="login.dev-test" onClick={signInAsNewTestUser}>
+            Nuovo utente di prova
           </Button>
         )}
         <p className={s.terms}>Continuando accetti i termini e la privacy.</p>

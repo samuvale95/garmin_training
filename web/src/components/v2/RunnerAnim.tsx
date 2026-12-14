@@ -5,17 +5,22 @@ import { usePrefersReducedMotion } from "@/lib/motion";
 
 export type RunnerKind = "run" | "walk" | "idle";
 
-/** Sprite strips in public/anim (D5): frame count, loop duration (s), ground speed (px/s).
- * Frames are 393×521. The character is provisional: re-renders keep names and counts. */
-export const ANIM: Record<RunnerKind, { n: number; d: number; sp: number }> = {
-  // d/n is a whole number of 60Hz ticks (run/walk 33.3ms, idle 83.3ms) so frames hold evenly;
-  // sp keeps the original stride length per loop.
-  run: { n: 20, d: 2 / 3, sp: 279 },
-  walk: { n: 24, d: 0.8, sp: 178 },
-  idle: { n: 30, d: 2.5, sp: 0 },
+/** Sprite strips in public/anim (D5): frame count, loop duration (s), ground speed (px/s),
+ * still = frame shown under reduced motion, pp = ping-pong (play forward then back).
+ * Frames are 393×521, one shared box and ground line. The character is the Omni "prop_4"
+ * brush-pen runner (ponytail, cap, tank top, cuffed joggers); run/walk loops come from
+ * 24 fps clips, idle is the whole 3 s clip (every 2nd frame) played ping-pong. */
+export const ANIM: Record<RunnerKind, { n: number; d: number; sp: number; still: number; pp?: boolean }> = {
+  // d = (playback length) × whole 60Hz ticks per frame, so frames hold evenly:
+  // run 28 × 2 ticks (30 fps, a touch faster than the 24 fps source) = 0.9333 s;
+  // walk 30 × 3 ticks (20 fps) = 1.5 s; idle 70 steps (36 frames, ping-pong) × 5 ticks (12 fps) = 5.8333 s.
+  // sp = planted-foot backward travel measured in the frames, in px/s at 393 px frame width
+  // (run 26 px/frame × 0.94 × 30 fps; walk 12.5 × 0.94 × 20 fps); idle has no ground.
+  run: { n: 28, d: 28 * (2 / 60), sp: 733, still: 5 },
+  walk: { n: 30, d: 30 * (3 / 60), sp: 236, still: 7 },
+  idle: { n: 36, d: 70 * (5 / 60), sp: 0, still: 0, pp: true },
 };
 
-const STATIC_FRAME = 4;
 const GROUND_PERIOD = 120;
 
 /* ---- one shared rAF loop for every visible animation ---- */
@@ -62,7 +67,7 @@ export interface RunnerAnimProps {
 
 /** The loader character: a sprite strip used as a CSS mask in `currentColor`, its frame
  * stepped by the shared rAF loop only while on screen and the tab is visible. Reduced
- * motion: frame 4, ground still. */
+ * motion: the kind's `still` frame, ground still. */
 export function RunnerAnim({ kind = "run", width = "100%", ground = true, shadow = false, label, className, style }: RunnerAnimProps) {
   const reduced = usePrefersReducedMotion();
   const rootRef = useRef<HTMLSpanElement>(null);
@@ -83,7 +88,7 @@ export function RunnerAnim({ kind = "run", width = "100%", ground = true, shadow
       });
     };
     if (reduced) {
-      setFrame(STATIC_FRAME);
+      setFrame(spec.still);
       if (groundRef.current) groundRef.current.style.transform = "";
       return;
     }
@@ -93,7 +98,9 @@ export function RunnerAnim({ kind = "run", width = "100%", ground = true, shadow
     const frame: Frame = (ts) => {
       t0 ??= ts;
       const t = Math.round(((ts - t0) / 1000) * 60) / 60; // snap to 60Hz ticks: no uneven frame holds
-      const f = Math.floor(((t % spec.d) / spec.d) * spec.n + 1e-6);
+      const steps = spec.pp ? 2 * spec.n - 2 : spec.n;
+      const k = Math.floor(((t % spec.d) / spec.d) * steps + 1e-6);
+      const f = k < spec.n ? k : steps - k;
       if (f !== last) {
         last = f;
         setFrame(f);

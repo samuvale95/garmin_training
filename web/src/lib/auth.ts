@@ -2,6 +2,7 @@
 
 import type { Session } from "@supabase/supabase-js";
 import { useEffect, useState } from "react";
+import { DEV_TEST_LOGIN, clearDevTestSession, devTestToken, devTestUserId } from "./devTestUser";
 import { supabase } from "./supabaseClient";
 
 export interface SessionState {
@@ -20,6 +21,19 @@ export function useSession(): SessionState {
 
   useEffect(() => {
     let active = true;
+    const testId = devTestUserId();
+    if (DEV_TEST_LOGIN && testId) {
+      const testSession = {
+        access_token: `dev-test:${testId}`,
+        user: { id: `dev-test-${testId}`, email: `dev-test-${testId.slice(0, 8)}@example.invalid` },
+      } as unknown as Session;
+      Promise.resolve().then(() => {
+        if (active) setState({ session: testSession, loading: false });
+      });
+      return () => {
+        active = false;
+      };
+    }
     const devToken = typeof window !== "undefined" ? localStorage.getItem("passo_dev_token") : null;
     if (devToken) {
       const mockSession = {
@@ -54,6 +68,10 @@ export function useSession(): SessionState {
 /** The bearer token for the current Supabase session, or `null` when signed out --
  * read by `apiClient.ts` on every request. */
 export async function getAccessToken(): Promise<string | null> {
+  if (DEV_TEST_LOGIN) {
+    const testToken = devTestToken();
+    if (testToken) return testToken;
+  }
   if (typeof window !== "undefined") {
     const devToken = localStorage.getItem("passo_dev_token");
     if (devToken) return devToken;
@@ -78,6 +96,7 @@ export async function signInWithGoogle(): Promise<void> {
 }
 
 export async function signOut(): Promise<void> {
+  clearDevTestSession();
   const { error } = await supabase.auth.signOut();
   if (error) throw error;
   if (typeof window !== "undefined") {

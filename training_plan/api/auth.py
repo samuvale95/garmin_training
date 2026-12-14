@@ -12,6 +12,7 @@ e.g. after key rotation) while working with the key type this project actually u
 from __future__ import annotations
 
 import os
+import uuid
 
 import jwt
 from fastapi import Depends, Header
@@ -24,6 +25,28 @@ SUPABASE_AUD = "authenticated"
 # only ever contains the public half, so accepting this list is safe -- a token can
 # only verify against a key that's actually published there.
 _ALLOWED_ALGORITHMS = ["ES256", "RS256"]
+
+
+DEV_TEST_PREFIX = "dev-test:"
+DEV_TEST_SUB_PREFIX = "dev-test-"
+
+
+def dev_test_claims(token: str) -> dict | None:
+    """Local-only throwaway identities: `dev-test:<uuid4>` -> a fresh, never-admin user.
+
+    Only honoured when `PASSO_DEV_TEST_USERS=1`; the id is a strict uuid4 so a guessed
+    string can't alias another user. All user_id columns are TEXT, so the sub is used as is.
+    """
+    if os.getenv("PASSO_DEV_TEST_USERS") != "1" or not token.startswith(DEV_TEST_PREFIX):
+        return None
+    raw = token.removeprefix(DEV_TEST_PREFIX)
+    try:
+        parsed = uuid.UUID(raw)
+    except ValueError:
+        return None
+    if parsed.version != 4 or str(parsed) != raw:
+        return None
+    return {"sub": f"{DEV_TEST_SUB_PREFIX}{raw}", "email": f"dev-test-{raw[:8]}@example.invalid"}
 
 
 class AuthError(Exception):
@@ -61,8 +84,14 @@ def current_claims(authorization: str | None = Header(default=None)) -> dict:
     if not authorization or not authorization.startswith("Bearer "):
         raise AuthError("Missing or malformed Authorization header")
     token = authorization.removeprefix("Bearer ").strip()
-    if token == "dev-athlete":
+    # Local "Accedi in locale" user: only on a backend started with PASSO_DEV_TEST_USERS=1,
+    # never on a deployed one (it was accepted unconditionally before).
+    if token == "dev-athlete" and os.getenv("PASSO_DEV_TEST_USERS") == "1":
         return {"sub": "dev-athlete", "email": None}
+
+    dev_test = dev_test_claims(token)
+    if dev_test:
+        return dev_test
 
     try:
         signing_key = _jwks_client_instance().get_signing_key_from_jwt(token)
