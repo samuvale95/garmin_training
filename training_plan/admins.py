@@ -48,6 +48,9 @@ def normalize(email: str) -> str:
 
 
 def is_admin(user_id: str, email: str | None) -> bool:
+    # Local throwaway test users (api/auth.py `dev-test:` tokens) are never admins.
+    if user_id.startswith("dev-test-"):
+        return False
     if user_id in bootstrap_ids():
         return True
     if not email:

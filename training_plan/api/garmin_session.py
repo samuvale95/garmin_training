@@ -81,6 +81,13 @@ def complete_mfa(user_id: str, mfa_code: str) -> None:
         _pending_mfa.pop(user_id, None)
 
 
+def forget(user_id: str) -> None:
+    """Drop any in-process state for this user (a pending MFA login). Used on account
+    deletion, after the stored tokens are already gone."""
+    with _pending_mfa_lock:
+        _pending_mfa.pop(user_id, None)
+
+
 def disconnect(user_id: str) -> None:
     with _pending_mfa_lock:
         _pending_mfa.pop(user_id, None)

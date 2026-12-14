@@ -1,0 +1,25 @@
+/** Passo v2 primitives (Wave 0). Screens import from "@/components/v2". */
+export { Icon, ICON_NAMES, type IconName, type IconProps } from "./Icon";
+export { LineArt, LINE_ART_NAMES, type LineArtName, type LineArtProps } from "./LineArt";
+export { WorkoutGlyph, glyphFor, type WorkoutGlyphProps } from "./WorkoutGlyph";
+export { Button, IconButton, type ButtonProps, type ButtonLinkProps, type ButtonVariant, type IconButtonProps } from "./Button";
+export { Field, type FieldProps } from "./Field";
+export { Chip, ChipGroup, type ChipProps, type ChipGroupProps, type ChipOption } from "./Chip";
+export { Segmented, type SegmentedProps, type SegmentedOption } from "./Segmented";
+export { Switch, type SwitchProps } from "./Switch";
+export { Card, type CardProps, type CardVariant } from "./Card";
+export { Row, RowGroup, type RowProps, type RowGroupProps } from "./Row";
+export { Tag, type TagTone } from "./Tag";
+export { Stat, StatGroup, type StatProps } from "./Stat";
+export { PhaseBar, type Phase, type PhaseKind } from "./PhaseBar";
+export { Skeleton } from "./Skeleton";
+export { Sheet, type SheetProps } from "./Sheet";
+export { Toast, ToastProvider, useToast, type ToastProps, type ToastAction } from "./Toast";
+export { ScreenHeader, type ScreenHeaderProps } from "./ScreenHeader";
+export { ProfileAvatar } from "./ProfileAvatar";
+export { TabBar } from "./TabBar";
+export { RunnerAnim, ANIM, type RunnerKind, type RunnerAnimProps } from "./RunnerAnim";
+export { Stage, type StageProps } from "./Stage";
+export { Fiato, FiatoCheckin, type FiatoMood, type FiatoProps, type FiatoCheckinProps, type Effort } from "./Fiato";
+export { EmptyState, ErrorState, type EmptyStateProps, type ErrorStateProps } from "./States";
+export { OfflineBanner, type OfflineBannerProps } from "./OfflineBanner";

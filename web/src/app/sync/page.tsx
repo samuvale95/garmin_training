@@ -1,32 +1,33 @@
 "use client";
-import { CheckIcon, AlertTriangleIcon, ClockIcon } from "@/components/Icons";
 
-import { dis } from "@/lib/disabled";
 import { Suspense, useEffect, useRef } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { BrandMark } from "@/components/motion/BrandMark";
-import { Illustration } from "@/components/Illustration";
-import { PageHeader } from "@/components/PageHeader";
-import { StatusDot, WordIn, BarGrow } from "@/components/motion/primitives";
+import { Stage } from "@/components/v2";
+import { AppErrorState } from "@/components/v2/global-states";
+import { dis } from "@/lib/disabled";
 import { useCancelSync, useSyncJobStatus } from "@/lib/queries";
 import { usePassoStore } from "@/lib/store";
 import { useSyncFlowStore } from "@/lib/syncFlowStore";
 import { useScreenReady } from "@/lib/useScreenReady";
+import s from "@/components/v2/global-states/states.module.css";
 
+/** Writing sessions to the watch (mock-up `invio_progress` look): the Stage with the walk
+ * rig, real progress from the sync job (`completed / total`), the session being written
+ * as the step label and its count top-right. Closing is safe: the job runs on the server.
+ * When it ends, the summary is stored and /sync/result opens. */
 function SyncScreenInner() {
   const router = useRouter();
   const jobId = useSearchParams().get("job");
-  const { data: status } = useSyncJobStatus(jobId);
-  useScreenReady(!jobId || !!status);
+  const { data: status, isError, refetch } = useSyncJobStatus(jobId);
+  useScreenReady(!jobId || !!status || isError);
   const cancelSync = useCancelSync();
-  const addJobHistory = usePassoStore((s) => s.addJobHistory);
-  const startedAt = useSyncFlowStore((s) => s.startedAt);
+  const addJobHistory = usePassoStore((st) => st.addJobHistory);
+  const startedAt = useSyncFlowStore((st) => st.startedAt);
   const navigatedRef = useRef(false);
+  const finished = !!status && status.status !== "running";
 
   useEffect(() => {
-    if (!status || navigatedRef.current) return;
-    if (status.status === "running") return;
-
+    if (!status || !finished || navigatedRef.current) return;
     navigatedRef.current = true;
     addJobHistory({
       jobId: status.job_id,
@@ -37,97 +38,55 @@ function SyncScreenInner() {
       items: status.items,
       durationMs: startedAt != null ? Date.now() - startedAt : null,
     });
-    router.push(`/sync/result?job=${status.job_id}`);
-  }, [status, addJobHistory, startedAt, router]);
+    const t = window.setTimeout(() => router.push(`/sync/result?job=${status.job_id}`), 1_400);
+    return () => window.clearTimeout(t);
+  }, [status, finished, addJobHistory, startedAt, router]);
 
-  if (!jobId) {
+  if (!jobId || isError) {
     return (
-      <div style={{ minHeight: "100dvh", background: "var(--ink)", color: "var(--bg)" }}>
-        <div className="detail stack" style={{ paddingTop: 22 }}>
-          <PageHeader color="var(--bg)" />
-          <p>Nessuna scrittura in corso.</p>
-        </div>
+      <div style={{ minHeight: "100dvh", display: "flex", flexDirection: "column" }}>
+        <AppErrorState
+          title={jobId ? "Non trovo l'invio" : "Nessun invio in corso"}
+          body={jobId ? "Le sedute già scritte restano sull'orologio. Riprova a leggere lo stato." : "Non sto scrivendo niente sull'orologio in questo momento."}
+          onRetry={() => (jobId ? void refetch() : router.push("/week"))}
+        />
       </div>
     );
   }
 
   const total = status?.total ?? 0;
   const completed = status?.completed ?? 0;
-  const done = status?.items.filter((i) => i.status === "ok").length ?? 0;
-  const failed = status?.items.filter((i) => i.status === "failed").length ?? 0;
-  const queued = total - completed;
-  const progress = total > 0 ? completed / total : 0;
-  const lastThree = status?.items.slice(Math.max(0, completed - 3), completed + 1).slice(-3) ?? [];
+  const items = status?.items ?? [];
+  // One step per session: the counter reads "7/12" and the label names the session.
+  const steps = items.length ? items.map((i) => i.title) : ["Confronto con il calendario"];
+  const step = Math.min(completed, Math.max(steps.length - 1, 0));
 
   return (
-    <div style={{ minHeight: "100dvh", background: "var(--ink)", color: "var(--bg)" }}>
-      <div className="detail stack" style={{ minHeight: "100dvh", paddingTop: 24, paddingBottom: 24 }}>
-        <div className="detail-head">
-          <div className="detail-head-start" style={{ gap: 10 }}>
-            <PageHeader color="var(--bg)" />
-            <BrandMark height={26} color="var(--bg)" />
-          </div>
-          <span className="detail-caption" style={{ color: "var(--ink-inverse-muted)" }}>scrivo su Garmin</span>
-        </div>
-
-        <div style={{ display: "flex", alignItems: "baseline", gap: 10, marginTop: 8 }}>
-          <WordIn style={{ font: "600 72px/1 var(--font-sans)", letterSpacing: "-.05em" }}>{completed}</WordIn>
-          <span style={{ fontSize: 16, color: "var(--ink-inverse-muted)" }}>di {total} sessioni</span>
-        </div>
-
-        <BarGrow value={progress} height={8} trackColor="rgba(246,238,218,.14)" />
-
-        <div className="stats" style={{ gridTemplateColumns: "repeat(3, minmax(0, 1fr))" }}>
-          <Count icon={<CheckIcon aria-hidden="true" />} value={done} label="fatte" color="var(--ok-stroke)" />
-          <Count icon={<AlertTriangleIcon aria-hidden="true" />} value={failed} label="rifiutata" color="var(--accent-soft)" />
-          <Count icon={<ClockIcon aria-hidden="true" />} value={queued} label="in coda" color="var(--ink-inverse-muted)" />
-        </div>
-
-        <div className="card" style={{ flex: 1, position: "relative", minHeight: 150, background: "rgba(246,238,218,.08)", color: "var(--bg)", overflow: "hidden" }}>
-          <div style={{ maxWidth: 180, position: "relative", zIndex: 2 }}>
-            <p className="card-title" style={{ color: "var(--bg)" }}>Puoi chiudere</p>
-            <p className="font-serif-italic" style={{ fontSize: 14.5, color: "var(--ink-inverse-muted)", margin: "4px 0 0", lineHeight: 1.35 }}>
-              Continuo io. Ti trovo il riepilogo quando torni.
-            </p>
-          </div>
-          <Illustration name="attesa" width={120} height={130} right={10} bottom={0} />
-        </div>
-
-        <div className="stack" style={{ gap: 10 }}>
-          {lastThree.map((item, i) => {
-            const statusLabel = item.status === "ok" ? "ok" : item.status === "failed" ? item.error ?? "errore" : "invio";
-            return (
-              <div key={i} style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                <StatusDot kind={item.status === "ok" ? "success" : item.status === "failed" ? "error" : "in_progress"} />
-                <span style={{ fontSize: 13, flex: 1 }}>{item.title}</span>
-                <span className="font-mono" style={{ fontSize: 12, color: item.status === "failed" ? "var(--accent-soft)" : "var(--ink-inverse-muted)" }}>{statusLabel}</span>
-              </div>
-            );
-          })}
-        </div>
-
-        <button data-track="sync.jobid"
-          type="button"
-          onClick={() => jobId && cancelSync.mutate(jobId)}
-          {...dis(cancelSync.isPending || status?.cancel_requested, "annullamento_richiesto")}
-          className="btn"
-          data-size="sm"
-          data-block
-          style={{ background: "rgba(246,238,218,.12)", borderColor: "rgba(246,238,218,.24)", color: "var(--bg)" }}
-        >
-          {status?.cancel_requested ? "Mi fermo dopo questa sessione…" : "Interrompi dopo questa"}
-        </button>
-      </div>
-    </div>
-  );
-}
-
-function Count({ value, label, color, icon }: { value: number; label: string; color: string; icon: React.ReactNode }) {
-  return (
-    <div>
-      <p style={{ font: "600 20px/1 var(--font-sans)", color, margin: "0 0 2px" }}>{value}</p>
-      <p style={{ fontSize: 12, color: "var(--ink-inverse-muted)", margin: 0 }}>{icon} {label}</p>
-    </div>
+    <Stage
+      kicker="Scrivo sull'orologio"
+      steps={steps}
+      step={step}
+      progress={total > 0 ? completed / total : null}
+      rig="walk"
+      done={finished}
+      title={["Scrivo", "sul tuo", "orologio"]}
+      tag="Puoi chiudere: continuo io."
+      action={
+        !finished ? (
+          <button
+            type="button"
+            className={s.stageLink}
+            data-track="sync.cancel"
+            {...dis(cancelSync.isPending || !!status?.cancel_requested, "annullamento_richiesto")}
+            onClick={() => {
+              if (!cancelSync.isPending && !status?.cancel_requested) cancelSync.mutate(jobId);
+            }}
+          >
+            {status?.cancel_requested ? "Mi fermo dopo questa…" : "Interrompi"}
+          </button>
+        ) : undefined
+      }
+    />
   );
 }
 

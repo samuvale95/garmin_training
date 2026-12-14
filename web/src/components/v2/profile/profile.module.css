@@ -1,0 +1,125 @@
+/* Profilo e impostazioni (W1-U): additive styles on top of the v2 primitives.
+   Mock-up classes mirrored: .pstat, .pb, .zone, .pbar, .quota/.qdots, .nums3, .av.lg. */
+
+.screen { padding-bottom: 24px; }
+
+/* ---- profile head (.av.lg + name) ---- */
+.head { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 16px 0; text-align: center; }
+.avatar { width: 76px; height: 76px; border-radius: 50%; background: var(--primary); color: var(--on-primary); display: grid; place-items: center; font: 700 28px/1 var(--font-ui); overflow: hidden; flex: none; }
+.avatar img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.name { margin: 8px 0 0; font: 700 15px/1.3 var(--font-ui); }
+.tagline { margin: 0; font-size: 13px; color: var(--text-muted); }
+
+/* ---- year numbers (.pstat) ---- */
+.pstat { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; margin: 16px 16px 0; padding: 0; text-align: center; list-style: none; }
+.pstat b { display: block; font: 800 30px/1 var(--font-display); font-variant-numeric: tabular-nums; }
+.pstat span { display: block; margin-top: 4px; font-size: 12px; color: var(--text-muted); }
+
+/* ---- personal-best tiles (.pb) ---- */
+.cardHead { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.cardHead h2 { margin: 0; }
+.lnk { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; padding: 0 4px; border: 0; background: none; color: var(--text); font: 600 14px/1.2 var(--font-ui); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; white-space: nowrap; }
+.pb { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; margin: 6px 0 0; padding: 0; list-style: none; }
+.pb li { background: var(--track); border-radius: 16px; text-align: center; min-width: 0; }
+.pb li { padding: 12px 4px; }
+.pbLink { display: block; margin: -12px -4px; padding: 12px 4px; border-radius: 16px; color: inherit; text-decoration: none; }
+.pb b { display: block; font: 800 22px/1 var(--font-display); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.pb span { display: block; margin-top: 4px; font-size: 12px; color: color-mix(in srgb, var(--text-muted) 80%, var(--text)); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 374px) { .pb b { font-size: 19px; } }
+.pbNote { margin: 10px 0 0; font-size: 12.5px; color: var(--text-muted); }
+
+/* ---- generic copy ---- */
+.lead { margin: 4px 16px 0; color: var(--text-muted); font-size: 15px; line-height: 1.45; max-width: 60ch; }
+.foot { margin: 12px 16px 0; color: var(--text-muted); font-size: 12.5px; line-height: 1.45; max-width: 60ch; }
+.note { margin: 8px 0 0; color: var(--text-muted); font-size: 12.5px; line-height: 1.45; }
+.cardLbl { margin: 0; }
+.cardLbl + * { margin-top: 8px; }
+.cardLblGap { margin-top: 16px; }
+.formActions { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; }
+.actions { display: flex; flex-direction: column; gap: 8px; margin: 20px 16px 0; }
+.warnText { color: var(--warn); }
+.okText { color: var(--ok); font-weight: 600; }
+:root[data-theme="carta"] .okText { color: color-mix(in srgb, var(--ok) 78%, var(--text)); }
+.alert { display: flex; align-items: center; gap: 6px; margin: 10px 0 0; font-size: 13px; font-weight: 600; color: var(--danger); }
+.alertPad { margin: 12px 16px 0; }
+
+/* ---- big numbers (crediti, peso) ---- */
+.bigRow { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 8px; }
+.big { font: 700 34px/1 var(--font-display); font-variant-numeric: tabular-nums; }
+.big small { font-size: 18px; font-weight: 600; color: var(--text-muted); margin-left: 4px; }
+.huge { margin: 8px 16px 0; font: 700 64px/1 var(--font-display); font-variant-numeric: tabular-nums; }
+.huge small { font-size: 24px; font-weight: 600; color: var(--text-muted); margin-left: 4px; }
+
+/* ---- quota dots (.quota/.qdots) ---- */
+.quota { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; margin-top: 10px; padding: 12px 14px; border-radius: 18px; background: var(--surface-fill); border: 1px solid var(--border); }
+.qdots { display: flex; gap: 5px; margin: 0; padding: 0; list-style: none; }
+.qdots li { width: 10px; height: 10px; border-radius: 50%; border: 1.5px solid var(--brand); }
+.qdots li[data-used] { background: var(--track-strong); border-color: var(--track-strong); }
+.quotaLabel { flex: 1; min-width: 0; }
+.quotaWhen { margin-left: auto; font-size: 12.5px; color: var(--text-muted); white-space: nowrap; }
+
+/* ---- zones (.zone) ---- */
+.zones { margin: 4px 0 0; padding: 0; list-style: none; }
+.zone { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.zone i { width: 10px; height: 28px; border-radius: 5px; display: block; flex: none; }
+.zone b { flex: 1; min-width: 0; font-weight: 600; }
+.zone span { font-variant-numeric: tabular-nums; color: var(--text-muted); white-space: nowrap; }
+.z1 { background: var(--text-muted); }
+.z2 { background: var(--mood-facile); }
+.z3 { background: var(--mood-giusta); }
+.z4 { background: var(--brand-2); }
+.z5 { background: var(--mood-dura); }
+
+/* ---- data form (.nums3) ---- */
+.form { padding: 0 16px; }
+.nums3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.nums2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 4px; }
+.formLbl { margin: 20px 0 8px; }
+.readout { display: flex; flex-direction: column; gap: 6px; margin-top: 14px; }
+.readout dt { font: 600 13px/1.3 var(--font-ui); color: var(--text-muted); }
+.readout dd { margin: 0; display: flex; align-items: baseline; min-height: 44px; padding: 8px 0 0; font: 700 28px/1 var(--font-display); font-variant-numeric: tabular-nums; }
+.readout dd small { margin-left: 4px; color: var(--text-muted); font: 600 14px/1 var(--font-ui); }
+.saveBar { margin: 24px 16px 0; }
+
+/* ---- shoes (.pbar) ---- */
+.art { display: flex; justify-content: center; margin-top: 4px; }
+.shoeHead { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.shoeName { margin: 0; font: 700 15px/1.3 var(--font-ui); overflow-wrap: anywhere; }
+.shoeKm { margin: 2px 0 0; font-size: 12.5px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.shoePct { font: 700 24px/1 var(--font-display); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.shoePct[data-worn] { color: var(--brand-text); }
+.pbar { height: 8px; margin-top: 12px; border-radius: 999px; background: var(--track); overflow: hidden; }
+.pbar i { display: block; height: 100%; border-radius: inherit; background: var(--primary); transform-origin: left center; }
+.shoeFoot { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 4px; font-size: 12.5px; color: var(--text-muted); }
+.archive { margin: 8px 16px 0; }
+
+/* ---- level ring ---- */
+.ringWrap { display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 4px 16px 0; text-align: center; }
+.ring { position: relative; width: 120px; height: 120px; flex: none; }
+.ring svg { display: block; transform: rotate(-90deg); overflow: visible; }
+.ringTrack { fill: none; stroke: var(--track); }
+.ringValue { fill: none; stroke: var(--brand); stroke-linecap: round; }
+.ringText { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; }
+.ringText b { display: block; font: 700 36px/1 var(--font-display); font-variant-numeric: tabular-nums; }
+.ringText span { display: block; margin-top: 2px; }
+.ringCaption { margin: 0; font-size: 12.5px; color: var(--text-muted); max-width: 40ch; }
+.crit { display: flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 50%; background: var(--track); color: var(--text-muted); flex: none; }
+.crit[data-met] { background: color-mix(in srgb, var(--ok) 18%, transparent); color: var(--ok); }
+.critValue { font-variant-numeric: tabular-nums; }
+
+/* ---- theme segmented: 4 options must fit at 360px ---- */
+.seg4 button { padding: 0 4px; font-size: 13px; }
+
+/* ---- time input inside a row ---- */
+.time { min-height: 44px; padding: 0 10px; border-radius: 12px; border: 1px solid var(--control-border); background: var(--control-bg); color: var(--text); font: 600 15px/1 var(--font-ui); font-variant-numeric: tabular-nums; }
+.time:focus-visible { outline: none; border-color: var(--brand); box-shadow: 0 0 0 3px color-mix(in srgb, var(--brand) 25%, transparent); }
+
+/* ---- delete sheet ---- */
+.sheetText { margin: 4px 2px 0; font-size: 14px; line-height: 1.45; color: var(--text-muted); }
+.sheetActions { display: flex; flex-direction: column; gap: 8px; }
+button.danger[data-variant] { color: var(--danger); }
+button.danger[aria-disabled="true"] { opacity: 0.72; }
+
+/* ---- skeleton block ---- */
+.skCard { display: flex; flex-direction: column; gap: 10px; }
+.critHead { padding-top: 14px; padding-bottom: 6px; }

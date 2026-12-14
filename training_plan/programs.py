@@ -23,6 +23,10 @@ from .models import SECONDS_PER_REP
 from .models import SUPPORTED_SPORTS, SUPPORTED_STEP_TYPES, SUPPORTED_DURATION_TYPES
 from .parser import parse_sessions, _validate_goal
 
+# A draft stuck in 'generating' longer than this is failed by the recovery SQL below (the
+# literal `interval '15 minutes'` there; a test keeps the two in sync and credits.RESERVATION_TTL above).
+GENERATION_LEASE = timedelta(minutes=15)
+
 # A statement trigger is needed: a row trigger acquires its lock after UPDATE has
 # locked a tuple, which would invert the activation's lock order and cause deadlocks.
 LOCK_KEY = 730297432560
@@ -577,8 +581,11 @@ def generate_draft(user_id,draft_id,job_token):
         # Existing programs/goals are represented explicitly before the model proposes.
         commitments=[{"plan_id":s["plan_id"],"date":s["date"],"sport":s["sport"],"title":s["title"],
                       "minutes":_known_minutes(s),"locked":s["locked"]} for s in others]
+        # The athlete's declared runs/week, injuries and experience (onboarding), when given.
+        from . import athlete
         context_text=json.dumps({"existing_commitments":commitments,"active_goals":context["goals"],
-                                 "availability":context["constraints"],"requested_goal":goal},ensure_ascii=False,default=str)
+                                 "availability":context["constraints"],"requested_goal":goal,
+                                 "athlete_profile":athlete.generation_context(user_id)},ensure_ascii=False,default=str)
         from .api.routes_coach import coach_state
         state=coach_state(user_id)
         result=plan_generator.generate(user_id,date.today(),profile=state[1].profile if state and state[1] else None,
@@ -595,6 +602,9 @@ def generate_draft(user_id,draft_id,job_token):
                            generation_result={"source":result.source,"start":result.window.start.isoformat(),
                                               "end":result.window.end.isoformat(),"fallback_reason":result.fallback_reason})
             _save_draft(cur,user_id,current)
+        # Who wrote it ("ai" or the rules), so the caller can charge a credit only for a
+        # model-written plan that was actually saved.
+        return result.source
     except Exception as exc:
         with db.connect() as conn, conn.transaction(), conn.cursor(row_factory=dict_row) as cur:
             current=_draft(cur,user_id,draft_id,lock=True)

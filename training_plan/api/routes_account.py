@@ -1,0 +1,138 @@
+"""The v2 profile area: athlete data, settings, records, year stats, AI credits, and
+account deletion -- thin adapters over `athlete.py`, `credits.py` and `account.py`.
+
+Every route is behind the router-level auth gate (`app.py`) and takes the user id from
+the verified token only; none accepts a user id from the request.
+"""
+
+from __future__ import annotations
+
+import logging
+from datetime import datetime
+
+from fastapi import APIRouter, Depends
+from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import JSONResponse
+
+from .. import account, athlete, credits, history
+from . import garmin_session, schemas
+from .auth import current_user_email, current_user_id
+from .cache import TTL_PROFILE_LEVEL, cache
+
+logger = logging.getLogger(__name__)
+
+router = APIRouter()
+
+
+def quota_response(exc: credits.QuotaExhausted) -> JSONResponse:
+    """The 429 both AI-guarded endpoints answer with once the allowance is spent."""
+    what = "il piano personalizzato di questo mese" if exc.kind == "plan" else "le modifiche AI di questa settimana"
+    body = schemas.QuotaErrorResponse(
+        kind=exc.kind,
+        resets_at=exc.resets_at,
+        message=f"Hai già usato {what}. I crediti si ricaricano il {exc.resets_at.date().strftime('%d/%m')}.",
+    )
+    return JSONResponse(status_code=429, content=body.model_dump(mode="json"))
+
+
+# ---- athlete data -------------------------------------------------------------------------
+
+
+@router.get("/profile/athlete", response_model=schemas.AthleteDataResponse)
+async def get_athlete(user_id: str = Depends(current_user_id)) -> schemas.AthleteDataResponse:
+    data = await run_in_threadpool(athlete.get_data, user_id)
+    return schemas.AthleteDataResponse(athlete=schemas.AthleteDataOut(**data) if data else None)
+
+
+@router.put("/profile/athlete", response_model=schemas.AthleteDataResponse)
+async def put_athlete(
+    payload: schemas.AthleteDataIn, user_id: str = Depends(current_user_id)
+) -> schemas.AthleteDataResponse:
+    saved = await run_in_threadpool(athlete.save_data, user_id, payload.model_dump())
+    return schemas.AthleteDataResponse(athlete=schemas.AthleteDataOut(**saved))
+
+
+# ---- settings -----------------------------------------------------------------------------
+
+
+@router.get("/settings", response_model=schemas.UserSettingsOut)
+async def get_settings(user_id: str = Depends(current_user_id)) -> schemas.UserSettingsOut:
+    return schemas.UserSettingsOut(**await run_in_threadpool(athlete.get_settings, user_id))
+
+
+@router.patch("/settings", response_model=schemas.UserSettingsOut)
+async def patch_settings(
+    payload: schemas.UserSettingsPatch, user_id: str = Depends(current_user_id)
+) -> schemas.UserSettingsOut:
+    patch = payload.model_dump(exclude_none=True)
+    return schemas.UserSettingsOut(**await run_in_threadpool(athlete.update_settings, user_id, patch))
+
+
+# ---- records and stats (read from the stored history, cached per activity version) ---------
+
+
+@router.get("/profile/records", response_model=schemas.PersonalRecordsResponse)
+async def get_records(user_id: str = Depends(current_user_id)) -> schemas.PersonalRecordsResponse:
+    def compute() -> schemas.PersonalRecordsResponse:
+        records = athlete.personal_records(user_id)
+        return schemas.PersonalRecordsResponse(
+            records={
+                key: schemas.PersonalRecordOut(**record.__dict__) if record else None
+                for key, record in records.items()
+            }
+        )
+
+    def cached() -> schemas.PersonalRecordsResponse:
+        return cache.get_or_call("profile:records", user_id, history.activities_version(user_id), TTL_PROFILE_LEVEL, compute)
+
+    return await run_in_threadpool(cached)
+
+
+@router.get("/profile/stats", response_model=schemas.ProfileStatsResponse)
+async def get_stats(user_id: str = Depends(current_user_id)) -> schemas.ProfileStatsResponse:
+    def compute() -> schemas.ProfileStatsResponse:
+        return schemas.ProfileStatsResponse(**athlete.profile_stats(user_id, datetime.now(credits.TZ).date()).__dict__)
+
+    def cached() -> schemas.ProfileStatsResponse:
+        key = (datetime.now(credits.TZ).date(), history.activities_version(user_id))
+        return cache.get_or_call("profile:stats", user_id, key, TTL_PROFILE_LEVEL, compute)
+
+    return await run_in_threadpool(cached)
+
+
+# ---- AI credits ---------------------------------------------------------------------------
+
+
+@router.get("/credits", response_model=schemas.CreditsResponse)
+async def get_credits(
+    user_id: str = Depends(current_user_id), email: str | None = Depends(current_user_email)
+) -> schemas.CreditsResponse:
+    return schemas.CreditsResponse(**await run_in_threadpool(credits.summary, user_id, email))
+
+
+# ---- account deletion ---------------------------------------------------------------------
+
+
+@router.delete(
+    "/account",
+    response_model=schemas.DeleteAccountResponse,
+    responses={409: {"model": schemas.AccountErrorResponse}, 422: {"model": schemas.AccountErrorResponse}},
+)
+async def delete_account(
+    payload: schemas.DeleteAccountRequest,
+    user_id: str = Depends(current_user_id),
+    email: str | None = Depends(current_user_email),
+) -> schemas.DeleteAccountResponse | JSONResponse:
+    try:
+        result = await run_in_threadpool(account.delete_account, user_id, email, payload.confirm)
+    except account.DeletionRefused as exc:
+        body = schemas.AccountErrorResponse(code=exc.code, category="validation_failed", message=str(exc))
+        return JSONResponse(status_code=exc.status, content=body.model_dump())
+    # Process-held state for this user: cached reads and a half-finished Garmin login.
+    # The rows are already gone; a failure here must not report the deletion as failed.
+    garmin_session.forget(user_id)
+    try:
+        cache.invalidate_user(user_id)
+    except Exception:  # noqa: BLE001
+        logger.info("cache invalidation after account deletion failed", exc_info=True)
+    return schemas.DeleteAccountResponse(**result)

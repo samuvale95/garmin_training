@@ -1,0 +1,2 @@
+# Lets the test deploy (user samu) restart only the Passo TEST services.
+samu ALL=(root) NOPASSWD: /usr/bin/systemctl restart passo-test-api passo-test-web

@@ -17,7 +17,7 @@ from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
-from .. import admins, checkin, db, garmin_push, history, interactions, move_check, plan_adaptation, plan_store, programs
+from .. import account, admins, athlete, checkin, credits, db, garmin_push, history, interactions, move_check, plan_adaptation, plan_store, programs
 from ..agents import store as agent_store
 from ..garmin_sync import GarminRateLimitError, GarminSyncError
 from ..parser import TrainingPlanValidationError
@@ -32,6 +32,7 @@ from .routes_coach import router as coach_router
 from .routes_garmin import router as garmin_router
 from .routes_history import router as history_router
 from .routes_profile import router as profile_router
+from .routes_account import router as account_router
 from .routes_nutrition import router as nutrition_router
 from .routes_plan import router as plan_router
 from .routes_programs import router as programs_router
@@ -139,6 +140,9 @@ def _ensure_schema() -> None:
     admins.ensure_schema()
     garmin_push.ensure_schema()
     cache_module.ensure_schema()
+    athlete.ensure_schema()
+    credits.ensure_schema()
+    account.ensure_schema()
     # Raw interaction events live 60 days; trimming at startup is enough for a one-person app.
     try:
         interactions.purge_old()
@@ -215,6 +219,7 @@ app.include_router(nutrition_router, tags=["nutrition"], dependencies=_auth_gate
 app.include_router(coach_router, tags=["coach"], dependencies=_auth_gate)
 app.include_router(history_router, tags=["history"], dependencies=_auth_gate)
 app.include_router(profile_router, tags=["profile"], dependencies=_auth_gate)
+app.include_router(account_router, tags=["account"], dependencies=_auth_gate)
 app.include_router(checkin_router, tags=["checkin"], dependencies=_auth_gate)
 app.include_router(summary_router, tags=["summary"], dependencies=_auth_gate)
 app.include_router(progress_router, tags=["progress"], dependencies=_auth_gate)

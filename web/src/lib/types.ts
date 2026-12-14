@@ -1269,6 +1269,35 @@ export interface WorkoutSegment {
   elevation_gain_m: number | null;
 }
 
+export interface RunLap {
+  index: number;
+  intensity: "active" | "rest" | "warmup" | "cooldown" | null;
+  distance_m: number | null;
+  duration_s: number;
+  avg_pace_sec: number | null;
+  avg_pace_formatted: string | null;
+  avg_hr: number | null;
+  max_hr: number | null;
+}
+
+export interface RunRepeat {
+  n: number;
+  distance_m: number | null;
+  duration_s: number;
+  avg_pace_sec: number | null;
+  avg_pace_formatted: string | null;
+  avg_hr: number | null;
+  recovery_s: number | null;
+  recovery_distance_m: number | null;
+}
+
+export interface HrZoneTime {
+  zone: number;
+  seconds: number;
+  low_bpm: number | null;
+  high_bpm: number | null;
+}
+
 export interface WorkoutAnalysis {
   activity_id: number;
   date: string;
@@ -1289,6 +1318,10 @@ export interface WorkoutAnalysis {
   vigilia_context: Record<string, unknown>;
   hr_reliability?: HrReliability | null;
   race_analysis?: RaceAnalysis | null;
+  /** Garmin laps / active intervals / real seconds per HR zone; null or absent when unavailable. */
+  laps?: RunLap[] | null;
+  repeats?: RunRepeat[] | null;
+  hr_time_in_zones?: HrZoneTime[] | null;
 }
 
 export interface HrReliability {
@@ -1355,4 +1388,125 @@ export interface RaceAnalysis {
     stops: { km: number; seconds: number }[]; stopped_s: number;
     fast_kms: number[]; slow_kms: number[]; hr_follows_pace: number | null;
   };
+}
+
+// ---- v2 profile: athlete data, settings, records, stats, account, AI credits (D9) -----------
+
+export type AthleteSex = "uomo" | "donna" | "non_dico";
+export type AthleteExperience = "iniziato" | "1_3_anni" | "3_piu";
+export type AthleteInjury = "caviglia_achille" | "ginocchio" | "polpaccio" | "anca_schiena" | "piede";
+
+/** `PUT /profile/athlete` body: the onboarding answers, replaced as a whole. Every field
+ * is optional; `runs_per_week` is 1-7, `birth_year` at least 10 years ago. */
+export interface AthleteDataInput {
+  birth_year?: number | null;
+  height_cm?: number | null;
+  weight_kg?: number | null;
+  sex?: AthleteSex | null;
+  experience?: AthleteExperience | null;
+  runs_per_week?: number | null;
+  injuries?: AthleteInjury[];
+}
+
+export interface AthleteData {
+  birth_year: number | null;
+  height_cm: number | null;
+  weight_kg: number | null;
+  sex: AthleteSex | null;
+  experience: AthleteExperience | null;
+  runs_per_week: number | null;
+  injuries: AthleteInjury[];
+  updated_at: string | null;
+}
+
+/** `GET/PUT /profile/athlete`. `athlete` is null until the onboarding was answered. */
+export interface AthleteDataResponse {
+  athlete: AthleteData | null;
+}
+
+export type UnitsSetting = "km" | "mi";
+export type ThemeSetting = "auto" | "carta" | "grafite" | "notte";
+
+export interface NotificationSettings {
+  reminder: boolean;
+  checkin: boolean;
+  weekly_summary: boolean;
+  plan_changes: boolean;
+  /** "HH:MM", 24h. */
+  reminder_time: string;
+}
+
+/** `GET /settings` (defaults when never saved). */
+export interface UserSettings {
+  units: UnitsSetting;
+  theme: ThemeSetting;
+  language: "it";
+  haptics: boolean;
+  notifications: NotificationSettings;
+}
+
+/** `PATCH /settings` body: only what changes; `notifications` merges per key. */
+export interface UserSettingsPatch {
+  units?: UnitsSetting;
+  theme?: ThemeSetting;
+  language?: "it";
+  haptics?: boolean;
+  notifications?: Partial<NotificationSettings>;
+}
+
+export type RecordDistance = "5k" | "10k" | "half" | "marathon";
+
+export interface PersonalRecord {
+  /** km: the run's recorded distance (the exact target for a best effort). */
+  distance: number;
+  time_s: number;
+  date: string;
+  activity_id: number;
+  /** `best_effort`: a split recorded by the source; `activity`: a whole run within ±3%. */
+  source: "best_effort" | "activity";
+}
+
+/** `GET /profile/records`. */
+export interface PersonalRecords {
+  records: Record<RecordDistance, PersonalRecord | null>;
+}
+
+/** `GET /profile/stats`: running only, calendar year; streak of ISO weeks with a run. */
+export interface ProfileStats {
+  year: number;
+  km: number;
+  runs: number;
+  streak_weeks: number;
+}
+
+export interface CreditBucket {
+  used: number;
+  limit: number;
+  resets_at: string;
+}
+
+/** `GET /credits`. `plan`: custom AI plans per calendar month; `edits`: AI session edits
+ * per ISO week. `unlimited` (admins): limits are shown but never enforced. */
+export interface Credits {
+  plan: CreditBucket;
+  edits: CreditBucket;
+  unlimited: boolean;
+}
+
+/** HTTP 429 body from `POST /plan/session-variant` (AI) and `POST /plan/drafts/{id}/generate`. */
+export interface QuotaErrorBody extends ApiErrorBody {
+  code: "quota_finita";
+  kind: "plan" | "edits";
+  resets_at: string;
+}
+
+/** `DELETE /account` body: the phrase must be exactly "ELIMINA". */
+export interface DeleteAccountRequest {
+  confirm: "ELIMINA";
+}
+
+export interface DeleteAccountResult {
+  deleted: boolean;
+  rows_deleted: number;
+  tables: string[];
 }

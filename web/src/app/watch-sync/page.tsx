@@ -1,182 +1,123 @@
 "use client";
-import { WatchIcon as ScreenSymbol } from "@/components/Icons";
 
-import { dis } from "@/lib/disabled";
-import { useEffect } from "react";
-import { useRouter } from "next/navigation";
-import { Illustration } from "@/components/Illustration";
-import { PrimaryButton, SlideUp, WordIn } from "@/components/motion/primitives";
-import { useMotionEnabled, useMountOnce } from "@/lib/motion";
-import { useRefreshServerData } from "@/lib/queries";
-import { lastSyncLabel, missingDataNote, useWatchSyncStatus } from "@/lib/watchSync";
+import { Suspense, useEffect, useRef } from "react";
+import { useRouter, useSearchParams } from "next/navigation";
+import { PushOkView, PushStage } from "@/components/v2/piano/WatchScreens";
+import { weekdayName } from "@/components/v2/piano/sessionInfo";
+import { useCancelSync, useGarminPushStatus, useGarminStatus, useInvalidateCalendarData, useRetryGarminPush, useSyncJobStatus } from "@/lib/queries";
+import { usePassoStore } from "@/lib/store";
+import { toDateKey } from "@/lib/sessionVisuals";
 import { useScreenReady } from "@/lib/useScreenReady";
 
-/** Garmin Connect Mobile's URL scheme. The watch -> cloud sync is the Garmin app's job
- * and only its job: there is no API to trigger it from here, so the whole screen exists
- * to hand the user over to it (spec, "Comportamento"). */
-const GARMIN_CONNECT_SCHEME = "gcm-ciq://";
-const STORE_IOS = "https://apps.apple.com/app/garmin-connect/id583446403";
-const STORE_ANDROID = "https://play.google.com/store/apps/details?id=com.garmin.android.apps.connectmobile";
-
-/** Opens the app, or the store if it isn't installed.
- *
- * A custom scheme gives no "it failed" event, so the fallback is a timer that only gets
- * to run if the page was never backgrounded -- being backgrounded *is* the success
- * signal. The elapsed-time check covers the other direction: a throttled timer that
- * finally fires on the way back from Garmin Connect must not bounce the user to a store
- * page for an app they clearly have. */
-function openGarminConnect(): void {
-  const store = /iPad|iPhone|iPod/.test(navigator.userAgent) ? STORE_IOS : STORE_ANDROID;
-  const startedAt = Date.now();
-  let timer = 0;
-
-  const stopFallback = () => {
-    if (document.visibilityState !== "hidden") return;
-    window.clearTimeout(timer);
-    document.removeEventListener("visibilitychange", stopFallback);
-  };
-
-  timer = window.setTimeout(() => {
-    document.removeEventListener("visibilitychange", stopFallback);
-    if (document.visibilityState === "visible" && Date.now() - startedAt < 2000) {
-      window.location.href = store;
-    }
-  }, 1200);
-
-  document.addEventListener("visibilitychange", stopFallback);
-  window.location.href = GARMIN_CONNECT_SCHEME;
+function firstDayLabel(dates: string[]): string | null {
+  const today = toDateKey(new Date());
+  const next = dates.filter((d) => d >= today).sort()[0];
+  if (!next) return null;
+  return next === today ? "oggi" : weekdayName(next);
 }
 
-/**
- * Screen 19 -- "L'orologio non ha ancora parlato".
- *
- * Stands in for Oggi and Come stai while the watch hasn't pushed to Garmin's cloud (see
- * useWatchSyncStatus). Deliberately cold -- azzurro + blu notte, no corallo anywhere --
- * so a glance tells it apart from the coral Home. It is seen often, and in the morning:
- * one title, one instruction, what's missing, and the way out.
- */
-export default function WatchSyncPage() {
+/** A write job started from /diff: real count from `/plan/sync/{job}`. */
+function JobProgress({ jobId }: { jobId: string }) {
   const router = useRouter();
-  const animate = useMountOnce("watch-sync");
-  const { reduced } = useMotionEnabled();
-  const watch = useWatchSyncStatus();
-  useScreenReady(watch.ready);
-  const { mutate: recheck, isPending: rechecking } = useRefreshServerData();
+  const { data: status, isError } = useSyncJobStatus(jobId);
+  const cancel = useCancelSync();
+  const addJobHistory = usePassoStore((s) => s.addJobHistory);
+  const invalidate = useInvalidateCalendarData();
+  const recorded = useRef(false);
+  useScreenReady(!!status || isError);
 
-  // The data arrived (here, or while the user was over in Garmin Connect): this screen
-  // has nothing left to say, so it gets out of the way on its own.
+  const finished = !!status && status.status !== "running";
   useEffect(() => {
-    if (watch.ready && !watch.blocking) router.replace("/today");
-  }, [watch.ready, watch.blocking, router]);
+    if (!status || !finished || recorded.current) return;
+    recorded.current = true;
+    invalidate();
+    addJobHistory({
+      jobId: status.job_id,
+      finishedAt: new Date().toISOString(),
+      total: status.total,
+      succeeded: status.items.filter((i) => i.status === "ok").length,
+      failed: status.items.filter((i) => i.status === "failed").length,
+      items: status.items,
+      durationMs: null,
+    });
+    if (status.failure_category === "rate_limited" || status.failure_category === "auth_failed") router.replace("/rate-limit");
+  }, [status, finished, addJobHistory, invalidate, router]);
 
-  // Coming back to the app is the whole point of the CTA, so re-ask on the way back
-  // rather than making the user press "ricontrolla" for the thing they just did.
-  useEffect(() => {
-    const onVisibilityChange = () => {
-      if (document.visibilityState === "visible") recheck();
-    };
-    document.addEventListener("visibilitychange", onVisibilityChange);
-    return () => document.removeEventListener("visibilitychange", onVisibilityChange);
-  }, [recheck]);
+  if (finished && status) {
+    const ok = status.items.filter((i) => i.status === "ok");
+    return <PushOkView written={ok.length} failed={status.items.filter((i) => i.status === "failed").length} firstDay={firstDayLabel(ok.map((i) => i.date))} onRetry={() => router.replace("/diff")} />;
+  }
 
-  const note = missingDataNote(watch.missing);
-
+  const items = status?.items ?? [];
+  const adds = items.filter((i) => i.kind === "create").length;
+  const changes = items.filter((i) => i.kind === "replace").length;
+  const steps = [adds ? `Aggiungo ${adds} ${adds === 1 ? "seduta" : "sedute"}` : null, changes ? `Cambio ${changes} ${changes === 1 ? "seduta" : "sedute"}` : null].filter((x): x is string => !!x);
+  const current = items[status?.completed ?? 0];
+  const step = current && current.kind === "replace" && adds ? 1 : 0;
   return (
-    <div className="detail stack" style={{ minHeight: "100dvh", paddingTop: 18, paddingBottom: 24 }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-        <span
-          aria-hidden="true"
-          className={reduced ? undefined : "anim-dot-pulse"}
-          style={{ width: 8, height: 8, borderRadius: "50%", background: "var(--info-stroke)", flex: "none" }}
-        />
-        <span
-          style={{ font: "600 12px var(--font-sans)", color: "var(--ink-2)" }}
-          aria-live="polite"
-        >
-          {rechecking ? "controllo in corso" : "in attesa dell'orologio"}
-        </span>
-      </div>
+    <PushStage
+      steps={steps.length ? steps : ["Confronto con il calendario"]}
+      step={step}
+      progress={status && status.total > 0 ? status.completed / status.total : null}
+      onStop={() => !cancel.isPending && cancel.mutate(jobId)}
+      stopping={cancel.isPending || status?.cancel_requested}
+      onClose={() => router.push("/week")}
+    />
+  );
+}
 
-      {/* Two forced lines, not a wrapped paragraph: the break is part of the setting. */}
-      <h1 className="page-title" style={{ margin: 0, fontSize: 32, lineHeight: 1.06 }}>
-        <ScreenSymbol className="heading-symbol" aria-hidden="true" />
-        <WordIn active={animate}>
-          L&apos;orologio non
-        </WordIn>
-        <WordIn active={animate} delayMs={80}>
-          ha ancora parlato
-        </WordIn>
-      </h1>
+/** The automatic push after a plan change (`/garmin/push/status`). */
+function AutoPush() {
+  const router = useRouter();
+  const push = useGarminPushStatus();
+  const garmin = useGarminStatus();
+  const retry = useRetryGarminPush();
+  useScreenReady(!!push.data || push.isError);
+  const data = push.data;
+  const writing = data?.sessions.filter((x) => !x.removing) ?? [];
+  const removing = data?.sessions.filter((x) => x.removing) ?? [];
+  const pending = data ? data.counts.pending : 0;
+  const done = !!data && !data.running && pending === 0;
 
-      <SlideUp
-        active={animate}
-        delayMs={100}
-        as="p"
-        className="page-sub font-serif-italic"
-        style={{ maxWidth: "36ch", margin: 0 }}
-      >
-        Apri Garmin Connect con l&apos;orologio al polso: venti secondi e torno a dirti come stai.
-      </SlideUp>
+  useEffect(() => {
+    if (!done && garmin.data?.cooldown_active) router.replace("/rate-limit");
+  }, [done, garmin.data?.cooldown_active, router]);
 
-      <SlideUp
-        active={animate}
-        delayMs={180}
-        className="card"
-        style={{
-          background: "var(--info-soft)",
-          color: "var(--info-ink)",
-          borderRadius: "var(--radius-hero)",
-          padding: 20,
-          display: "flex",
-          flexWrap: "wrap",
-          alignItems: "center",
-          justifyContent: "space-between",
-          gap: 16,
-          overflow: "hidden",
-        }}
-      >
-        <div style={{ flex: "1 1 180px", minWidth: 0 }}>
-          <p style={{ font: "600 12px var(--font-sans)", color: "var(--info-ink)", margin: 0 }}>
-            ultimo sync
-          </p>
-          <p style={{ font: "600 22px/1.1 var(--font-sans)", letterSpacing: "-.02em", margin: "4px 0 0" }}>
-            {watch.ready ? lastSyncLabel(watch.lastSyncedAt) : "—"}
-          </p>
-          {note && (
-            <p style={{ font: "500 13px/1.5 var(--font-sans)", color: "var(--info-ink)", margin: "10px 0 0" }}>{note}</p>
-          )}
-        </div>
-        <div style={{ flex: "0 0 auto", marginLeft: "auto" }}>
-          <Illustration name="sync" width={168} height={168} position="relative" active={animate} delayMs={600} />
-        </div>
-      </SlideUp>
+  if (done || push.isError) {
+    const ok = writing.filter((x) => x.status === "ok");
+    return (
+      <PushOkView
+        written={ok.length}
+        failed={data?.counts.failed ?? 0}
+        firstDay={firstDayLabel(ok.map((x) => x.date))}
+        onRetry={() => retry.mutate()}
+      />
+    );
+  }
 
-      <div style={{ flex: 1 }} />
+  const total = data?.sessions.length ?? 0;
+  const steps = [`Scrivo ${writing.length} ${writing.length === 1 ? "seduta" : "sedute"}`, ...(removing.length ? [`Tolgo ${removing.length} ${removing.length === 1 ? "vecchia seduta" : "vecchie sedute"}`] : [])];
+  const writingLeft = writing.some((x) => x.status === "pending");
+  return (
+    <PushStage
+      steps={data ? steps : ["Confronto con il calendario"]}
+      step={writingLeft ? 0 : Math.min(1, steps.length - 1)}
+      progress={data && total > 0 ? (data.counts.ok + data.counts.failed) / total : null}
+      onClose={() => router.push("/week")}
+    />
+  );
+}
 
-      <div className="stack" style={{ paddingTop: 8 }}>
-        <SlideUp active={animate} delayMs={400}>
-          <PrimaryButton data-track="watch-sync.opengarminconnect"
-            onClick={openGarminConnect}
-            background="color-mix(in srgb, var(--info-ink) 72%, var(--info-soft))"
-            fillColor="var(--info-ink)"
-            textColor="var(--info-inverse)"
-          >
-            Apri Garmin Connect
-          </PrimaryButton>
-        </SlideUp>
-        {/* No toast when the answer is still "nothing": the screen simply stays, and the
-            "ultimo sync" value updates only if it actually changed. */}
-        <button data-track="watch-sync.recheck"
-          type="button"
-          onClick={() => recheck()}
-          {...dis(rechecking, "in_caricamento")}
-          className="btn"
-          data-variant="quiet"
-          data-block
-        >
-          Ho già sincronizzato, ricontrolla
-        </button>
-      </div>
-    </div>
+function Content() {
+  const job = useSearchParams().get("job");
+  return job ? <JobProgress jobId={job} /> : <AutoPush />;
+}
+
+/** `invio_progress` → `invio_ok`: writing the plan to the watch calendar. */
+export default function WatchSyncPage() {
+  return (
+    <Suspense fallback={null}>
+      <Content />
+    </Suspense>
   );
 }

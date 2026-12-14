@@ -5,7 +5,9 @@ import { usePathname } from "next/navigation";
 import { useMotionEnabled } from "@/lib/motion";
 import { isBareRoute } from "@/lib/navigation";
 import { MoveWarningSheet } from "@/components/MoveWarningSheet";
-import { OfflineBanner } from "@/components/OfflineBanner";
+import { SettingsSync } from "@/components/v2/profile/SettingsSync";
+import { OfflineBanner } from "@/components/v2/OfflineBanner";
+import { ToastProvider } from "@/components/v2/Toast";
 import { InstallPrompt } from "@/components/InstallPrompt";
 import { RouteTransition } from "@/components/motion/RouteTransition";
 import { TrackerProvider } from "@/components/TrackerProvider";
@@ -19,17 +21,22 @@ export function AppShell({ children }: { children: ReactNode }) {
   const bare = isBareRoute(pathname);
   return (
     <div className="app-shell" data-chrome={bare ? "bare" : "frame"} data-motion={reduced ? "reduced" : undefined}>
-      <OfflineBanner />
-      <TrackerProvider />
-      {bare ? (
-        <RouteTransition>{children}</RouteTransition>
-      ) : (
-        <Workspace>
+      <ToastProvider>
+        <div className="ui-offline-slot">
+          <OfflineBanner />
+        </div>
+        <SettingsSync />
+        <TrackerProvider />
+        {bare ? (
           <RouteTransition>{children}</RouteTransition>
-        </Workspace>
-      )}
-      <MoveWarningSheet />
-      <InstallPrompt />
+        ) : (
+          <Workspace>
+            <RouteTransition>{children}</RouteTransition>
+          </Workspace>
+        )}
+        <MoveWarningSheet />
+        <InstallPrompt />
+      </ToastProvider>
     </div>
   );
 }

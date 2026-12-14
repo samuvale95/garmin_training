@@ -7,9 +7,11 @@ from fastapi.responses import JSONResponse
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, ConfigDict, Field
 
-from .. import programs
-from .auth import current_user_id
+from .. import credits, programs
+from . import schemas
+from .auth import current_user_email, current_user_id
 from .cache import invalidate_calendar
+from .routes_account import quota_response
 
 router=APIRouter()
 
@@ -132,11 +134,35 @@ async def validate_draft(draft_id: str,payload: Revision,user_id: str=Depends(cu
     return await call(programs.validate_draft,user_id,draft_id,payload.expected_revision)
 
 
-@router.post("/plan/drafts/{draft_id}/generate",status_code=202)
-async def generate_draft(draft_id: str,payload: Revision,background_tasks: BackgroundTasks,user_id: str=Depends(current_user_id)):
-    result=await call(programs.begin_generation,user_id,draft_id,payload.expected_revision)
-    if isinstance(result,JSONResponse): return result
-    background_tasks.add_task(programs.generate_draft,user_id,draft_id,result["job_token"])
+def _generate_and_charge(user_id: str, draft_id: str, job_token: str, reservation: credits.Reservation) -> None:
+    """The background generation, then the credit: spent only when the model wrote a plan
+    that was saved; given back when it failed or the rules had to write it instead."""
+    written_by=None
+    try:
+        written_by=programs.generate_draft(user_id,draft_id,job_token)
+    finally:
+        credits.settle(reservation,written_by=="ai")
+
+
+@router.post("/plan/drafts/{draft_id}/generate",status_code=202,
+             responses={429:{"model":schemas.QuotaErrorResponse}})
+async def generate_draft(draft_id: str,payload: Revision,background_tasks: BackgroundTasks,
+                         user_id: str=Depends(current_user_id),email: str | None=Depends(current_user_email)):
+    # The custom AI plan allowance (1 per calendar month), reserved before the job starts so
+    # two drafts generated at once cannot both pass the check.
+    try:
+        reservation=await run_in_threadpool(credits.reserve_for,user_id,email,"plan")
+    except credits.QuotaExhausted as exc:
+        return quota_response(exc)
+    try:
+        result=await call(programs.begin_generation,user_id,draft_id,payload.expected_revision)
+    except Exception:
+        await run_in_threadpool(credits.settle,reservation,False)
+        raise
+    if isinstance(result,JSONResponse):
+        await run_in_threadpool(credits.settle,reservation,False)
+        return result
+    background_tasks.add_task(_generate_and_charge,user_id,draft_id,result["job_token"],reservation)
     return result
 
 

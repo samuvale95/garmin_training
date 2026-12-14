@@ -284,6 +284,51 @@ def _days_remaining(expires_at: datetime | None) -> int | None:
     return max(0, int(delta.total_seconds() // 86400))
 
 
+def garmin_readonly() -> bool:
+    """Test instances set PASSO_GARMIN_READONLY=1: they read the real account but never
+    write to it, so a test plan cannot land on (or delete from) the athlete's watch."""
+    return os.environ.get("PASSO_GARMIN_READONLY", "").strip().lower() in {"1", "true", "yes"}
+
+
+_WRITE_PREFIXES = ("add_", "set_", "delete_", "upload_", "create_", "update_", "remove_", "schedule_", "unschedule_", "request_")
+
+
+class _ReadOnlyGarmin:
+    """Wraps a logged-in Garmin client: reads pass through, writes are simulated with
+    the same response shape the callers read (`workoutId`, `workoutScheduleId`)."""
+
+    _next_fake_id = 9_000_000_000
+
+    def __init__(self, inner: Garmin) -> None:
+        self._inner = inner
+
+    @classmethod
+    def _fake_id(cls) -> int:
+        cls._next_fake_id += 1
+        return cls._next_fake_id
+
+    def connectapi(self, path: str, method: str = "GET", **kwargs):
+        if method.upper() != "GET":
+            logger.info("garmin read-only: skipped %s %s", method, path)
+            return {}
+        return self._inner.connectapi(path, method=method, **kwargs)
+
+    def __getattr__(self, name: str):
+        attr = getattr(self._inner, name)
+        if not (callable(attr) and name.startswith(_WRITE_PREFIXES)):
+            return attr
+
+        def simulated(*args, **kwargs):
+            logger.info("garmin read-only: simulated %s", name)
+            if name == "upload_workout":
+                return {"workoutId": self._fake_id()}
+            if name == "schedule_workout":
+                return {"workoutScheduleId": self._fake_id()}
+            return {}
+
+        return simulated
+
+
 class GarminSync:
     """Thin wrapper around `garminconnect.Garmin` for training-plan import/export."""
 
@@ -750,6 +795,8 @@ class GarminSync:
     def client(self) -> Garmin:
         if self._client is None:
             raise GarminSyncError("Not logged in - call login() first")
+        if garmin_readonly():
+            return _ReadOnlyGarmin(self._client)  # type: ignore[return-value]
         return self._client
 
     # ---- workout creation & scheduling -------------------------------------------------

@@ -94,6 +94,10 @@ class WorkoutAnalysisResult:
     hr_reliability: dict[str, Any] | None = None
     # `race_analysis.analyze` for runs long enough to have one.
     race_analysis: dict[str, Any] | None = None
+    # Garmin laps / repeats / real HR-zone seconds (`run_laps`); None when unavailable.
+    laps: list[dict[str, Any]] | None = None
+    repeats: list[dict[str, Any]] | None = None
+    hr_time_in_zones: list[dict[str, Any]] | None = None
 
 
 def format_pace(sec_per_km: int | float | None) -> str:

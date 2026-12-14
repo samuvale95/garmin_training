@@ -1,0 +1,20 @@
+/** Mock-up ids with an Oggi fixture (W1-O). */
+export const OGGI_FIXTURE_IDS = [
+  "oggi_pre",
+  "oggi_low",
+  "fasi",
+  "garmin_stato",
+  "sposta",
+  "adatta",
+  "quota_finita",
+  "cibo",
+  "sync",
+  "oggi_post",
+  "oggi_fatto",
+  "checkin",
+  "checkin_dolore",
+  "festa",
+  "pasto",
+  "diario",
+  "riposo",
+] as const;
