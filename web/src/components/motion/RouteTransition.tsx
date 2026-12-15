@@ -1,16 +1,13 @@
 "use client";
 
-import { motion } from "framer-motion";
-import { type ReactNode } from "react";
+import { useLayoutEffect, useRef, type ReactNode } from "react";
 import { usePathname } from "next/navigation";
-import { DUR, EASE_ARRAY, useMotionEnabled } from "@/lib/motion";
+import { useMotionEnabled } from "@/lib/motion";
 
 // Screens 04, 05, 14 -- the "still zone" (MOTION.md §1.4/§3.2): navigating into them is
 // a pure cross-fade, never a directional push.
 const STILL_ZONE_PATHS = ["/diff", "/confirm-deletions", "/rate-limit"];
 
-// Oggi / Settimana / Corpo -- the three routes that share the (tabs) layout and its
-// TabBar. Switching between them is a cross-fade + slight rise, never a directional push.
 const TAB_GROUP_PATHS = ["/today", "/week", "/week/programs", "/week/goals", "/forma", "/forma/corse"];
 
 /** Shared key for the three tabs -- see `routeKey`. */
@@ -34,37 +31,33 @@ function routeKey(pathname: string): string {
   return isTabRoute(pathname) ? TAB_GROUP_KEY : pathname;
 }
 
-/**
- * Root-level page transition with fluid spring physics.
- * Animates screen changes across the entire app smoothly on GPU compositing.
- */
+/** Keep the layout mounted across navigation. A short fade avoids translating
+ * fixed controls and leaves the incoming screen readable even on slow devices. */
 export function RouteTransition({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const { reduced } = useMotionEnabled();
-  const stillZone = isStillZoneRoute(pathname);
   const key = routeKey(pathname);
+  const previous = useRef(key);
+  const container = useRef<HTMLDivElement>(null);
 
-  if (reduced) {
-    return <div data-still={stillZone ? "true" : undefined}>{children}</div>;
-  }
+  useLayoutEffect(() => {
+    const changed = previous.current !== key;
+    previous.current = key;
+    if (!changed || reduced) return;
+    const animation = container.current?.animate(
+      [{ opacity: 0.76 }, { opacity: 1 }],
+      { duration: 150, easing: "ease-out" },
+    );
+    return () => animation?.cancel();
+  }, [key, reduced]);
 
   return (
-    <motion.div
-      key={key}
-      // D6 screen push: 280ms, strong ease-out, enters from the right (mock-up `.vin`).
-      initial={stillZone ? { opacity: 0 } : { opacity: 0, x: 24 }}
-      animate={{ opacity: 1, x: 0 }}
-      transition={{ duration: DUR.screen / 1000, ease: EASE_ARRAY.out }}
-      data-still={stillZone ? "true" : undefined}
-      style={{
-        width: "100%",
-        minHeight: "100%",
-        display: "flex",
-        flexDirection: "column",
-        flex: 1,
-      }}
+    <div
+      ref={container}
+      data-still={isStillZoneRoute(pathname) || undefined}
+      style={{ width: "100%", minHeight: "100%", display: "flex", flexDirection: "column", flex: 1 }}
     >
       {children}
-    </motion.div>
+    </div>
   );
 }

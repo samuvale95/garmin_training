@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { motion, useDragControls } from "framer-motion";
 import { Card, Icon, IconButton, ScreenHeader, Skeleton, WorkoutGlyph } from "@/components/v2";
-import { usePrefersReducedMotion } from "@/lib/motion";
+import { useMotionEnabled } from "@/lib/motion";
 import { tick, warn as hapticWarn, confirm as hapticConfirm } from "@/lib/haptics";
 import { Ring } from "./bits";
 import s from "./piano.module.css";
@@ -135,7 +135,8 @@ export function PianoView(props: PianoViewProps) {
     onMove(id, from, to);
   }
 
-  const listClass = direction !== 0 ? s.weekIn : undefined;
+  const { reduced } = useMotionEnabled();
+  const listClass = !reduced && direction !== 0 ? `${s.weekList} ${s.weekIn}` : s.weekList;
 
   return (
     <div className={s.screen}>
@@ -152,29 +153,27 @@ export function PianoView(props: PianoViewProps) {
       {empty ?? (
         <>
           <Card>
+            <div className={s.weekNav}>
+              <IconButton icon="back" label="Settimana prima" tone="track" size={18} onClick={onPrev} data-track="week.prev" />
+              <b aria-live="polite">{range}</b>
+              <IconButton icon="chev" label="Settimana dopo" tone="track" size={18} onClick={onNext} data-track="week.next" />
+            </div>
             <div className={s.weekCard}>
-              <Ring pct={pct} sub="% km" label={`${pct}% dei km della settimana`} />
               <div className={s.weekMain}>
-                <div className={s.weekNav}>
-                  <IconButton icon="back" label="Settimana prima" tone="track" size={18} onClick={onPrev} data-track="week.prev" />
-                  <b aria-live="polite">{range}</b>
-                  <IconButton icon="chev" label="Settimana dopo" tone="track" size={18} onClick={onNext} data-track="week.next" />
-                </div>
                 <div className={s.km}>
                   {fmt(kmDone)} <small>/ {fmt(kmPlanned)} km</small>
                 </div>
-                <div className={s.split}>
-                  <span className={s.tiny} style={{ margin: 0 }}>
-                    {sessionsDone} di {sessionsTotal} {sessionsTotal === 1 ? "seduta fatta" : "sedute fatte"}
-                  </span>
-                  {onToday && (
-                    <button type="button" className="ui-btn" data-variant="ghost" data-inline style={{ minHeight: 44, padding: "0 4px", fontSize: 14 }} onClick={onToday} data-track="week.today">
-                      Questa settimana
-                    </button>
-                  )}
+                <div className={s.tiny}>
+                  {sessionsDone} di {sessionsTotal} {sessionsTotal === 1 ? "seduta fatta" : "sedute fatte"}
                 </div>
               </div>
+              <Ring pct={pct} sub="% km" label={`${pct}% dei km della settimana`} />
             </div>
+            {onToday && (
+              <button type="button" className="ui-btn" data-variant="ghost" onClick={onToday} data-track="week.today">
+                Questa settimana
+              </button>
+            )}
           </Card>
 
           {error && (
@@ -184,7 +183,7 @@ export function PianoView(props: PianoViewProps) {
           )}
 
           {days == null ? (
-            <Card variant="list" aria-label="Caricamento della settimana">
+            <Card variant="list" className={s.weekList} aria-label="Caricamento della settimana">
               {Array.from({ length: 7 }, (_, i) => (
                 <div key={i} className={s.dayRow}>
                   <Skeleton width={34} height={36} />
@@ -204,7 +203,9 @@ export function PianoView(props: PianoViewProps) {
                         key={day.key}
                         role="group"
                         aria-label={`${day.weekday} ${day.day}`}
+                        aria-current={day.isToday ? "date" : undefined}
                         className={isDrop ? s.dropTarget : undefined}
+                        data-today={day.isToday || undefined}
                         ref={(el) => {
                           if (el) groupRefs.current.set(day.key, el);
                           else groupRefs.current.delete(day.key);
@@ -256,8 +257,8 @@ export function PianoView(props: PianoViewProps) {
 
 function DayRowBody({ day, item, first }: { day: WeekDay; item: DayItem | null; first: boolean }) {
   const today = day.isToday && first;
-  const cls = today ? `${s.dayRow} ${s.today}` : s.dayRow;
-  const status = item ? STATUS_TEXT[item.status] ?? item.value : "";
+  const cls = item ? s.dayRow : `${s.dayRow} ${s.restDay}`;
+  const status = item ? [STATUS_TEXT[item.status], item.value].filter(Boolean).join(" · ") : "";
   const inner = (
     <>
       <span className={s.dn} aria-hidden={!first || undefined}>
@@ -274,6 +275,7 @@ function DayRowBody({ day, item, first }: { day: WeekDay; item: DayItem | null; 
         {status && <small className={item?.status === "saltata" ? s.warnText : undefined}>{status}</small>}
       </span>
       <span className={`${s.st} ${item?.status === "fatta" ? s.stDone : item?.status === "saltata" ? s.stMissed : ""}`} aria-hidden="true">
+        {item?.href && item.status !== "fatta" && item.status !== "saltata" && <Icon name="chev" size={16} />}
         {item?.status === "fatta" && <Icon name="check" size={18} />}
         {item?.status === "saltata" && <Icon name="sync" size={18} />}
       </span>
@@ -295,7 +297,7 @@ const SLOP_PX = 8;
 /** A day row that a press-and-hold lifts and carries to another day. A scroll that starts
  * on the row cancels the press (8px slop), the click after a drop is swallowed. */
 function DraggableRow({ day, item, first, onLift, onDragOver, onDrop }: { day: WeekDay; item: DayItem; first: boolean; onLift: (on: boolean) => void; onDragOver: (x: number, y: number) => void; onDrop: (x: number, y: number, el: Element | null) => void }) {
-  const reduced = usePrefersReducedMotion();
+  const { reduced } = useMotionEnabled();
   const controls = useDragControls();
   const [phase, setPhase] = useState<"idle" | "pressing" | "dragging">("idle");
   const timer = useRef<number | null>(null);

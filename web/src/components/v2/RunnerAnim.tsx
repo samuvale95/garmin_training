@@ -1,15 +1,14 @@
 "use client";
 
 import { useEffect, useRef, type CSSProperties } from "react";
-import { usePrefersReducedMotion } from "@/lib/motion";
+import { useMotionEnabled } from "@/lib/motion";
 
-export type RunnerKind = "run" | "walk" | "idle";
+export type RunnerKind = "run" | "walk" | "idle" | "stretch" | "celebrate" | "laces" | "drink" | "finish" | "recover";
 
 /** Sprite strips in public/anim (D5): frame count, loop duration (s), ground speed (px/s),
  * still = frame shown under reduced motion, pp = ping-pong (play forward then back).
- * Frames are 393×521, one shared box and ground line. The character is the Omni "prop_4"
- * brush-pen runner (ponytail, cap, tank top, cuffed joggers); run/walk loops come from
- * 24 fps clips, idle is the whole 3 s clip (every 2nd frame) played ping-pong. */
+ * Frames are 393×521. The original locomotion strips share a ground line.
+ * The six Oggi gestures are rendered by scripts/render_runner.py at 12 fps. */
 export const ANIM: Record<RunnerKind, { n: number; d: number; sp: number; still: number; pp?: boolean }> = {
   // d = (playback length) × whole 60Hz ticks per frame, so frames hold evenly:
   // run 28 × 2 ticks (30 fps, a touch faster than the 24 fps source) = 0.9333 s;
@@ -19,6 +18,12 @@ export const ANIM: Record<RunnerKind, { n: number; d: number; sp: number; still:
   run: { n: 28, d: 28 * (2 / 60), sp: 733, still: 5 },
   walk: { n: 30, d: 30 * (3 / 60), sp: 236, still: 7 },
   idle: { n: 36, d: 70 * (5 / 60), sp: 0, still: 0, pp: true },
+  stretch: { n: 30, d: 2.5, sp: 0, still: 12 },
+  celebrate: { n: 24, d: 2, sp: 0, still: 10 },
+  laces: { n: 30, d: 2.5, sp: 0, still: 12 },
+  drink: { n: 30, d: 2.5, sp: 0, still: 15 },
+  finish: { n: 30, d: 2.5, sp: 0, still: 13 },
+  recover: { n: 24, d: 2, sp: 0, still: 5 },
 };
 
 const GROUND_PERIOD = 120;
@@ -48,14 +53,22 @@ function subscribe(f: Frame): () => void {
   ensureRunning();
   return () => {
     subscribers.delete(f);
+    if (subscribers.size === 0 && rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = 0;
+    }
   };
+}
+
+function framePosition(frame: number, count: number): string {
+  return `${(frame / (count - 1)) * 100}% 0`;
 }
 
 export interface RunnerAnimProps {
   kind?: RunnerKind;
   /** CSS width; height follows the 393:521 frame. Default 100%. */
   width?: number | string;
-  /** Dashed ground scrolling under the feet (not for `idle`). */
+  /** Dashed ground scrolling under the feet for run and walk. */
   ground?: boolean;
   /** Offset shadow copy; painted only on carta (D5). */
   shadow?: boolean;
@@ -69,25 +82,26 @@ export interface RunnerAnimProps {
  * stepped by the shared rAF loop only while on screen and the tab is visible. Reduced
  * motion: the kind's `still` frame, ground still. */
 export function RunnerAnim({ kind = "run", width = "100%", ground = true, shadow = false, label, className, style }: RunnerAnimProps) {
-  const reduced = usePrefersReducedMotion();
+  const { reduced } = useMotionEnabled();
   const rootRef = useRef<HTMLSpanElement>(null);
   const maskRefs = useRef<(HTMLElement | null)[]>([]);
   const groundRef = useRef<HTMLElement>(null);
   const spec = ANIM[kind];
   const hasGround = ground && spec.sp > 0;
+  const firstFrame = reduced || spec.sp === 0 ? spec.still : 0;
 
   useEffect(() => {
     const root = rootRef.current;
     if (!root) return;
     const setFrame = (f: number) => {
-      const pos = `${(f / (spec.n - 1)) * 100}% 0`;
+      const pos = framePosition(f, spec.n);
       maskRefs.current.forEach((m) => {
         if (!m) return;
         m.style.maskPosition = pos;
         m.style.setProperty("-webkit-mask-position", pos);
       });
     };
-    if (reduced) {
+    if (reduced || typeof IntersectionObserver === "undefined") {
       setFrame(spec.still);
       if (groundRef.current) groundRef.current.style.transform = "";
       return;
@@ -99,7 +113,7 @@ export function RunnerAnim({ kind = "run", width = "100%", ground = true, shadow
       t0 ??= ts;
       const t = Math.round(((ts - t0) / 1000) * 60) / 60; // snap to 60Hz ticks: no uneven frame holds
       const steps = spec.pp ? 2 * spec.n - 2 : spec.n;
-      const k = Math.floor(((t % spec.d) / spec.d) * steps + 1e-6);
+      const k = (firstFrame + Math.floor((t / spec.d) * steps + 1e-6)) % steps;
       const f = k < spec.n ? k : steps - k;
       if (f !== last) {
         last = f;
@@ -120,9 +134,15 @@ export function RunnerAnim({ kind = "run", width = "100%", ground = true, shadow
       io.disconnect();
       unsubscribe?.();
     };
-  }, [reduced, spec]);
+  }, [firstFrame, reduced, spec]);
 
-  const maskStyle = { ["--strip" as string]: `url(/anim/${kind}.png)`, ["--frames" as string]: `${spec.n * 100}%` } as CSSProperties;
+  const position = framePosition(firstFrame, spec.n);
+  const maskStyle = {
+    "--strip": `url(/anim/${kind}.png)`,
+    "--frames": `${spec.n * 100}%`,
+    maskPosition: position,
+    WebkitMaskPosition: position,
+  } as CSSProperties;
   return (
     <span
       ref={rootRef}
@@ -133,8 +153,8 @@ export function RunnerAnim({ kind = "run", width = "100%", ground = true, shadow
       aria-label={label}
       aria-hidden={label ? undefined : true}
     >
-      {shadow && <i className="ui-anim-m ui-anim-sh" style={maskStyle} ref={(el) => { maskRefs.current[0] = el; }} />}
-      <i className="ui-anim-m" style={maskStyle} ref={(el) => { maskRefs.current[1] = el; }} />
+      {shadow && <i key={`${kind}-shadow`} className="ui-anim-m ui-anim-sh" style={maskStyle} ref={(el) => { maskRefs.current[0] = el; }} />}
+      <i key={kind} className="ui-anim-m" style={maskStyle} ref={(el) => { maskRefs.current[1] = el; }} />
       {hasGround && (
         <span className="ui-anim-gd">
           <i ref={groundRef} />

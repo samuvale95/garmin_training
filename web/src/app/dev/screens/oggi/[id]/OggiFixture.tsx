@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { DiarioScreen, FestaScreen, PastoScreen } from "@/components/v2/oggi/Cibo";
 import { ArrivalStage } from "@/components/v2/oggi/Pull";
 import { TodayScreen } from "@/components/v2/oggi/TodayScreen";
@@ -111,8 +112,12 @@ const POST_ROWS = [
 
 const CHECKIN: CheckIn = { date: DATE, effort: "giusta", body: "bene", pain_area: null };
 
-function vmFor(id: string): TodayVM {
+// Preview variants use the registered oggi_pre and oggi_post routes.
+function vmFor(id: string, state: string | null): TodayVM {
+  const postVariant = id === "oggi_post" ? state : null;
   switch (id) {
+    case "oggi_pre":
+      return state === "completed" ? { ...BASE, session: { ...SESSION, done: true } } : BASE;
     case "oggi_low":
       return {
         ...BASE,
@@ -130,12 +135,12 @@ function vmFor(id: string): TodayVM {
           context: "Soglia 3×2 km, alle 7:40",
           verdict: "Centrata",
           verdictText: "Tre ripetute dentro la fascia, recuperi giusti.",
-          ring: 94,
+          ring: postVariant === "unplanned" || postVariant === "loading" ? null : 94,
           ringSub: "del piano",
           pace: { values: PACE, avg: "4:37", band: [285, 275], minutes: 58 },
-          checkin: id === "oggi_fatto" ? CHECKIN : null,
+          checkin: id === "oggi_fatto" ? CHECKIN : postVariant === "tired" ? { ...CHECKIN, body: "stanco", effort: "dura" } : null,
           href: "/session/fx-soglia",
-          loading: false,
+          loading: postVariant === "loading",
         },
         weekDone: id === "oggi_fatto" ? { done: 5, planned: 5, minutes: 262 } : null,
         rows: POST_ROWS,
@@ -193,6 +198,15 @@ const ENTRY: FoodEntry = {
 const wait = <T,>(v: T) => new Promise<T>((r) => setTimeout(() => r(v), 300));
 
 export function OggiFixture({ id }: { id: string }) {
+  return (
+    <Suspense>
+      <Fixture id={id} />
+    </Suspense>
+  );
+}
+
+function Fixture({ id }: { id: string }) {
+  const state = useSearchParams().get("state");
   useScreenReady(true);
   const [sheet, setSheet] = useState<SheetId | null>(SHEET_FOR[id] ?? null);
 
@@ -232,7 +246,7 @@ export function OggiFixture({ id }: { id: string }) {
       />
     );
 
-  const vm = vmFor(id);
+  const vm = vmFor(id, state);
   const trained = vm.mode === "post";
   return (
     <>

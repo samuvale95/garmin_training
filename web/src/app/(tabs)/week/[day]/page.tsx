@@ -5,12 +5,12 @@ import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { EmptyState, Button, Skeleton } from "@/components/v2";
 import { DayDetailView, MissedView, MoveSheet } from "@/components/v2/piano/DayScreens";
 import { useMoveFlow, type MoveTarget } from "@/components/v2/piano/useMoveFlow";
-import { dayTitle, planWeekLabel, finalPace, heroLines, sessionSegments, weekdayName } from "@/components/v2/piano/sessionInfo";
+import { dayTitle, planWeekLabel, finalPace, heroLines, sessionDetailMetrics, sessionPhases, sessionSegments, weekdayName } from "@/components/v2/piano/sessionInfo";
 import { matchPlannedActivities } from "@/components/OffPlanCard";
 import { useCalendarAccess } from "@/lib/guards";
 import { evaluateSessionSchedule } from "@/lib/moveWarnings";
 import { useStoredActivities, useWorkoutSession, useWorkoutsForDate } from "@/lib/queries";
-import { weekBounds, sessionDistanceKm, sessionDurationMinutes, shiftDateKey, toDateKey, type DisplaySession } from "@/lib/sessionVisuals";
+import { effectiveDescription, effectiveTitle, weekBounds, shiftDateKey, toDateKey, type DisplaySession } from "@/lib/sessionVisuals";
 import { useScreenReady } from "@/lib/useScreenReady";
 
 const SPORT_KICKER: Record<string, string> = { running: "corsa", cycling: "bici", swimming: "nuoto", strength_training: "forza", calisthenics: "calisthenics" };
@@ -109,7 +109,7 @@ function DayContent() {
         <MissedView
           title={title}
           sub="Saltata"
-          sessionTitle={session.title}
+          sessionTitle={effectiveTitle(session)}
           recover={recoverKey ? { key: recoverKey, free: true, warning: recoverWarning } : null}
           busy={flow.moving}
           error={flow.error}
@@ -123,7 +123,8 @@ function DayContent() {
   }
 
   const segments = sessionSegments(session);
-  const km = sessionDistanceKm(session);
+  const metrics = sessionDetailMetrics(session);
+  const phases = sessionPhases(session, metrics);
   const kicker = `${key === todayKey ? "Oggi" : weekdayName(key).replace(/^./, (c) => c.toUpperCase())}, ${SPORT_KICKER[session.sport] ?? "seduta"}`;
   return (
     <>
@@ -132,11 +133,15 @@ function DayContent() {
         sub={access.plan ? planWeekLabel(access.plan.sessions, toDateKey(weekBounds(new Date(`${key}T12:00:00`)).start))?.replace(/ di \d+$/, "") : undefined}
         kicker={kicker}
         heroLines={heroLines(session)}
-        minutes={sessionDurationMinutes(session)}
-        km={km > 0 ? km : null}
+        minutes={metrics.minutes}
+        estimatedDuration={metrics.estimatedDuration}
+        km={metrics.km}
+        estimatedDistance={metrics.estimatedDistance}
         finalPace={finalPace(segments)}
         segments={segments}
-        noSteps={!planSession && segments.length === 0}
+        phases={phases}
+        description={effectiveDescription(session)}
+        noSteps={!planSession && phases.length === 0}
         detailHref={planSession?.id ? `/session/${planSession.id}` : workout ? `/workout/${workout.scheduled_workout_id}?date=${key}` : null}
         onMove={() => flow.openSheet("sposta")}
       />

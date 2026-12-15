@@ -1,7 +1,5 @@
-import { flattenSteps } from "@/lib/types";
-import type { Step } from "@/lib/types";
-import { formatPaceMinSec } from "@/lib/format";
-import type { TrainingSession } from "@/lib/types";
+import { flattenSteps, isRepeatBlock, type PaceTarget, type Step, type TrainingSession } from "@/lib/types";
+import { exerciseLabel, formatPaceRange, groupSteps, sessionFallbackPaceSecPerKm, stepDistanceKm, stepDurationLabel, stepTargetsLabel } from "@/lib/format";
 import { toDateKey, weekBounds } from "@/lib/sessionVisuals";
 import { classifySession, effectiveSteps, effectiveTitle, sessionDistanceKm, sessionDurationMinutes, type DisplaySession } from "@/lib/sessionVisuals";
 
@@ -54,6 +52,7 @@ export function formatKm(km: number): string {
 }
 
 export function minutesLabel(min: number): string {
+  if (min > 0 && min < 1) return `${Math.round(min * 60)} s`;
   const m = Math.round(min);
   if (m < 60) return `${m}′`;
   const h = Math.floor(m / 60);
@@ -71,51 +70,149 @@ const STEP_LABEL: Record<Step["type"], string> = {
 
 export interface Segment {
   label: string;
+  kind: Step["type"];
   minutes: number;
   /** Mean target pace in s/km, null when the step has none. */
   pace: number | null;
   paceLabel: string | null;
 }
 
-/** The session as consecutive segments (repeats expanded, equal neighbours merged): the
- * relief chart and the phase rows of the day detail. */
+/** Consecutive segments for the relief chart, with repetitions expanded. */
 export function sessionSegments(session: DisplaySession): Segment[] {
-  const steps = flattenSteps(effectiveSteps(session));
+  const effective = effectiveSteps(session);
+  const steps = flattenSteps(effective);
+  const isRun = session.sport === "running";
+  const fallbackPace = sessionFallbackPaceSecPerKm(effective);
   const out: Segment[] = [];
   for (const s of steps) {
-    const pace = s.target_pace ? (s.target_pace.slower_sec_per_km + s.target_pace.faster_sec_per_km) / 2 : null;
-    let minutes = 0;
-    if (s.duration_type === "time") minutes = s.duration_value;
-    else if (s.duration_type === "distance") minutes = (s.duration_value * (pace ?? 360)) / 60;
-    else minutes = (s.duration_value * 3) / 60;
-    const paceLabel = s.target_pace ? formatPaceMinSec(s.target_pace.faster_sec_per_km) : null;
+    const target = isRun ? s.target_pace : null;
+    const pace = target ? (target.slower_sec_per_km + target.faster_sec_per_km) / 2 : null;
+    const minutes = isRun && s.duration_type === "distance"
+      ? (s.duration_value * (pace ?? fallbackPace)) / 60
+      : sessionDurationMinutes({ ...session, steps: [s], is_short_active: false });
+    const paceLabel = target ? detailPaceRange(target) : null;
     const label = s.note?.trim() || STEP_LABEL[s.type];
     const prev = out.at(-1);
-    if (prev && prev.label === label && prev.pace === pace) {
+    if (prev && prev.kind === s.type && prev.label === label && prev.paceLabel === paceLabel) {
       prev.minutes += minutes;
       continue;
     }
-    out.push({ label, minutes, pace, paceLabel });
+    out.push({ label, kind: s.type, minutes, pace, paceLabel });
   }
   return out.filter((s) => s.minutes > 0);
 }
 
-/** The last segment's pace with a target: "finale" in the day hero. */
+/** The last planned work pace, even when a recovery or cool-down follows it. */
 export function finalPace(segments: Segment[]): string | null {
-  for (let i = segments.length - 1; i >= 0; i--) {
-    const seg = segments[i];
-    if (seg.paceLabel && seg.label !== "Defaticamento") return seg.paceLabel;
-  }
-  return null;
+  return segments.findLast((seg) => seg.kind === "interval")?.paceLabel ?? null;
 }
 
-/** "Progressivo 50′" → ["Progressivo", "50′"]: the two display lines of the hero. The
- * second line is the short value when the title has a single word. */
+/** Split a longer title for emphasis using only the text of the effective title. */
 export function heroLines(session: DisplaySession): [string, string] {
   const title = effectiveTitle(session).trim();
   const space = title.indexOf(" ");
   if (space > 0 && title.length > 12) return [title.slice(0, space), title.slice(space + 1)];
-  return [title, sessionShortValue(session)];
+  return [title, ""];
+}
+
+function detailPaceRange(target: PaceTarget): string {
+  return `${formatPaceRange(target).replace("-", "–")}/km`;
+}
+
+export function detailDistanceLabel(km: number): string {
+  return km.toLocaleString("it-IT", { maximumFractionDigits: 3 });
+}
+
+export function sessionDetailMetrics(session: DisplaySession) {
+  const steps = effectiveSteps(session);
+  const flat = flattenSteps(steps);
+  const isRun = session.sport === "running";
+  const isStrength = session.sport === "strength_training" || session.sport === "calisthenics";
+  const estimateDistance = isRun && flat.some((step) => step.target_pace)
+    && flat.some((step) => step.duration_type === "time" && step.type !== "rest");
+  const fallback = estimateDistance ? sessionFallbackPaceSecPerKm(steps) : undefined;
+  const distanceOf = (step: Step) => {
+    if (isStrength) return 0;
+    if (estimateDistance) return stepDistanceKm(step, fallback);
+    return step.duration_type === "distance" ? step.duration_value : 0;
+  };
+  const distance = flat.reduce((sum, step) => sum + distanceOf(step), 0);
+  const duration = flat.length || session.min_duration_minutes ? sessionDurationMinutes(session) : 0;
+  const mainPace = isRun ? flat.find((step) => step.type === "interval")?.target_pace : null;
+  return {
+    minutes: duration,
+    estimatedDuration: flat.some((step) => step.duration_type !== "time"),
+    km: distance > 0 ? distance : null,
+    estimatedDistance: estimateDistance,
+    mainPace: mainPace ? detailPaceRange(mainPace) : null,
+    phaseDistance: (members: Step[], reps: number) => {
+      if (members.length === 1 && reps === 1 && members[0].duration_type === "distance") return 0;
+      return reps * members.reduce((sum, step) => sum + distanceOf(step), 0);
+    },
+  };
+}
+
+interface PhaseStep {
+  label: string;
+  detail: string;
+  pace: string | null;
+}
+
+export interface SessionPhase extends PhaseStep {
+  kind: Step["type"];
+  distance: number;
+  steps: PhaseStep[];
+}
+
+function phaseStep(step: Step, isRun: boolean): PhaseStep {
+  const name = step.exercise ? exerciseLabel(step.exercise) : step.note?.trim();
+  return {
+    label: name || STEP_LABEL[step.type],
+    detail: [stepDurationLabel(step), stepTargetsLabel(step), step.exercise ? step.note?.trim() : null].filter(Boolean).join(" · "),
+    pace: isRun && step.target_pace ? detailPaceRange(step.target_pace) : null,
+  };
+}
+
+export function sessionPhases(session: DisplaySession, metrics = sessionDetailMetrics(session)): SessionPhase[] {
+  const steps = effectiveSteps(session);
+  const isRun = session.sport === "running";
+  return groupSteps(steps).flatMap<SessionPhase>((group) => {
+    const { step, recovery, extra, kind, reps, startIndex } = group;
+    const lead = phaseStep(step, isRun);
+    const paired = recovery ? phaseStep(recovery, isRun) : null;
+    const width = recovery ? 2 : 1;
+    const original = steps[startIndex];
+    if (!isRepeatBlock(original) && reps > 1) {
+      // Older flat plans can repeat the same length and pace while changing instructions.
+      const source = steps.slice(startIndex, startIndex + reps * width).filter((entry): entry is Step => !isRepeatBlock(entry));
+      const presentation = JSON.stringify([lead, paired]);
+      if (source.some((entry, i) => i % width === 0 && JSON.stringify([
+        phaseStep(entry, isRun), recovery ? phaseStep(source[i + 1], isRun) : null,
+      ]) !== presentation)) {
+        return source.map((entry) => ({
+          ...phaseStep(entry, isRun), kind: entry.type, distance: metrics.phaseDistance([entry], 1), steps: [],
+        }));
+      }
+    }
+
+    const members = [step, ...(recovery ? [recovery] : []), ...extra];
+    const distance = metrics.phaseDistance(members, reps);
+    if (extra.length > 0 || (reps > 1 && !!step.exercise)) {
+      return [{ label: reps > 1 ? `${reps} giri` : "Blocco", detail: "", pace: null, kind, distance, steps: members.map((entry) => phaseStep(entry, isRun)) }];
+    }
+
+    const compact = kind === "interval" && reps > 1;
+    const recoveryDetails = paired && recovery
+      ? [STEP_LABEL[recovery.type], paired.detail, paired.pace, recovery.note?.trim()].filter(Boolean).join(" · ")
+      : "";
+    const detail = compact
+      ? [step.note?.trim(), stepTargetsLabel(step), recoveryDetails].filter(Boolean).join(" · ")
+      : [lead.detail, recoveryDetails].filter(Boolean).join(" · ");
+    const label = compact
+      ? `${reps} × ${stepDurationLabel(step)}`
+      : reps > 1 ? `${reps} × ${lead.label}` : lead.label;
+    return [{ label, detail, pace: lead.pace, kind, distance, steps: [] }];
+  });
 }
 
 const WEEKDAYS = ["domenica", "lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato"];

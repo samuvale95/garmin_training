@@ -9,7 +9,7 @@
 .center { text-align: center; }
 .mt { margin-top: 14px; }
 .mtSm { margin-top: 10px; }
-.accent { color: var(--brand); }
+.accent { color: var(--brand-text); }
 .spread { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
 .error { margin: 12px 0 0; font-size: 14px; font-weight: 600; color: var(--danger); }
 
@@ -77,14 +77,20 @@
 .liveNote a { color: var(--text); font-weight: 600; }
 
 /* after the run (oggi_post) */
-.verdict { display: flex; align-items: center; gap: 14px; }
+.verdict { display: flex; align-items: center; gap: clamp(8px, 3vw, 14px); }
+.verdictLead { display: grid; place-items: center; flex: none; width: 86px; height: 86px; color: var(--ink); }
+.verdictArt { flex: 0 0 clamp(44px, 16vw, 64px); min-width: 0; color: var(--ink); }
 .verdictText { min-width: 0; flex: 1; }
-.verdictTitle { font-size: 36px; white-space: nowrap; }
+.verdictTitle { font-size: clamp(28px, 8vw, 36px); overflow-wrap: anywhere; }
 .checkDone { display: flex; align-items: center; gap: 8px; margin-top: 4px; font-weight: 600; color: var(--ok); }
 .avg { font-size: 15px; }
+.weekComplete { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 12px; }
+.weekArt { width: 52px; color: var(--ink); }
+.weekText { overflow-wrap: anywhere; }
 
 /* rest day (riposo) */
-.restArt { display: flex; justify-content: center; padding: 8px 0; }
+.rest { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 12px; }
+.restArt { width: clamp(88px, 29vw, 122px); color: var(--ink); }
 .restTitle { margin: 6px 0 0; font-size: 40px; }
 
 /* sheets */

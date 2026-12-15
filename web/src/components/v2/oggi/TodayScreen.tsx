@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { Button, Card, EmptyState, Icon, LineArt, ProfileAvatar, Row, RunnerAnim, Skeleton, Stat, StatGroup, WorkoutGlyph } from "..";
+import { Button, Card, EmptyState, Icon, ProfileAvatar, Row, RunnerAnim, Skeleton, Stat, StatGroup, WorkoutGlyph } from "..";
 import { formatPaceMinSec } from "@/lib/format";
 import { Ring, LineChart, ReliefChart } from "./Charts";
 import { longDate, num1, primeMinutes, splitTitle } from "./model";
@@ -195,7 +195,7 @@ function Before({ vm, actions }: { vm: TodayVM; actions: TodayActions }) {
         </>
       )}
 
-      {vm.session && <SessionCard session={vm.session} openSheet={actions.openSheet} />}
+      {vm.session && <SessionCard session={vm.session} preparing={!!vm.proposal} openSheet={actions.openSheet} />}
 
       {vm.session && !vm.proposal && !vm.session.done && (
         <div className={s.cta}>
@@ -214,8 +214,9 @@ function titleSize(text: string): number {
   return 34;
 }
 
-function SessionCard({ session, openSheet }: { session: SessionVM; openSheet: TodayActions["openSheet"] }) {
+function SessionCard({ session, preparing, openSheet }: { session: SessionVM; preparing: boolean; openSheet: TodayActions["openSheet"] }) {
   const [line1, line2] = splitTitle(session.title);
+  const runner = session.done ? "celebrate" : preparing ? "laces" : "run";
   const size = Math.min(titleSize(line1), line2 ? titleSize(line2) : 52);
   const stats = [
     session.minutes > 0 && <Stat key="d" value={primeMinutes(session.minutes)} label="durata" />,
@@ -235,8 +236,8 @@ function SessionCard({ session, openSheet }: { session: SessionVM; openSheet: To
           </h2>
         </div>
         {session.running && (
-          <div className={s.figure} aria-hidden="true">
-            <RunnerAnim kind="run" ground={false} />
+          <div className={s.figure}>
+            <RunnerAnim kind={runner} ground={false} />
           </div>
         )}
       </div>
@@ -276,13 +277,24 @@ function SessionCard({ session, openSheet }: { session: SessionVM; openSheet: To
 function After({ post, weekDone, actions }: { post: PostVM; weekDone: WeekDoneVM | null; actions: TodayActions }) {
   const router = useRouter();
   const ck = post.checkin;
+  const weekComplete = ck ? weekDone : null;
+  const runner = ck?.body === "stanco" || ck?.body === "dolore" ? "recover" : ck ? "celebrate" : "drink";
+  const showRunner = !post.loading && !weekComplete;
   return (
     <>
       <Card aria-label={`Corsa di oggi: ${post.verdict}`}>
         <div className={s.verdict}>
-          <Ring value={post.ring} size={86} stroke={8} sub={post.ringSub} label={post.ring == null ? "Durata rispetto al piano non disponibile" : `${post.ring}% del tempo previsto`} />
+          <div className={s.verdictLead}>
+            {post.ring != null || post.loading ? (
+              <Ring value={post.ring} size={86} stroke={8} sub={post.ringSub} label={post.ring == null ? "Durata rispetto al piano non disponibile" : `${post.ring}% del tempo previsto`} />
+            ) : showRunner ? (
+              <RunnerAnim kind={runner} width={64} />
+            ) : (
+              <Icon name="check" size={28} />
+            )}
+          </div>
           <div className={s.verdictText}>
-            {post.loading ? <Skeleton height={36} width={160} radius={8} /> : <div className={`t-disp ${s.accent} ${s.verdictTitle}`}>{post.verdict}</div>}
+            {post.loading ? <Skeleton height={36} width="min(160px, 100%)" radius={8} /> : <div className={`t-disp ${s.accent} ${s.verdictTitle}`}>{post.verdict}</div>}
             {ck ? (
               <div className={s.checkDone}>
                 <Icon name="check" size={16} /> Check-in fatto: {ck.effort ? EFFORT_WORD[ck.effort] : BODY_WORD[ck.body]}
@@ -291,6 +303,11 @@ function After({ post, weekDone, actions }: { post: PostVM; weekDone: WeekDoneVM
               post.verdictText && <p className={s.tiny}>{post.verdictText}</p>
             )}
           </div>
+          {!weekComplete && post.ring != null && (
+            <div className={s.verdictArt}>
+              {showRunner && <RunnerAnim kind={runner} />}
+            </div>
+          )}
         </div>
       </Card>
 
@@ -340,13 +357,14 @@ function After({ post, weekDone, actions }: { post: PostVM; weekDone: WeekDoneVM
         </div>
       )}
 
-      {ck && weekDone && (
+      {weekComplete && (
         <Card href="/today/festa" data-track="today.week-complete" aria-label="Settimana completa">
-          <div className={s.spread}>
-            <div>
+          <div className={s.weekComplete}>
+            <div className={s.weekArt}><RunnerAnim kind="finish" /></div>
+            <div className={s.weekText}>
               <div className="t-lbl">Settimana completa</div>
               <div className={s.b15}>
-                {weekDone.done} di {weekDone.planned} sedute, {primeMinutes(weekDone.minutes)}
+                {weekComplete.done} di {weekComplete.planned} sedute, {primeMinutes(weekComplete.minutes)}
               </div>
             </div>
             <Icon name="chev" size={16} />
@@ -362,13 +380,17 @@ function After({ post, weekDone, actions }: { post: PostVM; weekDone: WeekDoneVM
 function Rest({ vm }: { vm: TodayVM }) {
   return (
     <Card aria-labelledby="today-rest-title">
-      <div className={s.restArt}>
-        <LineArt name="riposo" size="min(210px, 56vw)" reveal />
+      <div className={s.rest}>
+        <div>
+          <h2 id="today-rest-title" className={`t-disp ${s.restTitle}`}>
+            Riposo
+          </h2>
+          <p className={s.tiny}>{vm.restText}</p>
+        </div>
+        <div className={s.restArt}>
+          <RunnerAnim kind="stretch" />
+        </div>
       </div>
-      <h2 id="today-rest-title" className={`t-disp ${s.restTitle}`}>
-        Riposo
-      </h2>
-      <p className={s.tiny}>{vm.restText}</p>
     </Card>
   );
 }

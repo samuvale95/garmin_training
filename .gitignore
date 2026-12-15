@@ -15,3 +15,4 @@ deploy/homeserver/*.env
 # Impeccable local machine state
 .impeccable/config.local.json
 .impeccable/hook.cache.json
+.delegations/

@@ -63,8 +63,9 @@ export function PlanNavigation() {
   return (
     <nav className="subnav" aria-label="Sezioni del piano">
       {PLAN_SECTIONS.map(([href, label, Icon]) => (
-        <Link key={href} href={href} aria-current={pathname === href || (href !== "/week" && pathname.startsWith(`${href}/`)) ? "page" : undefined} data-track={`plan-nav.${label.toLowerCase()}`}>
-          <Icon size={17} aria-hidden="true" />{label}
+        <Link key={href} href={href} aria-current={pathname === href ? "page" : href !== "/week" && pathname.startsWith(`${href}/`) ? "location" : undefined} data-track={`plan-nav.${label.toLowerCase()}`}>
+          <Icon size={17} aria-hidden="true" />
+          <span>{label}</span>
         </Link>
       ))}
     </nav>

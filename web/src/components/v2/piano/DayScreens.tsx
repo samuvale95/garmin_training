@@ -1,11 +1,12 @@
 "use client";
 
-import type { ReactNode } from "react";
-import { Button, Card, Fiato, Icon, ScreenHeader, Segmented, Sheet, Stat, StatGroup } from "@/components/v2";
+import type { CSSProperties, ReactNode } from "react";
+import { Button, Card, Fiato, Icon, ScreenHeader, Segmented, Sheet, Stat } from "@/components/v2";
 import { dis } from "@/lib/disabled";
 import { Lbl, Quota, Relief } from "./bits";
-import { minutesLabel, weekdayName, type Segment } from "./sessionInfo";
+import { detailDistanceLabel, minutesLabel, weekdayName, type Segment, type SessionPhase } from "./sessionInfo";
 import s from "./piano.module.css";
+import d from "./dayDetail.module.css";
 
 export interface DayDetailViewProps {
   /** "Venerdì 15". */
@@ -16,8 +17,12 @@ export interface DayDetailViewProps {
   heroLines: [string, string];
   minutes: number;
   km: number | null;
+  estimatedDuration?: boolean;
+  estimatedDistance?: boolean;
   finalPace: string | null;
   segments: Segment[];
+  phases?: SessionPhase[];
+  description?: string | null;
   /** Live watch workouts carry no steps: say where the detail is. */
   noSteps?: boolean;
   detailHref: string | null;
@@ -26,57 +31,118 @@ export interface DayDetailViewProps {
 }
 
 /** `giorno`: a planned session, hero + numbers + profile + phases, "Sposta o adatta". */
-export function DayDetailView({ title, sub, kicker, heroLines, minutes, km, finalPace, segments, noSteps, detailHref, onMove, extra }: DayDetailViewProps) {
+export function DayDetailView({
+  title, sub, kicker, heroLines, minutes, km, estimatedDuration, estimatedDistance, finalPace,
+  segments, phases, description, noSteps, detailHref, onMove, extra,
+}: DayDetailViewProps) {
+  const rows = phases ?? segments.map((segment) => ({
+    label: segment.label,
+    detail: minutesLabel(segment.minutes),
+    pace: segment.paceLabel,
+    kind: segment.kind,
+    distance: 0,
+    steps: [],
+  }));
   return (
     <div className={s.screen}>
       <ScreenHeader title={title} sub={sub} back="/week" />
       <Card>
         <div className="t-lbl">{kicker}</div>
-        <h2 className={s.heroTitle}>
-          <span>{heroLines[0]}</span>
-          {heroLines[1] && <span>{heroLines[1]}</span>}
+        <h2 className={d.title}>
+          {heroLines[0]}
+          {heroLines[1] && <span className={d.titleContinuation}> {heroLines[1]}</span>}
         </h2>
-        <div className={s.mt}>
-          <StatGroup>
-            <Stat value={minutesLabel(minutes)} label="durata" />
-            <Stat value={km != null && km > 0 ? km.toLocaleString("it-IT", { maximumFractionDigits: 1 }) : "–"} label="km" />
-            <Stat value={finalPace ?? "–"} label="finale" />
-          </StatGroup>
-        </div>
-        {segments.length > 0 && (
-          <div className={s.mt}>
-            <Relief segments={segments} />
-          </div>
-        )}
+        <DetailMetrics minutes={minutes} km={km} estimatedDuration={estimatedDuration} estimatedDistance={estimatedDistance} pace={finalPace} paceLabel="Passo finale" />
       </Card>
-      {segments.length > 0 && (
-        <Card variant="flat" aria-label="Fasi della seduta">
-          {segments.map((seg, i) => (
-            <div key={i} className={s.segRow}>
-              <span className={s.rl}>
-                <span>{seg.label}</span>
-                <small>{minutesLabel(seg.minutes)}</small>
-              </span>
-              <b>{seg.paceLabel ?? "libero"}</b>
-            </div>
-          ))}
+      {(rows.length > 0 || segments.length > 0) && (
+        <Card aria-label="Fasi della seduta">
+          <h3 className={d.sectionTitle}>Fasi della seduta</h3>
+          {segments.length > 0 && <div className={d.profile}><Relief segments={segments} height={80} /></div>}
+          <SessionPhaseList phases={rows} />
         </Card>
       )}
-      {noSteps && <p className={s.note}>Questa seduta arriva dal calendario dell&apos;orologio: le fasi sono nei dettagli.</p>}
-      {extra}
+      {noSteps && <p className={d.dayNote}>Questa seduta arriva dal calendario dell&apos;orologio: le fasi sono nei dettagli.</p>}
       <div className="ui-cta">
+        {detailHref && (
+          <Button href={detailHref} data-track="day.details">
+            Dettaglio allenamento
+          </Button>
+        )}
         {onMove && (
           <Button variant="secondary" onClick={onMove} data-track="day.move-open">
             Sposta o adatta
           </Button>
         )}
-        {detailHref && (
-          <Button variant="ghost" href={detailHref} data-track="day.details">
-            Tutti i dettagli
-          </Button>
-        )}
       </div>
+      {description && <Card><DetailDisclosure label="Note sulla seduta" track="day.notes"><p className={d.description}>{description}</p></DetailDisclosure></Card>}
+      {extra}
     </div>
+  );
+}
+
+export function DetailMetrics({ minutes, km, estimatedDuration, estimatedDistance, pace, paceLabel }: {
+  minutes: number;
+  km: number | null;
+  estimatedDuration?: boolean;
+  estimatedDistance?: boolean;
+  pace: string | null;
+  paceLabel: string;
+}) {
+  if (minutes <= 0 && !km && !pace) return null;
+  return (
+    <div className={d.metrics}>
+      {minutes > 0 && <Stat value={minutesLabel(minutes)} label={estimatedDuration ? "Durata stimata" : "Durata"} />}
+      {km != null && km > 0 && <Stat value={detailDistanceLabel(km)} unit="km" label={estimatedDistance ? "Distanza stimata" : "Distanza"} />}
+      {pace && <Stat value={<span className={d.paceMetric}>{pace}</span>} label={paceLabel} />}
+    </div>
+  );
+}
+
+const PHASE_COLOR: Record<SessionPhase["kind"], string> = {
+  warmup: "var(--sport-easy)",
+  interval: "var(--accent)",
+  recovery: "var(--sport-long)",
+  rest: "var(--sport-rest)",
+  cooldown: "var(--sport-easy)",
+};
+
+export function SessionPhaseList({ phases, showDistance }: { phases: SessionPhase[]; showDistance?: boolean }) {
+  return (
+    <ol className={`${d.phaseList}${showDistance ? ` ${d.structure}` : ""}`} role="list">
+      {phases.map((phase, index) => (
+        <li key={index} className={`${d.phase} ${d.markedPhase}`} style={{ "--phase-color": PHASE_COLOR[phase.kind] } as CSSProperties}>
+          <div>
+            <div className={d.phaseName}>{phase.label}</div>
+            {phase.detail && <div className={d.phaseDetail}>{phase.detail}</div>}
+          </div>
+          {(phase.pace || (showDistance && phase.distance > 0)) && (
+            <div className={d.phaseNumbers}>
+              {phase.pace && <div className={d.phaseValue}>{phase.pace}</div>}
+              {showDistance && phase.distance > 0 && <div className={d.phaseDetail}>{detailDistanceLabel(phase.distance)} km</div>}
+            </div>
+          )}
+          {phase.steps.length > 0 && (
+            <ol className={d.circuit}>
+              {phase.steps.map((step, index) => (
+                <li key={index}>
+                  <div className={d.phaseName}>{step.label}</div>
+                  <div className={d.phaseDetail}>{step.detail}{step.pace && <> · <span className={d.phaseValue}>{step.pace}</span></>}</div>
+                </li>
+              ))}
+            </ol>
+          )}
+        </li>
+      ))}
+    </ol>
+  );
+}
+
+export function DetailDisclosure({ label, track, children, id }: { label: string; track: string; children: ReactNode; id?: string }) {
+  return (
+    <details className={d.disclosure} id={id}>
+      <summary data-track={track}>{label}</summary>
+      <div className={d.disclosureContent}>{children}</div>
+    </details>
   );
 }
 
