@@ -1,81 +1,51 @@
 "use client";
 
-import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Card, ScreenHeader, Skeleton } from "@/components/v2";
 import { useCalendarAccess } from "@/lib/guards";
-import { useGoalFit, useGoalFitNarrative, useGoalPrediction, useGoalPredictionNarrative, usePlanQuery, useRaceGoal, useSetRaceGoal } from "@/lib/queries";
+import { useGoalFit, useGoalFitNarrative, useGoalPrediction, useGoalPredictionNarrative, usePlanQuery, useRaceGoal } from "@/lib/queries";
 import { useGoalSessions } from "@/lib/goalSessions";
-import { toDateKey } from "@/lib/sessionVisuals";
-import type { RaceGoal } from "@/lib/types";
 import { useScreenReady } from "@/lib/useScreenReady";
 import { FitBlock } from "./FitBlock";
-import { GoalSummary, RaceForm } from "./LegacyParts";
+import { GoalSummary } from "./LegacyParts";
+import { PlanGate } from "@/components/v2/piano/PlanGate";
 import { PredictionCard } from "./PredictionCard";
 import s from "./goal.module.css";
+import { useTodayKey } from "@/lib/today";
 
-/** `H:MM:SS` / `MM:SS` typed by a person, as seconds. `null` for anything else --
- * including a bare number, which is ambiguous by a factor of sixty. */
-function parseTargetTime(raw: string): number | null {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  const parts = trimmed.split(":");
-  if (parts.length < 2 || parts.length > 3 || !parts.every((p) => /^\d+$/.test(p))) return null;
-  const values = parts.map(Number);
-  if (values.slice(1).some((v) => v > 59)) return null;
-  return values.length === 2 ? values[0] * 60 + values[1] : values[0] * 3600 + values[1] * 60 + values[2];
+/** The race the plan is written for (plan / live-calendar mode). Changes happen in
+ * Piano → Obiettivi. */
+export function LegacyRace() {
+  return (
+    <PlanGate>
+      <LegacyRaceContent />
+    </PlanGate>
+  );
 }
 
-/** Set, change or clear the race the plan is written for (plan / live-calendar mode). */
-export function LegacyRace() {
+function LegacyRaceContent() {
   const router = useRouter();
   const { data: plan, isHydrated } = usePlanQuery();
-  const setRaceGoal = useSetRaceGoal();
 
   // Live Garmin-calendar mode has no plan to hold a goal, so it gets its own storage.
-  const access = useCalendarAccess();
+  const access = useCalendarAccess({ redirectWhenEmpty: false });
   const liveMode = !plan && access.garminConnected;
   const hasTrainingContext = !!plan || access.garminConnected;
   const stillDeciding = !isHydrated || (!plan && !access.ready);
   const { goal } = useRaceGoal(plan ?? null, isHydrated && (!!plan || access.ready));
 
-  const todayKey = toDateKey(new Date());
+  const todayKey = useTodayKey();
   const { sessions, workoutsQuery } = useGoalSessions({ plan, goal, todayKey, liveMode });
   useScreenReady(isHydrated && !(liveMode && workoutsQuery.isPending));
   const upcomingSessions = sessions.filter((x) => x.date >= todayKey).length;
 
-  const [editing, setEditing] = useState(false);
-  const [name, setName] = useState("");
-  const [raceDate, setRaceDate] = useState("");
-  const [distanceKm, setDistanceKm] = useState("");
-  const [targetTime, setTargetTime] = useState("");
-  const [error, setError] = useState<string | null>(null);
-
-  const fitQuery = useGoalFit(sessions, goal, !!goal && !editing);
-  const fitNarrative = useGoalFitNarrative(sessions, goal, !!goal && !editing && !!fitQuery.data);
-  const predictionQuery = useGoalPrediction(sessions, goal, !!goal && !editing);
-  const predictionNarrative = useGoalPredictionNarrative(sessions, goal, !!goal && !editing && !!predictionQuery.data);
+  const fitQuery = useGoalFit(sessions, goal, !!goal);
+  const fitNarrative = useGoalFitNarrative(sessions, goal, !!goal && !!fitQuery.data);
+  const predictionQuery = useGoalPrediction(sessions, goal, !!goal);
+  const predictionNarrative = useGoalPredictionNarrative(sessions, goal, !!goal && !!predictionQuery.data);
 
   function startEdit() {
-    // Goals are created and changed in Piano → Obiettivi: the old in-place form saved
-    // through `PUT /goal`, which the server refuses.
     router.push("/week/goals?from=%2Fsettings%2Fgoal");
-  }
-
-  function save() {
-    if (!raceDate) return setError("Serve la data della gara.");
-    const km = Number(distanceKm.replace(",", "."));
-    if (!Number.isFinite(km) || km <= 0) return setError("Serve una distanza in chilometri.");
-    const seconds = targetTime.trim() ? parseTargetTime(targetTime) : null;
-    if (targetTime.trim() && seconds == null) return setError("Il tempo obiettivo va scritto come 3:15:00 o 42:30.");
-    const next: RaceGoal = { race_date: raceDate, distance_km: km, name: name.trim() || null, target_time_seconds: seconds };
-    setRaceGoal(next);
-    setEditing(false);
-  }
-
-  function clearGoal() {
-    setRaceGoal(null);
-    setEditing(false);
   }
 
   return (
@@ -90,28 +60,13 @@ export function LegacyRace() {
       ) : !hasTrainingContext ? (
         <Card>
           <h2 className={s.title}>Prima serve un allenamento</h2>
-          <p className={s.sub}>La gara si legge contro sedute che esistono già: importa un piano, o collega Garmin e torna qui.</p>
+          <p className={s.sub}>La gara si confronta con le sedute che hai in calendario. Aggiungine una e torna qui.</p>
           <div className={s.actions}>
-            <Button onClick={() => router.push("/import")} data-track="settings.goal.router-push">
-              Importa un piano
+            <Button href="/week/programs/new" data-track="settings.goal.add">
+              Aggiungi allenamento
             </Button>
           </div>
         </Card>
-      ) : editing ? (
-        <RaceForm
-          name={name}
-          setName={setName}
-          raceDate={raceDate}
-          setRaceDate={setRaceDate}
-          distanceKm={distanceKm}
-          setDistanceKm={setDistanceKm}
-          targetTime={targetTime}
-          setTargetTime={setTargetTime}
-          error={error}
-          onSave={save}
-          onCancel={() => setEditing(false)}
-          onClear={goal ? clearGoal : undefined}
-        />
       ) : goal ? (
         <>
           <GoalSummary goal={goal} onEdit={startEdit} />
@@ -144,11 +99,6 @@ export function LegacyRace() {
         </Card>
       )}
 
-      {plan && (
-        <p className={s.padNote}>
-          Puoi anche scriverla nel file, come blocco <span className={s.mono}>goal:</span> sopra <span className={s.mono}>sessions:</span> — e quello che imposti qui torna nel file quando lo scarichi.
-        </p>
-      )}
     </div>
   );
 }

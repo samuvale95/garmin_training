@@ -1,15 +1,18 @@
 "use client";
 
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/components/v2";
 import { SingleView } from "@/components/v2/piano/ProgramScreens";
 import { weekdayName } from "@/components/v2/piano/sessionInfo";
+import { ApiError } from "@/lib/apiClient";
+import { isPlanLimitsConfirmation } from "@/lib/errorText";
 import { useSavePlanSession, useZoneRecalibration } from "@/lib/queries";
-import { shiftDateKey, toDateKey } from "@/lib/sessionVisuals";
+import { shiftDateKey } from "@/lib/sessionVisuals";
 import { useScreenReady } from "@/lib/useScreenReady";
+import { useTodayKey } from "@/lib/today";
 
-function whenOptions(today = new Date()) {
-  const t = toDateKey(today);
+function whenOptions(t: string) {
   const opts = [
     { value: t, label: "Oggi" },
     { value: shiftDateKey(t, 1), label: "Domani" },
@@ -27,26 +30,35 @@ function whenOptions(today = new Date()) {
   return opts;
 }
 
-/** `singolo`: one run outside the program, straight to the watch (automatic push). */
+/** `singolo`: one run outside the program. Saved in the calendar; a connected watch gets
+ * it from the automatic push. */
 export default function SingleSessionPage() {
   useScreenReady(true);
+  const today = useTodayKey();
   const router = useRouter();
   const toast = useToast();
   const zones = useZoneRecalibration();
   const save = useSavePlanSession();
+  // Set when the server cannot check everything: the next tap on the same run confirms it.
+  const [toConfirm, setToConfirm] = useState<{ run: string; why: string } | null>(null);
+  const failed = save.error instanceof ApiError ? [save.error.message, ...save.error.details].join(" ") : "Non sono riuscito a salvarla. Riprova.";
   return (
     <SingleView
-      whenOptions={whenOptions()}
+      whenOptions={whenOptions(today)}
       zones={zones.data?.zones?.length ? zones.data.zones : null}
       saving={save.isPending}
-      error={save.isError ? "Non sono riuscito a salvarla. Riprova." : null}
+      error={save.isError && !toConfirm ? failed : null}
+      confirmation={toConfirm}
       onSend={async (session) => {
+        if (save.isPending) return;
+        const run = JSON.stringify(session);
         try {
-          await save.mutateAsync({ session });
-          toast.show("Seduta mandata all'orologio.");
+          await save.mutateAsync({ session, acknowledge: toConfirm?.run === run || undefined });
+          toast.show("Seduta salvata nel calendario.");
           router.push(`/week?date=${session.date}`);
-        } catch {
-          /* shown above */
+        } catch (err) {
+          const missing = err instanceof ApiError && isPlanLimitsConfirmation(err.status, err.message);
+          setToConfirm(missing ? { run, why: err.details.join(" ") } : null);
         }
       }}
     />

@@ -1,4 +1,7 @@
 import { getAccessToken } from "./auth";
+import { ApiError, isDeletedAccount } from "./apiFailure";
+export { ApiError } from "./apiFailure";
+import { isPlanLimitsConfirmation } from "./errorText";
 import { trackApi } from "./tracker";
 import type { ApiErrorBody, QuotaErrorBody } from "./types";
 
@@ -23,35 +26,18 @@ async function authHeaders(): Promise<Record<string, string>> {
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
 
-export class ApiError extends Error {
-  category: ApiErrorBody["category"];
-  details: string[];
-  retryAfterSeconds: number | null;
-  status: number;
-
-  constructor(status: number, body: ApiErrorBody) {
-    super(body.message);
-    this.name = "ApiError";
-    this.status = status;
-    this.category = body.category;
-    this.details = body.details ?? [];
-    this.retryAfterSeconds = body.retry_after_seconds ?? null;
-  }
-}
-
 /** The AI allowance is spent (HTTP 429 `{code: "quota_finita"}` from the two AI-guarded
  * endpoints: `POST /plan/session-variant` and `POST /plan/drafts/{id}/generate`). Still an
  * `ApiError` (category `rate_limited`, readable `message`), so existing error handling keeps
  * working; screens that want the quota screen check `isQuotaError` first. */
 export class QuotaError extends ApiError {
-  code: "quota_finita";
+  declare readonly code: "quota_finita";
   kind: QuotaErrorBody["kind"];
   resetsAt: string;
 
   constructor(status: number, body: QuotaErrorBody) {
     super(status, body);
     this.name = "QuotaError";
-    this.code = body.code;
     this.kind = body.kind;
     this.resetsAt = body.resets_at;
   }
@@ -101,28 +87,54 @@ function requestSignal(signal?: AbortSignal, timeoutMs: number = REQUEST_TIMEOUT
 
 /** `fetch` that tells the interaction log about failures and slow answers. A network
  * error or timeout has no response, so it is recorded here with status 0. */
+const requestAuth = new WeakMap<Response, string>();
+const deletedAccountListeners = new Set<() => void>();
+
+export function onDeletedAccount(listener: () => void): () => void {
+  deletedAccountListeners.add(listener);
+  return () => { deletedAccountListeners.delete(listener); };
+}
+
 async function timedFetch(input: URL, init: RequestInit): Promise<Response> {
   const startedAt = performance.now();
   try {
     const response = await fetch(input, init);
-    trackApi(response.url || input.toString(), response.status, startedAt);
+    const authorization = new Headers(init.headers).get("Authorization");
+    if (authorization) requestAuth.set(response, authorization);
+    const confirmation = response.status === 422 && init.method === "POST" && input.pathname.endsWith("/plan/sessions")
+      && isPlanLimitsConfirmation(response.status, (await response.clone().json().catch(() => null))?.message);
+    if (!confirmation) trackApi(response.url || input.toString(), response.status, startedAt);
     return response;
   } catch (error) {
     trackApi(input.toString(), 0, startedAt);
-    throw error;
+    throw readableNetworkError(error);
   }
+}
+
+/** Screens show `error.message` as it is: a request with no answer must not say «Failed
+ * to fetch». Same error types as `fetch`, so `isTransientError` still recognises them. */
+function readableNetworkError(error: unknown): unknown {
+  if (error instanceof TypeError) return new TypeError("Non riesco a raggiungere Passo. Controlla la connessione e riprova.", { cause: error });
+  if (error instanceof DOMException && error.name === "TimeoutError") return new DOMException("Passo non ha risposto in tempo. Riprova.", "TimeoutError");
+  return error;
 }
 
 async function handle<T>(response: Response): Promise<T> {
   if (!response.ok) {
-    let body: ApiErrorBody;
-    try {
-      body = await response.json();
-    } catch {
-      body = { category: "server_error", message: response.statusText, details: [] };
+    const payload = await response.json().catch(() => null);
+    if (response.status === 429 && isQuotaBody(payload)) throw new QuotaError(response.status, payload);
+    const body: ApiErrorBody = typeof payload?.message === "string"
+      ? payload
+      : { category: "server_error", message: response.statusText, details: [] };
+    const error = new ApiError(response.status, body);
+    if (isDeletedAccount(error) && typeof window !== "undefined") {
+      const authorization = requestAuth.get(response);
+      const token = await getAccessToken();
+      if (token && authorization === `Bearer ${token}`) {
+        deletedAccountListeners.forEach((listener) => listener());
+      }
     }
-    if (response.status === 429 && isQuotaBody(body)) throw new QuotaError(response.status, body);
-    throw new ApiError(response.status, body);
+    throw error;
   }
   if (response.status === 204) {
     return undefined as T;
@@ -141,7 +153,7 @@ export async function apiGet<T>(
       if (value !== undefined) url.searchParams.set(key, value);
     }
   }
-  if (BATCHING) return batchedGet<T>(url, signal);
+  if (BATCHING && !UNBATCHED.has(path)) return batchedGet<T>(url, signal);
   const response = await timedFetch(url, { cache: "no-store", signal: requestSignal(signal), headers: await authHeaders() });
   return handle<T>(response);
 }
@@ -155,6 +167,9 @@ export async function apiGet<T>(
 // its own plain request, so batching can only remove round trips, never lose a read.
 
 const BATCHING = typeof window !== "undefined";
+/** Reads that must travel alone: `/strava/authorize` issues a one-time `state` bound to
+ * the caller, which the server does not hand out inside `/batch`. */
+const UNBATCHED = new Set(["/strava/authorize"]);
 const BATCH_WINDOW_MS = 8;
 const BATCH_MAX = 40;
 
@@ -229,7 +244,12 @@ async function sendBatch(items: PendingGet[]): Promise<void> {
         if (!item || settled.has(i)) continue;
         settled.add(i);
         if (item.signal?.aborted) item.reject(item.signal.reason);
-        else item.resolve(new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } }));
+        else {
+          const answer = new Response(status === 204 ? null : JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
+          const authorization = requestAuth.get(response);
+          if (authorization) requestAuth.set(answer, authorization);
+          item.resolve(answer);
+        }
       }
       if (done) break;
     }
@@ -253,7 +273,7 @@ export async function apiGetBlob(
   }
   const response = await timedFetch(url, { cache: "no-store", headers: await authHeaders() });
   if (!response.ok) {
-    throw new Error(`Download failed with status ${response.status}`);
+    return handle<Blob>(response);
   }
   return await response.blob();
 }
@@ -331,7 +351,7 @@ export function apiUrl(path: string): string {
  * 30-60 s to wake, longer than one request's timeout, so the first screen after a pause
  * used to fail almost entirely with errors that a second attempt would not have had. */
 export function isTransientError(error: unknown): boolean {
-  if (error instanceof ApiError) return error.status === 502 || error.status === 503 || error.status === 504;
+  if (error instanceof ApiError) return error.category !== "integration_unavailable" && [502, 503, 504].includes(error.status);
   if (error instanceof DOMException) return error.name === "TimeoutError";
   // fetch rejects with a TypeError when the connection itself fails.
   return error instanceof TypeError;

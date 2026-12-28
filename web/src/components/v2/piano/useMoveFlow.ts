@@ -1,5 +1,6 @@
 "use client";
 
+import { describeError } from "@/lib/errorText";
 import { useRef, useState } from "react";
 import { evaluateSessionSchedule, useMoveSession } from "@/lib/moveWarnings";
 import { useCredits, useIsRewritten, useRescheduleWorkout } from "@/lib/queries";
@@ -7,6 +8,7 @@ import { shiftDateKey, toDateKey } from "@/lib/sessionVisuals";
 import type { ScheduledWorkout, TrainingSession } from "@/lib/types";
 import type { MoveSheetProps, StripDay } from "./DayScreens";
 import { dateOf, dayMonth } from "./sessionInfo";
+import { useTodayKey } from "@/lib/today";
 
 const INITIALS = ["D", "L", "M", "M", "G", "V", "S"];
 
@@ -30,7 +32,7 @@ export function stripFrom(firstKey: string, fromKey: string, busyDays: Set<strin
  * `useMoveSession`, which re-checks afterwards and raises the warning sheet; watch calendar
  * entry: `useRescheduleWorkout`). */
 export function useMoveFlow(target: MoveTarget | null, busyDays: Set<string>, onMoved?: (to: string) => void) {
-  const todayKey = toDateKey(new Date());
+  const todayKey = useTodayKey();
   const { move, busy } = useMoveSession();
   const reschedule = useRescheduleWorkout();
   const { isRewritten } = useIsRewritten();
@@ -67,11 +69,17 @@ export function useMoveFlow(target: MoveTarget | null, busyDays: Set<string>, on
   };
 
   const doMove = (to: string) => {
-    if (!target) return;
-    if (target.planSession?.id) move(target.planSession.id, target.date, to);
-    else if (target.workout) reschedule.mutate({ workout: target.workout, newDate: to });
-    setOpen(false);
-    onMoved?.(to);
+    if (!target || reschedule.isPending) return;
+    if (target.planSession?.id) {
+      move(target.planSession.id, target.date, to);
+      setOpen(false);
+      onMoved?.(to);
+    } else if (target.workout) {
+      setOpen(false);
+      reschedule.mutate({ workout: target.workout, newDate: to }, {
+        onSuccess: (result) => { if (result) onMoved?.(to); },
+      });
+    }
   };
 
   const first = target ? (target.date < todayKey ? todayKey : target.date) : todayKey;
@@ -108,6 +116,6 @@ export function useMoveFlow(target: MoveTarget | null, busyDays: Set<string>, on
     moveTo: doMove,
     runCheck,
     moving: busy || reschedule.isPending,
-    error: reschedule.isError ? "Lo spostamento sull'orologio non è riuscito: la seduta è rimasta dov'era." : null,
+    error: reschedule.isError ? describeError(reschedule.error, "Non sono riuscito a spostare l’allenamento su Garmin.").message : null,
   };
 }

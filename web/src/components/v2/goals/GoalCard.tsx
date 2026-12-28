@@ -3,7 +3,8 @@
 import { useState } from "react";
 import { Button, Card, Tag, type TagTone } from "@/components/v2";
 import { GOAL_TYPES, useEvaluateGoal, useGoalEvaluations, useSaveTrainingGoal, useDeleteTrainingGoal, type TrainingGoal } from "@/lib/programDrafts";
-import { formatFullDate } from "@/lib/format";
+import { formatDistance, formatFullDate } from "@/lib/format";
+import { useDisplayUnits } from "@/lib/settings";
 import { formatTargetTime } from "@/lib/raceGoal";
 import s from "./goals.module.css";
 
@@ -19,6 +20,7 @@ const STATES: Record<string, string> = {
 const STATE_TONE: Record<string, TagTone> = { active: "ok", on_track: "ok", achieved: "ok", needs_review: "warn", insufficient_data: "warn" };
 
 export function GoalCard({ goal, programs, onEdit }: { goal: TrainingGoal; programs: Array<{ id: string; name: string }>; onEdit: () => void }) {
+  const units = useDisplayUnits();
   useGoalEvaluations(goal.id);
   const evaluate = useEvaluateGoal();
   const save = useSaveTrainingGoal();
@@ -35,7 +37,7 @@ export function GoalCard({ goal, programs, onEdit }: { goal: TrainingGoal; progr
       </div>
       <p className={s.details}>
         {GOAL_TYPES[goal.type]} · {goal.priority === "primary" ? "Principale" : "Secondario"}
-        {goal.distance_km != null ? ` · ${goal.distance_km} km` : ""}
+        {goal.distance_km != null ? ` · ${formatDistance(goal.distance_km, units, 2)}` : ""}
         {goal.elevation_gain_m != null ? ` · D+ ${goal.elevation_gain_m} m` : ""}
       </p>
       {goal.description && <p className={s.desc}>{goal.description}</p>}

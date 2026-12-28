@@ -39,10 +39,8 @@ export function signInAsNewTestUser(): void {
   window.location.href = "/";
 }
 
-/** Drops the fake session and the local state it created. */
+/** Drops the fake session; what it stored goes with the normal logout clean-up. */
 export function clearDevTestSession(): void {
   if (!DEV_TEST_LOGIN || typeof window === "undefined") return;
-  if (localStorage.getItem(KEY) === null) return;
   localStorage.removeItem(KEY);
-  clearLocalState();
 }

@@ -2,6 +2,7 @@
 
 import { Suspense } from "react";
 import { useParams } from "next/navigation";
+import { PlanGate } from "@/components/v2/piano/PlanGate";
 import { WorkoutEditor } from "@/components/WorkoutEditor";
 import { SkeletonEditorForm } from "@/components/skeletons";
 import { usePlanQuery } from "@/lib/queries";
@@ -22,4 +23,12 @@ function EditSessionContent() {
   return <WorkoutEditor mode="edit" sessionId={params.id} />;
 }
 
-export default function EditSessionPage() { return <Suspense fallback={<SkeletonEditorForm />}><EditSessionContent /></Suspense>; }
+export default function EditSessionPage() {
+  return (
+    <PlanGate>
+      <Suspense fallback={<SkeletonEditorForm />}>
+        <EditSessionContent />
+      </Suspense>
+    </PlanGate>
+  );
+}

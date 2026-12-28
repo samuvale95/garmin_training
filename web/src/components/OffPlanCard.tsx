@@ -1,8 +1,13 @@
 "use client";
 
+import { ConfirmStrip } from "@/components/ConfirmStrip";
+import { dis } from "@/lib/disabled";
 import { useState } from "react";
+import { formatDistance } from "@/lib/format";
+import { useDisplayUnits } from "@/lib/settings";
 import { useDeleteManualActivity } from "@/lib/queries";
 import type { StoredActivity } from "@/lib/types";
+import { ALSO_DONE_BY, matchPlannedActivities, planFamily } from "@/lib/plannedActivities";
 
 const SOURCE_LABELS: Record<StoredActivity["source"], string> = {
   garmin: "misurate",
@@ -15,11 +20,12 @@ const SOURCE_LABELS: Record<StoredActivity["source"], string> = {
  * Not draggable and not editable: it already happened. It is here so the calendar
  * describes the week that took place, not only the one that was planned. */
 export function OffPlanCard({ activity }: { activity: StoredActivity; animate?: boolean; delayMs?: number }) {
+  const units = useDisplayUnits();
   const deleteMutation = useDeleteManualActivity();
   const [confirmDelete, setConfirmDelete] = useState(false);
   const details = [
     `${Math.round(activity.minutes)} min`,
-    activity.distance_km ? `${activity.distance_km.toLocaleString("it-IT", { maximumFractionDigits: 1 })} km` : null,
+    activity.distance_km ? formatDistance(activity.distance_km, units) : null,
     `${activity.kcal} kcal ${SOURCE_LABELS[activity.source] ?? "stimate"}`,
   ].filter(Boolean);
   return (
@@ -55,14 +61,14 @@ export function OffPlanCard({ activity }: { activity: StoredActivity; animate?: 
         <span className="session-card-title">{activity.title || activity.label}</span>
         <span className="session-card-meta">{details.join(" · ")}</span>
         {confirmDelete && (
-          <div className="confirm-strip" role="alertdialog" aria-label="Conferma eliminazione attività manuale">
+          <ConfirmStrip label="Conferma eliminazione attività manuale" busy={deleteMutation.isPending} onCancel={() => setConfirmDelete(false)}>
             <p>Eliminare questa attività inserita manualmente?</p>
             <button
               type="button"
               className="btn"
               data-size="sm"
               data-variant="danger"
-              disabled={deleteMutation.isPending}
+              {...dis(deleteMutation.isPending, "in_caricamento")}
               onClick={(e) => {
                 e.preventDefault();
                 e.stopPropagation();
@@ -72,6 +78,8 @@ export function OffPlanCard({ activity }: { activity: StoredActivity; animate?: 
               {deleteMutation.isPending ? "Elimino…" : "Elimina"}
             </button>
             <button
+              data-safe
+              data-track="off-plan.cancel-delete"
               type="button"
               className="btn"
               data-size="sm"
@@ -84,26 +92,14 @@ export function OffPlanCard({ activity }: { activity: StoredActivity; animate?: 
             >
               Annulla
             </button>
-          </div>
+          </ConfirmStrip>
         )}
       </span>
     </div>
   );
 }
 
-/** A planned session's sport as the server's sport family, so a planned run and a Garmin
- * `running` activity count as the same workout. Mirrors `history.sport_family` for the
- * sports a plan uses. */
-export function planFamily(sport: string | null | undefined): string {
-  const s = (sport ?? "").toLowerCase();
-  if (s.includes("run")) return "run";
-  if (s.includes("cycl") || s.includes("bik") || s.includes("ride")) return "ride";
-  if (s.includes("swim")) return "swim";
-  if (s.includes("strength") || s.includes("weight")) return "strength";
-  if (s.includes("walk")) return "walk";
-  if (s.includes("hik")) return "hike";
-  return s;
-}
+export { matchPlannedActivities, planFamily };
 
 /** The day's activities that are not a planned session: each planned session of a sport
  * family takes one activity of that family; everything left is outside the plan. */
@@ -113,28 +109,12 @@ export function offPlanActivities(activities: StoredActivity[], plannedSports: (
     const family = planFamily(sport);
     slots.set(family, (slots.get(family) ?? 0) + 1);
   }
-  return activities.filter((activity) => {
-    const left = slots.get(activity.family) ?? 0;
-    if (left > 0) {
-      slots.set(activity.family, left - 1);
-      return false;
-    }
-    return true;
-  });
-}
-
-/** Which stored activity counts as each planned session of the day (same sport family,
- * in order), plus what is left over -- the off-plan ones. Unlike Strava matches this
- * needs no Strava: a run recorded only on Garmin still ticks its session off. */
-export function matchPlannedActivities(
-  activities: StoredActivity[],
-  plannedSports: (string | null | undefined)[]
-): { done: (StoredActivity | null)[]; offPlan: StoredActivity[] } {
-  const left = [...activities];
-  const done = plannedSports.map((sport) => {
-    const family = planFamily(sport);
-    const index = left.findIndex((a) => a.family === family);
-    return index >= 0 ? left.splice(index, 1)[0] : null;
-  });
-  return { done, offPlan: left };
+  const take = (family: string) => {
+    const left = slots.get(family) ?? 0;
+    if (left > 0) slots.set(family, left - 1);
+    return left > 0;
+  };
+  const rest = activities.filter((activity) => !take(activity.family));
+  // Sessions still open take the family that does them too (`ALSO_DONE_BY`).
+  return rest.filter((activity) => !Object.entries(ALSO_DONE_BY).some(([planned, family]) => activity.family === family && take(planned)));
 }

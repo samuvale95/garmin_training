@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { usePrefersReducedMotion } from "@/lib/motion";
+import { LONG_WAIT_MS, useMotionEnabled, useWaitElapsed } from "@/lib/motion";
 import { RunnerAnim, type RunnerKind } from "./RunnerAnim";
 
 export interface StageProps {
@@ -26,20 +26,28 @@ export interface StageProps {
   action?: ReactNode;
   /** Fill the nearest positioned ancestor instead of the viewport (dev kit, previews). */
   inline?: boolean;
+  /** Time before the loading figure appears. Screens with their own wait gate can use 0. */
+  figureDelayMs?: number;
+}
+
+function WaitingFigure({ rig, delayMs }: { rig: RunnerKind; delayMs: number }) {
+  const elapsed = useWaitElapsed(delayMs);
+  return elapsed || delayMs === 0 ? <RunnerAnim kind={rig} shadow /> : <span className="ui-stage-placeholder" aria-hidden="true" />;
 }
 
 /** The full-screen structured loader (mock-up `stage()`, D5): coloured ground, kicker and
  * step counter, the animated figure, handwritten percentage, the real step label, then on
  * `done` the title slides in and a big figure rises. Reduced motion: static figure,
  * opacity-only outro. */
-export function Stage({ kicker, steps, step, progress, rig, done = false, title = [], tag, action, inline = false }: StageProps) {
-  const reduced = usePrefersReducedMotion();
+export function Stage({ kicker, steps, step, progress, rig, done = false, title = [], tag, action, inline = false, figureDelayMs = LONG_WAIT_MS }: StageProps) {
+  const { reduced } = useMotionEnabled();
   const index = Math.min(Math.max(step, 0), Math.max(steps.length - 1, 0));
-  const pct = progress == null ? null : Math.round(Math.min(Math.max(progress, 0), 1) * 100);
+  const pct = progress == null || !Number.isFinite(progress) ? null : Math.round(Math.min(Math.max(progress, 0), 1) * 100);
   const stepLabel = steps[index] ?? "";
   const doneLabel = [...title, tag].filter(Boolean).join(" ");
   return (
-    <section className="ui-stage" data-done={done || undefined} data-inline={inline || undefined} aria-label={kicker} aria-busy={!done}>
+    <section className={!done && figureDelayMs > 0 ? "ui-stage ui-loading-placeholder" : "ui-stage"}
+      data-done={done || undefined} data-inline={inline || undefined} data-reduced={reduced || undefined} aria-label={kicker}>
       <div className="ui-stage-col">
         <div className="ui-stage-top">
           <h1 className="ui-stage-kicker">{kicker}</h1>
@@ -49,17 +57,18 @@ export function Stage({ kicker, steps, step, progress, rig, done = false, title 
             </span>
           )}
         </div>
-        <div className="ui-stage-rig">
-          <RunnerAnim kind={rig} shadow />
+        <div className="ui-stage-rig" aria-hidden="true">
+          {!done && <WaitingFigure rig={rig} delayMs={figureDelayMs} />}
         </div>
-        {pct !== null && (
+        {pct !== null && !done && (
           <div className="ui-stage-pct" role="progressbar" aria-label="Avanzamento" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-valuetext={`${pct}%, ${stepLabel}`}>
             {pct}%
           </div>
         )}
-        <div className="ui-stage-step" role="status">
-          {done ? (reduced ? doneLabel : "") : stepLabel}
+        <div className="ui-stage-step" aria-hidden="true">
+          {!done && stepLabel}
         </div>
+        <span className="sr-only" role="status">{done ? doneLabel || "Completato" : stepLabel}</span>
         {title.length > 0 && (
           <div className="ui-stage-out" aria-hidden={!done}>
             <h2 className="ui-stage-title">

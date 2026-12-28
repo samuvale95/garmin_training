@@ -7,12 +7,14 @@ import { ApiError } from "@/lib/apiClient";
 import { dis } from "@/lib/disabled";
 import {
   circuitRows,
+  formatDistance,
   formatMinutes,
   groupDistanceKm,
   groupSteps,
   sessionFallbackPaceSecPerKm,
   stepGroupParts,
 } from "@/lib/format";
+import { useDisplayUnits } from "@/lib/settings";
 import { useGenerateSessionVariant } from "@/lib/queries";
 import { sessionDistanceKm, sessionDurationMinutes } from "@/lib/sessionVisuals";
 import type { SessionVariantResponse, TrainingSession, VariantPresetId } from "@/lib/types";
@@ -139,6 +141,7 @@ export function SessionVariantPanel({
   }
 
   const canGenerate = (instruction.trim().length > 0 || selectedPreset !== null) && !generateMutation.isPending;
+  const units = useDisplayUnits();
   const origMinutes = Math.round(sessionDurationMinutes(session));
   const origKm = sessionDistanceKm(session);
 
@@ -260,9 +263,9 @@ export function SessionVariantPanel({
               {!previewIsStrength && previewKm > 0 && (
                 <>
                   {previewMinutes > 0 ? " · " : ""}
-                  {previewKm.toLocaleString("it-IT", { maximumFractionDigits: 1 })} km
+                  {formatDistance(previewKm, units)}
                   {origKm > 0 && Math.abs(origKm - previewKm) >= 0.4
-                    ? ` (prima ${origKm.toLocaleString("it-IT", { maximumFractionDigits: 1 })} km)`
+                    ? ` (prima ${formatDistance(origKm, units)})`
                     : ""}
                 </>
               )}
@@ -291,7 +294,7 @@ export function SessionVariantPanel({
               <ol className="list" style={{ listStyle: "none", margin: 0 }}>
                 {previewGroups.map((group, i) => {
                   const km = previewIsStrength ? 0 : groupDistanceKm(group, previewFallbackPace);
-                  const circuit = group.reps > 1 || group.extra.length > 0 ? circuitRows(group) : null;
+                  const circuit = group.reps > 1 || group.extra.length > 0 ? circuitRows(group, units) : null;
                   if (circuit) {
                     return (
                       <li key={group.startIndex ?? i}>
@@ -311,12 +314,12 @@ export function SessionVariantPanel({
                               ))}
                             </ol>
                           </span>
-                          {km > 0 && <span className="row-end figure" style={{ color: "var(--ink)" }}>{km.toLocaleString("it-IT", { maximumFractionDigits: 1 })} km</span>}
+                          {km > 0 && <span className="row-end figure" style={{ color: "var(--ink)" }}>{formatDistance(km, units)}</span>}
                         </div>
                       </li>
                     );
                   }
-                  const { label, detail } = stepGroupParts(group);
+                  const { label, detail } = stepGroupParts(group, units);
                   return (
                     <li key={group.startIndex ?? i}>
                       <div className="row" style={{ alignItems: "stretch" }}>
@@ -325,7 +328,7 @@ export function SessionVariantPanel({
                           <span className="row-title">{label}</span>
                           {detail && <span className="row-meta figure" style={{ fontVariationSettings: "normal" }}>{detail}</span>}
                         </span>
-                        {km > 0 && <span className="row-end figure" style={{ color: "var(--ink)" }}>{km.toLocaleString("it-IT", { maximumFractionDigits: 1 })} km</span>}
+                        {km > 0 && <span className="row-end figure" style={{ color: "var(--ink)" }}>{formatDistance(km, units)}</span>}
                       </div>
                     </li>
                   );

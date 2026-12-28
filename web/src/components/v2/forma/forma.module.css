@@ -10,6 +10,8 @@
 .small { font-size: 13px; line-height: 1.4; color: var(--text-muted); margin: 4px 0 0; }
 .body { font-size: 14px; line-height: 1.45; color: var(--text-muted); margin: 8px 0 0; max-width: 62ch; }
 .spread { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+.spread > h2 { min-width: 0; overflow-wrap: anywhere; }
+.spread > h2 + span { flex: none; }
 .spreadEnd { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; }
 .right { text-align: right; flex: none; }
 .num { font-family: var(--font-display); font-weight: 700; font-variant-numeric: tabular-nums; line-height: 1; }
@@ -19,6 +21,11 @@
 .cardHead { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 24px; }
 .cardHead h2 { margin: 0; }
 .chartGap { margin-top: 12px; }
+.ruler { display: flex; flex-direction: column; gap: 4px; min-width: 0; font-size: 12px; line-height: 1.3; font-variant-numeric: tabular-nums; }
+.rulerNow { position: relative; align-self: flex-start; max-width: 100%; font-weight: 700; color: var(--text); }
+.rulerFoot { display: grid; grid-template-columns: minmax(max-content, 1fr) auto minmax(max-content, 1fr); gap: 6px; color: var(--text-muted); }
+.rulerFoot b { text-align: center; color: var(--text); }
+.rulerFoot span:last-child { text-align: right; }
 .blockGap { margin-top: 16px; }
 .hint { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-muted); margin-top: 8px; }
 .link { display: inline-flex; align-items: center; min-height: 44px; min-width: 44px; padding: 0 4px; color: var(--text); font-weight: 600; font-size: 14px; text-decoration: underline; text-underline-offset: 3px; white-space: nowrap; border-radius: 8px; }
@@ -105,13 +112,17 @@
 .runRow { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 62px; padding: 8px 0; border-top: 1px solid var(--border); color: var(--text); text-decoration: none; }
 .runs li:first-child .runRow { border-top: 0; }
 .runMain { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
-.runTitle { font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.runSub { font-size: 12.5px; color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.runTitle { font-size: 15px; font-weight: 600; overflow-wrap: anywhere; }
+.runSub { font-size: 12.5px; color: var(--text-muted); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 .runRow:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 8px; }
 
 /* ---------- gara: number + drawing side by side (D5b: own slot, no overlap) ---------- */
 .garaHero { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: start; padding: 4px 16px 0; }
-.bigTime { font-family: var(--font-display); font-weight: 800; font-size: clamp(52px, 17vw, 72px); line-height: 0.95; color: var(--brand-text); font-variant-numeric: tabular-nums; margin: 4px 0 0; white-space: nowrap; }
+.garaTime { container-type: inline-size; min-width: 0; }
+/* Sized on its own slot and on the longest time it holds (--chars), so h:mm:ss never
+ * reaches the drawing; a range breaks after the dash. */
+.bigTime { font-family: var(--font-display); font-weight: 800; font-size: 44px; font-size: min(72px, calc(100cqi / (var(--chars, 7) * 0.5))); line-height: 0.95; color: var(--brand-text); font-variant-numeric: tabular-nums; margin: 4px 0 0; }
+.bigTime span { display: inline-block; white-space: nowrap; }
 
 /* ---------- prontezza ---------- */
 .center { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 8px 16px 0; }
@@ -125,11 +136,13 @@
 @media (prefers-reduced-motion: reduce) {
   .reveal, .bar, .zb { animation: fadeIn 200ms linear both; }
   .sq { animation: fadeIn 200ms linear both; }
+  .fadeIn { animation: fadeIn var(--dur-ui) var(--ease-out) 150ms both; }
 }
 :global(.app-shell[data-motion="reduced"]) .reveal,
 :global(.app-shell[data-motion="reduced"]) .bar,
 :global(.app-shell[data-motion="reduced"]) .zb,
-:global(.app-shell[data-motion="reduced"]) .sq { animation: fadeIn 200ms linear both; }
+:global(.app-shell[data-motion="reduced"]) .sq,
+:global(.app-shell[data-motion="reduced"]) .fadeIn { animation: fadeIn var(--dur-ui) var(--ease-out) 150ms both; }
 
 /* ---------- ripetute block (corsa) ---------- */
 .rep { list-style: none; margin: 10px 0 0; padding: 0; }

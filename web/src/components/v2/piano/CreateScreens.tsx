@@ -1,12 +1,13 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { Button, Card, ChipGroup, ErrorState, Field, Icon, PhaseBar, Row, ScreenHeader, Segmented, Stage, type Phase } from "@/components/v2";
-import { Bars, Lbl, Quota } from "./bits";
+import { Button, Card, ChipGroup, Field, PhaseBar, Row, ScreenHeader, Segmented, Stage, type Phase } from "@/components/v2";
+import { Lbl, Quota } from "./bits";
 import { AVOID, DAY_LETTERS, DAY_NAMES, DAY_SHORT, EXTRA, GOALS, LIKES, WEEKDAY_MAX, WEEKEND_MAX, WHERE, isRace, minutesText, type CreateState, type GoalKind, type Push, type TargetMode } from "./createPlan";
 import { dayMonth } from "./sessionInfo";
 import type { PlanCredit } from "./ProgramScreens";
 import s from "./piano.module.css";
+import { useTodayKey } from "@/lib/today";
 
 interface StepProps {
   state: CreateState;
@@ -38,6 +39,7 @@ export interface Prediction {
 /** `crea_obiettivo`. */
 export function GoalStep({ state, set, onBack, onNext, prediction, timeError }: StepProps & { prediction: Prediction | null; timeError: string | null }) {
   const race = isRace(state.goal);
+  const today = useTodayKey();
   return (
     <StepFrame
       n={1}
@@ -55,7 +57,7 @@ export function GoalStep({ state, set, onBack, onNext, prediction, timeError }: 
       {race && (
         <>
           <div className={s.mt}>
-            <Field label="Data" type="date" value={state.date} min={new Date().toISOString().slice(0, 10)} onChange={(e) => set({ date: e.target.value })} data-track="create.date" />
+            <Field label="Data" type="date" value={state.date} min={today} onChange={(e) => set({ date: e.target.value })} data-track="create.date" />
           </div>
           <Lbl>Tempo obiettivo</Lbl>
           <Segmented<TargetMode>
@@ -204,7 +206,7 @@ export function SummaryStep({ state, phases, weeks, growthPct, credit, busy, err
       onBack={onBack}
       cta={
         <Button onClick={onCreate} busy={busy} busyLabel="Salvo le scelte…" disabled={spent} disabledReason="credito_finito" data-track="create.submit">
-          Crea il piano
+          Usa 1 credito e crea il piano
         </Button>
       }
     >
@@ -270,115 +272,5 @@ export function GenerationStage({ step, done, onLeave }: { step: 0 | 1; done: bo
         ) : undefined
       }
     />
-  );
-}
-
-export interface DraftWeek {
-  label: string;
-  value: string;
-}
-
-export interface DraftViewProps {
-  name: string;
-  volume: { values: number[]; axis: string[]; label: string } | null;
-  conflicts: string[];
-  warnings: string[];
-  weeks: DraftWeek[];
-  error: string | null;
-  busy: boolean;
-  editHref: string;
-  onActivate: () => void;
-  onDelete: () => void;
-  canActivate: boolean;
-}
-
-/** `bozza`: check before it becomes the plan; conflicts first. */
-export function DraftView({ name, volume, conflicts, warnings, weeks, error, busy, editHref, onActivate, onDelete, canActivate }: DraftViewProps) {
-  return (
-    <div className={s.screen}>
-      <ScreenHeader title={name} sub="Bozza" back="/week/programs" />
-      {volume && (
-        <Card>
-          <div className="t-lbl">{volume.label}</div>
-          <Bars values={volume.values} current={0} axis={volume.axis} label={`${volume.label}: ${volume.values.join(", ")}`} />
-        </Card>
-      )}
-      {conflicts.length > 0 && (
-        <Card variant="warn">
-          <div className={s.b15} role="alert">
-            <Icon name="alert" size={16} /> {conflicts.length === 1 ? "Un conflitto" : `${conflicts.length} conflitti`}
-          </div>
-          {conflicts.map((c, i) => (
-            <p key={i} className={s.tiny}>
-              {c}
-            </p>
-          ))}
-          <div className={s.mtS}>
-            <Button variant="secondary" inline href={editHref} data-track="draft.fix">
-              Correggi le sedute
-            </Button>
-          </div>
-        </Card>
-      )}
-      {warnings.length > 0 && (
-        <Card variant="flat">
-          <div style={{ padding: "12px 0" }}>
-            <div className="t-lbl">Da controllare</div>
-            {warnings.map((w, i) => (
-              <p key={i} className={s.tiny}>
-                {w}
-              </p>
-            ))}
-          </div>
-        </Card>
-      )}
-      {weeks.length > 0 && (
-        <Card variant="flat" aria-label="Settimane della bozza">
-          {weeks.map((w) => (
-            <Row key={w.label} label={w.label} value={w.value} chevron={false} />
-          ))}
-        </Card>
-      )}
-      {error && (
-        <p className={s.alert} role="alert">
-          {error}
-        </p>
-      )}
-      <div className="ui-cta">
-        <Button onClick={onActivate} busy={busy} busyLabel="Controllo…" disabled={!canActivate} disabledReason={conflicts.length ? "conflitti" : "bozza_vuota"} data-track="draft.activate">
-          Attiva: vedi cosa cambia sull&apos;orologio
-        </Button>
-        <Button variant="ghost" href={editHref} data-track="draft.edit">
-          Modifica le sedute
-        </Button>
-        <Button variant="ghost" onClick={onDelete} data-track="draft.delete">
-          Elimina la bozza
-        </Button>
-      </div>
-    </div>
-  );
-}
-
-export function DraftFailed({ message, onRetry, busy }: { message: string; onRetry?: () => void; busy: boolean }) {
-  return (
-    <div className={s.screen}>
-      <ScreenHeader title="Bozza" back="/week/programs" />
-      <ErrorState
-        title="Il piano non è venuto"
-        body={`${message} La bozza e le tue scelte sono salvate; il credito non è stato usato.`}
-        actions={
-          <>
-            {onRetry && (
-              <Button onClick={onRetry} busy={busy} icon="sync" data-track="draft.retry-generate">
-                Riprova
-              </Button>
-            )}
-            <Button variant="ghost" href="/week/programs" data-track="draft.back-programs">
-              Torna ai programmi
-            </Button>
-          </>
-        }
-      />
-    </div>
   );
 }

@@ -1,13 +1,16 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Chip, ChipGroup, Icon, Segmented } from "@/components/v2";
+import { PlanningProfileFields } from "@/components/v2/PlanningProfileFields";
 import { ApiError } from "@/lib/apiClient";
-import { useSaveAthleteProfile } from "@/lib/queries";
+import { planningFields, type PlanningErrors } from "@/lib/planningProfile";
+import { useAthleteProfile, useSaveAthleteProfile } from "@/lib/queries";
+import { useTodayKey } from "@/lib/today";
 import type { AthleteExperience, AthleteInjury } from "@/lib/types";
 import { OnboardingFrame, stepLabel } from "./OnboardingFrame";
-import { athleteBody, useOnboarding } from "./onboardingStore";
+import { runningFields, runningPayload, useOnboarding } from "./onboardingStore";
 import s from "./onboarding.module.css";
 
 const EXPERIENCE: readonly { value: AthleteExperience; label: string }[] = [
@@ -34,28 +37,52 @@ const INJURIES: readonly { value: AthleteInjury; label: string }[] = [
 /** Usual training days for a weekly frequency: the livello step starts from these. */
 const DAYS_FOR_RUNS: Record<number, number[]> = { 2: [2, 6], 3: [1, 3, 6], 4: [1, 3, 5, 6], 5: [0, 1, 3, 5, 6] };
 
-/** Mock-up `come_corri` (Passo 2 di 5): three questions, taps only. "Avanti" saves the
+/** Mock-up `come_corri` (Passo 2 di 5). "Avanti" saves the
  * answers of steps 1 and 2 (PUT /profile/athlete). */
 export function RunningStep() {
   const router = useRouter();
   const a = useOnboarding();
+  const profile = useAthleteProfile();
   const save = useSaveAthleteProfile();
+  const today = useTodayKey();
+  const [planningErrors, setPlanningErrors] = useState<PlanningErrors>();
+  const [submitting, setSubmitting] = useState(false);
+  const [attempts, setAttempts] = useState(0);
+  const errorRef = useRef<HTMLParagraphElement>(null);
   const { reach } = a;
   useEffect(() => reach("come-corri"), [reach]);
 
-  const runs = String(Math.min(5, Math.max(2, a.runsPerWeek ?? 3)));
+  const running = runningFields(a, profile.data?.athlete);
+  const runs = String(Math.min(5, Math.max(2, running.runsPerWeek ?? 3)));
+  const fields = { ...planningFields(profile.data?.athlete), ...a.planning };
 
   const next = async () => {
+    setSubmitting(true);
+    save.reset();
     try {
-      await save.mutateAsync(athleteBody(a));
+      // The PUT replaces the original profile fields. Read them again before each save.
+      const current = await profile.refetch();
+      const freshAthlete = current.isSuccess ? current.data.athlete : undefined;
+      const result = runningPayload(useOnboarding.getState(), freshAthlete, today);
+      setPlanningErrors(result.errors);
+      if (!result.data) return;
+      await save.mutateAsync(result.data);
+      a.clearProfileEdits();
       a.reach("orologio");
       router.push("/onboarding/orologio");
     } catch {
       /* shown below */
+    } finally {
+      setSubmitting(false);
+      setAttempts((n) => n + 1);
     }
   };
 
-  const error = save.isError ? (save.error instanceof ApiError ? save.error.message : "Non sono riuscito a salvare. Riprova.") : null;
+  const error = save.isError ? (save.error instanceof ApiError ? save.error.message : "Non sono riuscito a salvare. Riprova.") : profile.isError ? "Non sono riuscito a caricare il profilo. Riprova." : null;
+  // The message sits under the fold of a long form: after "Avanti" bring it into view.
+  useEffect(() => {
+    if (attempts) errorRef.current?.scrollIntoView({ block: "center" });
+  }, [attempts, error]);
 
   return (
     <OnboardingFrame
@@ -66,19 +93,25 @@ export function RunningStep() {
       foot={
         <>
           {error && (
-            <p className={s.formError} role="alert">
+            <p ref={errorRef} className={s.formError} role="alert">
               <Icon name="alert" size={16} />
               {error}
             </p>
           )}
-          <Button data-track="onboarding.come-corri.next" busy={save.isPending} busyLabel="Salvo…" onClick={next}>
+          <Button data-track="onboarding.come-corri.next" busy={submitting} busyLabel="Salvo…" onClick={next}>
             Avanti
           </Button>
         </>
       }
     >
       <h2 className={`t-lbl ${s.label}`}>Da quanto corri</h2>
-      <ChipGroup label="Da quanto corri" options={EXPERIENCE} value={a.experience} onChange={(v) => a.set({ experience: v })} track="onboarding.come-corri.experience" />
+      <ChipGroup
+        label="Da quanto corri"
+        options={submitting ? EXPERIENCE.map((option) => ({ ...option, disabled: true })) : EXPERIENCE}
+        value={running.experience}
+        onChange={(v) => a.set({ experience: v })}
+        track="onboarding.come-corri.experience"
+      />
 
       <h2 className={`t-lbl ${s.label}`}>Quante volte a settimana</h2>
       <Segmented
@@ -86,6 +119,7 @@ export function RunningStep() {
         options={RUNS}
         value={runs}
         onChange={(v) => {
+          if (submitting) return;
           const n = Number(v);
           a.set({ runsPerWeek: n, days: DAYS_FOR_RUNS[n] ?? a.days });
         }}
@@ -94,20 +128,30 @@ export function RunningStep() {
 
       <h2 className={`t-lbl ${s.label}`}>Infortuni negli ultimi 6 mesi</h2>
       <div role="group" aria-label="Infortuni negli ultimi 6 mesi" className="ui-chips">
-        <Chip selected={a.injuries.length === 0} onClick={() => a.set({ injuries: [] })} data-track="onboarding.come-corri.injury.nessuno">
+        <Chip disabled={submitting} disabledReason="in_caricamento" selected={running.injuries.length === 0} onClick={() => a.set({ injuries: [] })} data-track="onboarding.come-corri.injury.nessuno">
           Nessuno
         </Chip>
         {INJURIES.map((o) => (
           <Chip
             key={o.value}
-            selected={a.injuries.includes(o.value)}
-            onClick={() => a.set({ injuries: a.injuries.includes(o.value) ? a.injuries.filter((x) => x !== o.value) : [...a.injuries, o.value] })}
+            disabled={submitting}
+            disabledReason="in_caricamento"
+            selected={running.injuries.includes(o.value)}
+            onClick={() => a.set({ injuries: running.injuries.includes(o.value) ? running.injuries.filter((x) => x !== o.value) : [...running.injuries, o.value] })}
             data-track={`onboarding.come-corri.injury.${o.value}`}
           >
             {o.label}
           </Chip>
         ))}
       </div>
+      <PlanningProfileFields value={fields} today={today} errors={planningErrors} headingClassName={s.label}
+        disabled={submitting}
+        onChange={(field, value) => a.set({ planning: { ...useOnboarding.getState().planning, [field]: value } })} />
+      {profile.isError && (
+        <Button type="button" variant="ghost" data-track="onboarding.come-corri.retry-profile" busy={profile.isFetching} onClick={() => void profile.refetch()}>
+          Riprova a caricare la corsa recente
+        </Button>
+      )}
     </OnboardingFrame>
   );
 }

@@ -1,24 +1,53 @@
 "use client";
 
-import { Suspense } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
-import { StravaConnect } from "@/components/v2/onboarding/StravaConnect";
-import { safeReturnHref } from "@/lib/navigation";
+import { Suspense, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Button, LineArt } from "@/components/v2";
+import { AppErrorState, ScreenSkeleton } from "@/components/v2/global-states";
+import { OnboardingFrame } from "@/components/v2/onboarding/OnboardingFrame";
+import { STRAVA_RETURN_KEY } from "@/components/v2/onboarding/StravaConnect";
+import { apiGet } from "@/lib/apiClient";
+import { describeError } from "@/lib/errorText";
+import { safeConnectionReturn } from "@/lib/settings";
 import { useScreenReady } from "@/lib/useScreenReady";
 
-/** Strava outside the first run (mock-up `strava` without the step counter). Back, "Non
- * ora" and the end of the consent flow all return to `?from=` (default Impostazioni). */
 function ConnectStravaContent() {
   useScreenReady(true);
-  const router = useRouter();
-  const returnHref = safeReturnHref(useSearchParams().get("from"), "/settings");
-  return <StravaConnect track="connect-strava" back={returnHref} returnTo={returnHref} laterLabel="Non ora" onLater={() => router.push(returnHref)} />;
+  const back = safeConnectionReturn(useSearchParams().get("from"), "/profile/collegamenti");
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState<unknown>(null);
+
+  async function start() {
+    setPending(true);
+    setError(null);
+    try {
+      // This GET issues a one-time credential and must go directly to the API.
+      const { authorize_url } = await apiGet<{ authorize_url: string }>("/strava/authorize");
+      try {
+        localStorage.setItem(STRAVA_RETURN_KEY, back); // the callback may open in another tab
+      } catch {
+        // Use the default return destination if browser storage is unavailable.
+      }
+      window.location.assign(authorize_url);
+    } catch (failure) {
+      setError(failure);
+      setPending(false);
+    }
+  }
+
+  return (
+    <OnboardingFrame track="connect-strava" title="Collega Strava" back={back}
+      art={<LineArt name="avvio" size={120} />}
+      lead="Passo usa Strava per confrontare le corse e tenere il conto della distanza delle scarpe."
+      foot={<>
+        {!error && <Button onClick={start} busy={pending} busyLabel="Apro Strava…">Continua con Strava</Button>}
+        <Button variant="ghost" href={back}>Annulla</Button>
+      </>}>
+      {!!error && <AppErrorState title="Collegamento interrotto" body={describeError(error, "Non riesco ad aprire Strava.").message} onRetry={start} />}
+    </OnboardingFrame>
+  );
 }
 
 export default function ConnectStravaPage() {
-  return (
-    <Suspense fallback={null}>
-      <ConnectStravaContent />
-    </Suspense>
-  );
+  return <Suspense fallback={<ScreenSkeleton variant="forma" />}><ConnectStravaContent /></Suspense>;
 }

@@ -1,12 +1,17 @@
 "use client";
 
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { Tag } from "@/components/v2";
+import { useIsRestoring, useQueryClient } from "@tanstack/react-query";
+import { GarminConfirmation } from "@/components/GarminConfirmation";
+import { Button, Sheet, Tag } from "@/components/v2";
 import { AppStartStage } from "@/components/v2/global-states";
 import { DEV_TEST_LOGIN } from "@/lib/devTestUser";
 import { useSession } from "@/lib/auth";
-import { resetPlanHydration } from "@/lib/queries";
+import { loginHref, takeLoginReturn } from "@/lib/navigation";
+import { onDeletedAccount } from "@/lib/apiClient";
+import { discardLegacyPlan, hasUnownedLegacyPlan, legacyPlanStatus } from "@/lib/legacyPlan";
+import { claimCacheOwner, useCacheOwner, useLeaveAccount } from "@/lib/queries";
 
 const LOGIN_PATH = "/login";
 
@@ -29,38 +34,90 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const onLoginPage = pathname === LOGIN_PATH;
-  const prevUserIdRef = useRef<string | null | undefined>(undefined);
+  const queryClient = useQueryClient();
+  // Not before the persisted cache is back, or it would come in after being cleared.
+  const restoring = useIsRestoring();
+  const userId = session?.user?.id ?? (DEV_BYPASS ? "dev-bypass" : null);
+  const owner = useCacheOwner();
+  const leave = useLeaveAccount();
+  const leaving = useRef(false);
+
+  useEffect(() => onDeletedAccount(() => {
+    if (leaving.current) return;
+    leaving.current = true;
+    void leave({ accountDeleted: true }).catch(() => { leaving.current = false; });
+  }), [leave]);
 
   useEffect(() => {
-    if (loading) return;
-    const currentUserId = session?.user?.id ?? null;
-    if (prevUserIdRef.current !== undefined && prevUserIdRef.current !== currentUserId) {
-      resetPlanHydration();
-    }
-    prevUserIdRef.current = currentUserId;
-  }, [loading, session]);
+    if (loading || restoring) return;
+    claimCacheOwner(queryClient, userId);
+  }, [loading, restoring, userId, queryClient]);
 
   useEffect(() => {
     if (DEV_BYPASS || loading || pathname.startsWith("/dev/")) return;
-    if (!session && !onLoginPage) router.replace(LOGIN_PATH);
-    if (session && onLoginPage) router.replace("/");
-  }, [loading, session, onLoginPage, router, pathname]);
+    if (!session) {
+      // The page left behind is where signing in brings back to.
+      if (!onLoginPage) router.replace(loginHref(window.location.pathname + window.location.search));
+      return;
+    }
+    // After the claim: another account's way back has been dropped with the rest.
+    if (owner !== userId) return;
+    const back = takeLoginReturn(onLoginPage ? window.location.search : "");
+    if (back) router.replace(back);
+    else if (onLoginPage) router.replace("/");
+  }, [loading, session, owner, userId, onLoginPage, router, pathname]);
 
   // The dev galleries (/dev/kit, /dev/screens) exist only in development (notFound() in
   // production) and read no account data, so they are reachable without a session.
-  if (DEV_BYPASS || pathname.startsWith("/dev/")) return <>{children}</>;
+  if (DEV_BYPASS || pathname.startsWith("/dev/")) return <GarminConfirmation key={userId}>{children}</GarminConfirmation>;
 
-  const decided = !loading && (session ? !onLoginPage : onLoginPage);
+  // A signed-in screen also waits until the caches are known to be this account's.
+  const decided = !loading && (session ? !onLoginPage && owner === userId : onLoginPage);
   if (!decided) return <AppStartStage />;
 
   return (
-    <>
+    <GarminConfirmation key={userId}>
       {DEV_TEST_LOGIN && session?.access_token.startsWith("dev-test:") && (
         <div style={{ position: "fixed", top: 6, right: 6, zIndex: 50, pointerEvents: "none", opacity: 0.85 }}>
           <Tag tone="warn">Utente di prova</Tag>
         </div>
       )}
       {children}
-    </>
+      {userId && <LegacyPlanOnSwitch key={userId} owner={userId} />}
+    </GarminConfirmation>
+  );
+}
+
+function LegacyPlanOnSwitch({ owner }: { owner: string }) {
+  const leave = useLeaveAccount();
+  const [closed, setClosed] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const hidden = legacyPlanStatus(localStorage, owner) === "hidden";
+  const unowned = hasUnownedLegacyPlan(localStorage);
+
+  return (
+    <Sheet open={hidden && !closed} title="Copia locale di un vecchio piano" onClose={() => { if (!leaving) setClosed(true); }}>
+      {confirmDelete ? (
+        <>
+          <p>La copia verrà eliminata da questo dispositivo. L’operazione è definitiva.</p>
+          <Button onClick={() => {
+            if (legacyPlanStatus(localStorage, owner) === "hidden") discardLegacyPlan(localStorage);
+            setClosed(true);
+          }}>Elimina la copia</Button>
+          <Button variant="ghost" onClick={() => setConfirmDelete(false)}>Annulla</Button>
+        </>
+      ) : (
+        <>
+          <p>{unowned ? "Puoi scaricare la copia dalla schermata di accesso." : "Per scaricare la copia, torna all’account a cui appartiene."}</p>
+          <Button variant="secondary" busy={leaving} onClick={() => {
+            setLeaving(true);
+            void leave().catch(() => setLeaving(false));
+          }}>{unowned ? "Esci per scaricare la copia" : "Esci per accedere all’account precedente"}</Button>
+          <Button variant="ghost" disabled={leaving} onClick={() => setConfirmDelete(true)}>Elimina la copia</Button>
+          <Button variant="ghost" disabled={leaving} onClick={() => setClosed(true)}>Decidi più tardi</Button>
+        </>
+      )}
+    </Sheet>
   );
 }

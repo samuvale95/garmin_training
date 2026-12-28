@@ -4,7 +4,8 @@ import { Button, Card, EmptyState, ErrorState, ScreenHeader, Skeleton } from "@/
 import { useEvaluateGoal, useGoalEvaluations, useTrainingGoals } from "@/lib/programDrafts";
 import { usePlanListQuery } from "@/lib/queries";
 import { useScreenReady } from "@/lib/useScreenReady";
-import { formatFullDate } from "@/lib/format";
+import { formatDistance, formatFullDate } from "@/lib/format";
+import { useDisplayUnits } from "@/lib/settings";
 import { formatTargetTime } from "@/lib/raceGoal";
 import { raceAssessment, selectRaceGoal } from "@/lib/selectedRaceGoal";
 import s from "./goal.module.css";
@@ -15,6 +16,7 @@ function duration(value: unknown): string | null {
 
 /** A chosen race (`?goalId=`): its stored evaluation, prediction and plan fit. */
 export function SelectedRace({ goalId }: { goalId: string }) {
+  const units = useDisplayUnits();
   const goals = useTrainingGoals();
   const programs = usePlanListQuery();
   const evaluations = useGoalEvaluations(goalId);
@@ -63,7 +65,7 @@ export function SelectedRace({ goalId }: { goalId: string }) {
       <Card>
         <h2 className={s.title}>{goal.name}</h2>
         <p className={s.small}>
-          {goal.race_date ? formatFullDate(goal.race_date) : "Data non indicata"} · {goal.distance_km ?? "—"} km
+          {goal.race_date ? formatFullDate(goal.race_date) : "Data non indicata"} · {goal.distance_km != null ? formatDistance(goal.distance_km, units, 2) : "Distanza non indicata"}
           {goal.target_time_seconds ? ` · obiettivo ${formatTargetTime(goal.target_time_seconds)}` : ""}
         </p>
         <p className={s.sub}>

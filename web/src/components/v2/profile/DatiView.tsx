@@ -3,12 +3,18 @@
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { Button, Card, ChipGroup, Field, Row, ScreenHeader, useToast } from "@/components/v2";
-import { ApiError } from "@/lib/apiClient";
+import { AppErrorState } from "@/components/v2/global-states";
+import { ErrorNotice } from "@/components/ErrorNotice";
+import { PlanningProfileFields } from "@/components/v2/PlanningProfileFields";
+import { describeError } from "@/lib/errorText";
 import { confirm as hapticConfirm, warn as hapticWarn } from "@/lib/haptics";
 import { useAthleteProfile, useBodyToday, useSaveAthleteProfile, useZoneRecalibration } from "@/lib/queries";
 import type { AthleteData, AthleteSex } from "@/lib/types";
+import { useStoredForm } from "@/lib/storedForm";
 import { useScreenReady } from "@/lib/useScreenReady";
-import { LoadError, LoadingCards } from "./parts";
+import { personalDataPayload, planningFields, type PlanningErrors } from "@/lib/planningProfile";
+import { useTodayKey } from "@/lib/today";
+import { LoadingCards } from "./parts";
 import s from "./profile.module.css";
 
 const SEX_OPTIONS: { value: AthleteSex; label: string }[] = [
@@ -27,13 +33,11 @@ export function DatiView() {
   return (
     <div className={s.screen}>
       <ScreenHeader title="Dati personali" back="/profile" />
-      {profile.isPending ? (
-        <LoadingCards count={2} height={110} />
-      ) : profile.isError ? (
-        <LoadError title="Non riesco a leggere i tuoi dati" onRetry={() => profile.refetch()} track="data" />
-      ) : (
-        <DatiForm key={profile.data.athlete?.updated_at ?? "nuovo"} athlete={profile.data.athlete} />
-      )}
+      {profile.isPending && <LoadingCards count={2} height={110} />}
+      {profile.isError && (profile.data
+        ? <ErrorNotice advice={describeError(profile.error, "Non riesco a leggere i tuoi dati.")} />
+        : <AppErrorState title="Non riesco a leggere i tuoi dati" error={profile.error} onRetry={() => profile.refetch()} />)}
+      {profile.data && <DatiForm key={profile.data.athlete?.updated_at ?? "nuovo"} athlete={profile.data.athlete} />}
     </div>
   );
 }
@@ -42,68 +46,50 @@ function toField(value: number | null | undefined): string {
   return value == null ? "" : String(value).replace(".", ",");
 }
 
-function parseNumber(raw: string): number | null | "invalid" {
-  const trimmed = raw.trim();
-  if (!trimmed) return null;
-  const n = Number(trimmed.replace(",", "."));
-  return Number.isFinite(n) ? n : "invalid";
-}
-
 function DatiForm({ athlete }: { athlete: AthleteData | null }) {
   const router = useRouter();
   const toast = useToast();
   const save = useSaveAthleteProfile();
   const body = useBodyToday();
   const zones = useZoneRecalibration();
-  const [birthYear, setBirthYear] = useState(toField(athlete?.birth_year));
-  const [height, setHeight] = useState(toField(athlete?.height_cm));
-  const [weight, setWeight] = useState(toField(athlete?.weight_kg));
-  const [sex, setSex] = useState<AthleteSex | null>(athlete?.sex ?? null);
-  const [errors, setErrors] = useState<{ birth?: string; height?: string; weight?: string; form?: string }>({});
+  const form = useStoredForm("dati", {
+    birthYear: toField(athlete?.birth_year),
+    height: toField(athlete?.height_cm),
+    weight: toField(athlete?.weight_kg),
+    sex: athlete?.sex ?? (null as AthleteSex | null),
+    ...planningFields(athlete),
+  });
+  const { birthYear, height, weight, sex } = form.value;
+  const setBirthYear = (next: string) => form.set("birthYear", next);
+  const setHeight = (next: string) => form.set("height", next);
+  const setWeight = (next: string) => form.set("weight", next);
+  const setSex = (next: AthleteSex | null) => form.set("sex", next);
+  const [errors, setErrors] = useState<{ birth?: string; height?: string; weight?: string }>({});
+  const [planningErrors, setPlanningErrors] = useState<PlanningErrors>();
+  const today = useTodayKey();
 
   const thisYear = new Date().getFullYear();
   const resting = body.data?.resting_heart_rate ?? null;
   const lthr = zones.data?.estimated_lthr ?? zones.data?.current_lthr ?? null;
 
-  function validate() {
-    const next: typeof errors = {};
-    const b = parseNumber(birthYear);
-    const h = parseNumber(height);
-    const w = parseNumber(weight);
-    if (b === "invalid" || (b !== null && (!Number.isInteger(b) || b < 1920 || b > thisYear - 10))) next.birth = `Un anno tra 1920 e ${thisYear - 10}`;
-    if (h === "invalid" || (h !== null && (h < 100 || h > 250))) next.height = "Tra 100 e 250 cm";
-    if (w === "invalid" || (w !== null && (w < 25 || w > 300))) next.weight = "Tra 25 e 300 kg";
-    return { next, b, h, w };
-  }
-
   function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const { next, b, h, w } = validate();
-    setErrors(next);
-    if (Object.keys(next).length > 0) {
+    const payload = personalDataPayload(form.value, athlete, today, thisYear);
+    setErrors(payload.errors);
+    setPlanningErrors(payload.planningErrors);
+    save.reset();
+    if (!payload.data) {
       hapticWarn(e.currentTarget);
       return;
     }
     const button = e.currentTarget.querySelector("button[type=submit]");
     save.mutate(
-      {
-        // PUT replaces the whole record: carry over the onboarding answers this screen does not show.
-        experience: athlete?.experience ?? null,
-        runs_per_week: athlete?.runs_per_week ?? null,
-        injuries: athlete?.injuries ?? [],
-        birth_year: b as number | null,
-        height_cm: h as number | null,
-        weight_kg: w as number | null,
-        sex,
-      },
+      payload.data,
       {
         onSuccess: () => {
           hapticConfirm(button);
           toast.show("Dati salvati.");
           router.push("/profile");
-        },
-        onError: (error) => {
-          setErrors({ form: error instanceof ApiError && error.status === 422 ? error.message : "Non sono riuscito a salvare. Riprova." });
         },
       },
     );
@@ -140,17 +126,15 @@ function DatiForm({ athlete }: { athlete: AthleteData | null }) {
         <p className={s.note}>
           Il battito a riposo arriva dall&apos;orologio ogni mattina. La soglia la stimo dalle tue corse più dure e da lì calcolo le zone.
         </p>
+        <PlanningProfileFields value={form.value} onChange={form.set} today={today}
+          errors={planningErrors} disabled={save.isPending} headingClassName={s.formLbl} />
       </div>
 
       <Card variant="flat">
         <Row icon="scale" label="Peso per il cibo" sub="Dall'orologio o scritto a mano" href="/settings/body" data-track="data.weight" />
       </Card>
 
-      {errors.form && (
-        <p className={`${s.alert} ${s.alertPad}`} role="alert">
-          {errors.form}
-        </p>
-      )}
+      {save.isError && <ErrorNotice advice={describeError(save.error, "Non sono riuscito a salvare. Riprova.")} className={`${s.alert} ${s.alertPad}`} />}
       <div className={s.saveBar}>
         <Button type="submit" busy={save.isPending} busyLabel="Salvo…" data-track="data.save">
           Salva

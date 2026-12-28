@@ -1,16 +1,22 @@
 "use client";
 
 import { Suspense, useCallback, useState } from "react";
+import { describeError } from "@/lib/errorText";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Button, EmptyState } from "@/components/v2";
 import { PianoView, type DayItem, type WeekDay } from "@/components/v2/piano/WeekScreen";
+import { PlanGate } from "@/components/v2/piano/PlanGate";
 import { glyphKind, planWeekLabel, sessionShortValue, formatKm, weekRangeLabel, weekdayShort } from "@/components/v2/piano/sessionInfo";
 import { matchPlannedActivities } from "@/components/OffPlanCard";
+import { liveMatchSlot } from "@/lib/plannedActivities";
+import { runningKm } from "@/lib/weekKm";
 import { ManualActivityModal } from "@/components/ManualActivityModal";
 import pianoStyles from "@/components/v2/piano/piano.module.css";
 import { useCalendarAccess } from "@/lib/guards";
+import { useDisplayUnits } from "@/lib/settings";
 import { useMoveSession } from "@/lib/moveWarnings";
 import { formatShortDate } from "@/lib/format";
+import { manualActivityHref } from "@/lib/manualActivity";
 import {
   useActivities,
   useIsRewritten,
@@ -24,6 +30,7 @@ import {
 import { effectiveTitle, sessionDistanceKm, toDateKey, weekBounds, weekOffsetFromToday, type DisplaySession } from "@/lib/sessionVisuals";
 import type { ScheduledWorkout, TrainingSession } from "@/lib/types";
 import { useScreenReady } from "@/lib/useScreenReady";
+import { useTodayKey } from "@/lib/today";
 
 interface Card {
   id: string;
@@ -41,8 +48,9 @@ function WeekContent() {
   const offset = Number.isFinite(rawOffset) ? rawOffset : 0;
   const [direction, setDirection] = useState(0);
   const [manualOpen, setManualOpen] = useState(false);
+  const units = useDisplayUnits();
   const liveMode = !access.plan && access.garminConnected;
-  const todayKey = toDateKey(new Date());
+  const todayKey = useTodayKey();
 
   const reference = new Date();
   reference.setDate(reference.getDate() + offset * 7);
@@ -86,36 +94,7 @@ function WeekContent() {
   const range = weekRangeLabel(startKey, endKey);
   const busy = moveBusy || reschedule.isPending;
 
-  if (access.ready && !access.plan && !access.garminConnected) {
-    return (
-      <PianoView
-        sub="Nessun piano"
-        range={range}
-        kmDone={0}
-        kmPlanned={0}
-        sessionsDone={0}
-        sessionsTotal={0}
-        days={[]}
-        direction={0}
-        pageKey={startKey}
-        onPrev={() => {}}
-        onNext={() => {}}
-        empty={
-          <EmptyState
-            art="vuoto"
-            title="Ancora nessun piano"
-            body="Crea un programma su misura, importa il file del tuo allenatore o collega l'orologio per vedere il calendario che hai già."
-            action={
-              <Button href="/week/programs/new" data-track="week.empty-new">
-                Nuovo programma
-              </Button>
-            }
-          />
-        }
-      />
-    );
-  }
-
+  const noPlan = access.ready && !access.plan && !access.garminConnected && stored.isSuccess && stored.data.activities.length === 0 && !focusDate;
   const loading = !access.ready || (liveMode && workoutsQuery.isPending);
   const cardsByDay = new Map<string, Card[]>();
   const days: WeekDay[] = [];
@@ -133,20 +112,20 @@ function WeekContent() {
         ? access.plan.sessions.filter((x) => x.date === key && x.id).map((x) => ({ id: `plan:${x.id}`, session: x, planId: x.id }))
         : (workoutsQuery.data?.workouts ?? []).filter((w) => w.date === key).map((w) => ({ id: `garmin:${w.scheduled_workout_id}`, session: w, workout: w }));
       cardsByDay.set(key, cards);
-      const { done, offPlan } = matchPlannedActivities(
-        (stored.data?.activities ?? []).filter((a) => a.day === key),
-        cards.map((c) => c.session.sport)
-      );
+      const recorded = (stored.data?.activities ?? []).filter((a) => a.day === key);
+      const slots = cards.map((c) => c.session);
+      const { done, offPlan } = matchPlannedActivities(recorded, slots);
       const match = matches.data?.matches[key];
+      const live = liveMatchSlot(recorded, slots, done, match);
       const items: DayItem[] = cards.map((card, j) => {
-        const isDone = Boolean(done[j] || (j === 0 && match?.matched));
+        const isDone = Boolean(done[j]) || j === live;
         const past = key < todayKey;
         const status = isDone ? "fatta" : past ? "saltata" : key === todayKey ? "oggi" : "futura";
-        kmPlanned += sessionDistanceKm(card.session);
+        kmPlanned += runningKm(card.session.sport, sessionDistanceKm(card.session));
         sessionsTotal += 1;
         if (isDone) {
           sessionsDone += 1;
-          kmDone += done[j]?.distance_km ?? (j === 0 && match?.matched ? match.distance_km ?? 0 : 0);
+          kmDone += runningKm(card.session.sport, done[j]?.distance_km ?? (j === live ? match?.distance_km ?? 0 : 0));
         }
         const detailHref = `/week/${key}${card.planId ? `?s=${encodeURIComponent(card.planId)}` : card.workout ? `?w=${card.workout.scheduled_workout_id}` : ""}`;
         const href =
@@ -162,7 +141,7 @@ function WeekContent() {
           title: effectiveTitle(card.session),
           glyph: glyphKind(card.session),
           status,
-          value: sessionShortValue(card.session),
+          value: sessionShortValue(card.session, units),
           href,
           // Past missed sessions can be moved forward too; done ones and days being
           // rewritten by a generation hold still.
@@ -175,8 +154,8 @@ function WeekContent() {
           title: a.title || a.label,
           glyph: a.family === "run" ? "lento" : a.family === "ride" ? "bici" : a.family === "strength" || a.family === "calisthenics" ? "forza" : a.family === "walk" || a.family === "hike" ? "recupero" : "lento",
           status: "fuori",
-          value: `Fuori piano${a.distance_km ? `, ${formatKm(a.distance_km)} km` : `, ${Math.round(a.minutes)}′`}`,
-          href: null,
+          value: `Fuori piano${a.distance_km ? `, ${formatKm(a.distance_km, units)} ${units}` : `, ${Math.round(a.minutes)}′`}`,
+          href: a.source === "manual" ? manualActivityHref(a) : null,
           draggable: false,
         });
       }
@@ -204,7 +183,7 @@ function WeekContent() {
   return (
     <>
       <PianoView
-        sub={sub}
+        sub={noPlan ? "Nessun piano" : sub}
         range={range}
         kmDone={kmDone}
         kmPlanned={kmPlanned}
@@ -226,16 +205,36 @@ function WeekContent() {
         onMove={onMove}
         canDrop={(from, to) => to >= todayKey && !isRewritten(to) && !isRewritten(from)}
         hint={hint}
-        error={reschedule.isError ? "Lo spostamento sull'orologio non è riuscito. La seduta è rimasta nel suo giorno: riprova." : null}
+        error={reschedule.isError ? describeError(reschedule.error, "Non sono riuscito a spostare l’allenamento su Garmin.").message : null}
+        empty={noPlan ? (
+          <EmptyState
+            art="vuoto"
+            title="Ancora nessun piano"
+            body="Chiedi all'AI, carica un file o scrivilo a mano. L'orologio non serve."
+            action={
+              <div className={pianoStyles.col8}>
+                <Button href="/week/programs/new" data-track="week.empty-new">Aggiungi allenamento</Button>
+                <Button variant="ghost" onClick={() => setManualOpen(true)} data-track="week.manual-activity">Segna un’attività senza orologio</Button>
+              </div>
+            }
+          />
+        ) : undefined}
         footer={
-          <div className={pianoStyles.pad}>
+          <div className={`${pianoStyles.pad} ${pianoStyles.col8}`}>
+            <Button icon="plus" href="/week/programs/new" data-track="week.add">
+              Aggiungi allenamento
+            </Button>
             <Button variant="ghost" onClick={() => setManualOpen(true)} data-track="week.manual-activity">
               Segna un&apos;attività senza orologio
             </Button>
           </div>
         }
       />
-      <ManualActivityModal isOpen={manualOpen} onClose={() => setManualOpen(false)} />
+      <ManualActivityModal
+        isOpen={manualOpen}
+        onClose={() => setManualOpen(false)}
+        onSaved={({ day }) => { if (day < startKey || day > endKey) router.replace(`/week?date=${day}`, { scroll: false }); }}
+      />
     </>
   );
 }
@@ -243,9 +242,11 @@ function WeekContent() {
 /** Piano tab (`/week`): week header with km ring, navigation, one row per day. */
 export function WeekView() {
   return (
-    <Suspense fallback={<WeekFallback />}>
-      <WeekContent />
-    </Suspense>
+    <PlanGate route="/week">
+      <Suspense fallback={<WeekFallback />}>
+        <WeekContent />
+      </Suspense>
+    </PlanGate>
   );
 }
 
@@ -267,5 +268,3 @@ function WeekFallback() {
     />
   );
 }
-
-export const WeekPageContent = WeekContent;

@@ -165,11 +165,6 @@
   margin-top: 8px;
 }
 
-.art > div {
-  max-width: clamp(44px, 16vw, 96px);
-  max-height: clamp(44px, 16vw, 96px);
-}
-
 .description {
   max-width: 65ch;
   margin: 0;

@@ -1,21 +1,15 @@
 "use client";
 
-import { useCallback } from "react";
+import { useEffect } from "react";
 import { useRouter } from "next/navigation";
-import { HistoryImport, useOnboarding } from "@/components/v2/onboarding";
-import { OnboardingRoute } from "@/components/v2/onboarding/OnboardingRoute";
+import { useScreenReady } from "@/lib/useScreenReady";
 
-/** Mock-up `import`: the watch history is read (Stage, run rig). */
+/** Old address of the history step. */
 export default function Page() {
   const router = useRouter();
-  const reach = useOnboarding((s) => s.reach);
-  const next = useCallback(() => {
-    reach("strava");
-    router.replace("/onboarding/strava");
-  }, [reach, router]);
-  return (
-    <OnboardingRoute>
-      <HistoryImport onContinue={next} />
-    </OnboardingRoute>
-  );
+  useScreenReady(true);
+  useEffect(() => {
+    router.replace("/onboarding/storico");
+  }, [router]);
+  return null;
 }

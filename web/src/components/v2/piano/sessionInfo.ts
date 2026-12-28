@@ -1,5 +1,6 @@
 import { flattenSteps, isRepeatBlock, type PaceTarget, type Step, type TrainingSession } from "@/lib/types";
-import { exerciseLabel, formatPaceRange, groupSteps, sessionFallbackPaceSecPerKm, stepDistanceKm, stepDurationLabel, stepTargetsLabel } from "@/lib/format";
+import type { DisplayUnits } from "@/lib/settings";
+import { toDisplayDistance, exerciseLabel, formatDistanceNumber, formatPaceRange, groupSteps, sessionFallbackPaceSecPerKm, stepDistanceKm, stepDurationLabel, stepTargetsLabel } from "@/lib/format";
 import { toDateKey, weekBounds } from "@/lib/sessionVisuals";
 import { classifySession, effectiveSteps, effectiveTitle, sessionDistanceKm, sessionDurationMinutes, type DisplaySession } from "@/lib/sessionVisuals";
 
@@ -40,15 +41,17 @@ export function glyphKind(session: DisplaySession | null): string {
 }
 
 /** "45′" or, for the long ones, "16 km": the one number a day row carries (mock-up). */
-export function sessionShortValue(session: DisplaySession): string {
+export function sessionShortValue(session: DisplaySession, units: DisplayUnits = "km"): string {
   const km = sessionDistanceKm(session);
-  if (km >= 15) return `${formatKm(km)} km`;
+  if (km >= 15) return `${formatKm(km, units)} ${units}`;
   const min = Math.round(sessionDurationMinutes(session));
   return min > 0 ? `${min}′` : "";
 }
 
-export function formatKm(km: number): string {
-  return km.toLocaleString("it-IT", { maximumFractionDigits: km >= 10 ? 0 : 1 });
+/** The number only, in the chosen unit; the caller writes "km" or "mi". */
+export function formatKm(km: number, units: DisplayUnits = "km"): string {
+  const value = toDisplayDistance(km, units);
+  return formatDistanceNumber(km, units, value >= 10 ? 0 : 1);
 }
 
 export function minutesLabel(min: number): string {
@@ -78,7 +81,7 @@ export interface Segment {
 }
 
 /** Consecutive segments for the relief chart, with repetitions expanded. */
-export function sessionSegments(session: DisplaySession): Segment[] {
+export function sessionSegments(session: DisplaySession, units: DisplayUnits = "km"): Segment[] {
   const effective = effectiveSteps(session);
   const steps = flattenSteps(effective);
   const isRun = session.sport === "running";
@@ -90,7 +93,7 @@ export function sessionSegments(session: DisplaySession): Segment[] {
     const minutes = isRun && s.duration_type === "distance"
       ? (s.duration_value * (pace ?? fallbackPace)) / 60
       : sessionDurationMinutes({ ...session, steps: [s], is_short_active: false });
-    const paceLabel = target ? detailPaceRange(target) : null;
+    const paceLabel = target ? detailPaceRange(target, units) : null;
     const label = s.note?.trim() || STEP_LABEL[s.type];
     const prev = out.at(-1);
     if (prev && prev.kind === s.type && prev.label === label && prev.paceLabel === paceLabel) {
@@ -115,15 +118,16 @@ export function heroLines(session: DisplaySession): [string, string] {
   return [title, ""];
 }
 
-function detailPaceRange(target: PaceTarget): string {
-  return `${formatPaceRange(target).replace("-", "–")}/km`;
+function detailPaceRange(target: PaceTarget, units: DisplayUnits): string {
+  return `${formatPaceRange(target, units).replace("-", "–")}/${units}`;
 }
 
-export function detailDistanceLabel(km: number): string {
-  return km.toLocaleString("it-IT", { maximumFractionDigits: 3 });
+export function detailDistanceLabel(km: number, units: DisplayUnits = "km"): string {
+  return formatDistanceNumber(km, units, 2);
 }
 
-export function sessionDetailMetrics(session: DisplaySession) {
+/** `km` stays in kilometres (the components that show it convert); `mainPace` is text. */
+export function sessionDetailMetrics(session: DisplaySession, units: DisplayUnits = "km") {
   const steps = effectiveSteps(session);
   const flat = flattenSteps(steps);
   const isRun = session.sport === "running";
@@ -144,7 +148,7 @@ export function sessionDetailMetrics(session: DisplaySession) {
     estimatedDuration: flat.some((step) => step.duration_type !== "time"),
     km: distance > 0 ? distance : null,
     estimatedDistance: estimateDistance,
-    mainPace: mainPace ? detailPaceRange(mainPace) : null,
+    mainPace: mainPace ? detailPaceRange(mainPace, units) : null,
     phaseDistance: (members: Step[], reps: number) => {
       if (members.length === 1 && reps === 1 && members[0].duration_type === "distance") return 0;
       return reps * members.reduce((sum, step) => sum + distanceOf(step), 0);
@@ -164,22 +168,22 @@ export interface SessionPhase extends PhaseStep {
   steps: PhaseStep[];
 }
 
-function phaseStep(step: Step, isRun: boolean): PhaseStep {
+function phaseStep(step: Step, isRun: boolean, units: DisplayUnits): PhaseStep {
   const name = step.exercise ? exerciseLabel(step.exercise) : step.note?.trim();
   return {
     label: name || STEP_LABEL[step.type],
-    detail: [stepDurationLabel(step), stepTargetsLabel(step), step.exercise ? step.note?.trim() : null].filter(Boolean).join(" · "),
-    pace: isRun && step.target_pace ? detailPaceRange(step.target_pace) : null,
+    detail: [stepDurationLabel(step, units), stepTargetsLabel(step), step.exercise ? step.note?.trim() : null].filter(Boolean).join(" · "),
+    pace: isRun && step.target_pace ? detailPaceRange(step.target_pace, units) : null,
   };
 }
 
-export function sessionPhases(session: DisplaySession, metrics = sessionDetailMetrics(session)): SessionPhase[] {
+export function sessionPhases(session: DisplaySession, metrics = sessionDetailMetrics(session), units: DisplayUnits = "km"): SessionPhase[] {
   const steps = effectiveSteps(session);
   const isRun = session.sport === "running";
   return groupSteps(steps).flatMap<SessionPhase>((group) => {
     const { step, recovery, extra, kind, reps, startIndex } = group;
-    const lead = phaseStep(step, isRun);
-    const paired = recovery ? phaseStep(recovery, isRun) : null;
+    const lead = phaseStep(step, isRun, units);
+    const paired = recovery ? phaseStep(recovery, isRun, units) : null;
     const width = recovery ? 2 : 1;
     const original = steps[startIndex];
     if (!isRepeatBlock(original) && reps > 1) {
@@ -187,10 +191,10 @@ export function sessionPhases(session: DisplaySession, metrics = sessionDetailMe
       const source = steps.slice(startIndex, startIndex + reps * width).filter((entry): entry is Step => !isRepeatBlock(entry));
       const presentation = JSON.stringify([lead, paired]);
       if (source.some((entry, i) => i % width === 0 && JSON.stringify([
-        phaseStep(entry, isRun), recovery ? phaseStep(source[i + 1], isRun) : null,
+        phaseStep(entry, isRun, units), recovery ? phaseStep(source[i + 1], isRun, units) : null,
       ]) !== presentation)) {
         return source.map((entry) => ({
-          ...phaseStep(entry, isRun), kind: entry.type, distance: metrics.phaseDistance([entry], 1), steps: [],
+          ...phaseStep(entry, isRun, units), kind: entry.type, distance: metrics.phaseDistance([entry], 1), steps: [],
         }));
       }
     }
@@ -198,7 +202,7 @@ export function sessionPhases(session: DisplaySession, metrics = sessionDetailMe
     const members = [step, ...(recovery ? [recovery] : []), ...extra];
     const distance = metrics.phaseDistance(members, reps);
     if (extra.length > 0 || (reps > 1 && !!step.exercise)) {
-      return [{ label: reps > 1 ? `${reps} giri` : "Blocco", detail: "", pace: null, kind, distance, steps: members.map((entry) => phaseStep(entry, isRun)) }];
+      return [{ label: reps > 1 ? `${reps} giri` : "Blocco", detail: "", pace: null, kind, distance, steps: members.map((entry) => phaseStep(entry, isRun, units)) }];
     }
 
     const compact = kind === "interval" && reps > 1;
@@ -209,10 +213,16 @@ export function sessionPhases(session: DisplaySession, metrics = sessionDetailMe
       ? [step.note?.trim(), stepTargetsLabel(step), recoveryDetails].filter(Boolean).join(" · ")
       : [lead.detail, recoveryDetails].filter(Boolean).join(" · ");
     const label = compact
-      ? `${reps} × ${stepDurationLabel(step)}`
+      ? `${reps} × ${stepDurationLabel(step, units)}`
       : reps > 1 ? `${reps} × ${lead.label}` : lead.label;
     return [{ label, detail, pace: lead.pace, kind, distance, steps: [] }];
   });
+}
+
+const SPORT_LABELS: Record<string, string> = { running: "Corsa", cycling: "Bici", swimming: "Nuoto", strength_training: "Forza", calisthenics: "Corpo libero", other: "Altro" };
+
+export function sportLabel(sport: string): string {
+  return SPORT_LABELS[sport] ?? "Allenamento";
 }
 
 const WEEKDAYS = ["domenica", "lunedì", "martedì", "mercoledì", "giovedì", "venerdì", "sabato"];

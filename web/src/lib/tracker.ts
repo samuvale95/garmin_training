@@ -8,6 +8,7 @@
  * `aria-disabled` buttons inert (see `disabled.ts`). It runs whether tracking is on or not.
  */
 import { getAccessToken } from "./auth";
+import { emptyBudget, recordSend, sendDelay, type SendBudget } from "./sendBudget";
 
 export type EventType =
   | "tap" | "tap_disabled" | "dead_tap" | "rage_tap"
@@ -32,6 +33,7 @@ const API_ROOT = API_BASE_URL.endsWith("/") ? API_BASE_URL : `${API_BASE_URL}/`;
 const API_ROOT_PATH = new URL(API_ROOT).pathname.replace(/\/$/, "");
 const QUEUE_KEY = "passo-events-queue";
 const PREF_KEY = "passo-tracking";
+const BUDGET_KEY = "passo-events-budget";
 const MAX_QUEUE = 500;
 const FLUSH_AT = 30;
 const FLUSH_EVERY_MS = 10_000;
@@ -85,6 +87,14 @@ export function setTrackingEnabled(enabled: boolean): void {
   }
 }
 
+let suspended = false;
+
+/** Between leaving an account and claiming the next one nothing is recorded: a tap or the
+ * page closing would put the account's activity back into storage. */
+export function suspendTracking(value: boolean): void {
+  suspended = value;
+}
+
 /** Drop queued events when account data is cleared, while keeping the tracking choice. */
 export function clearTrackingQueue(): void {
   queue = [];
@@ -94,6 +104,7 @@ export function clearTrackingQueue(): void {
 }
 
 function persist(): void {
+  if (suspended) return;
   try {
     const s = storage();
     if (!s) return;
@@ -108,7 +119,7 @@ function currentPath(): string {
 
 /** Records one event. Cheap and synchronous; the network happens later, in batches. */
 export function track(type: EventType, target?: string, metadata?: Record<string, unknown>): void {
-  if (typeof window === "undefined" || !isTrackingEnabled()) return;
+  if (typeof window === "undefined" || suspended || !isTrackingEnabled()) return;
   queue.push({
     event_type: type,
     target,
@@ -122,12 +133,31 @@ export function track(type: EventType, target?: string, metadata?: Record<string
   else scheduleFlush();
 }
 
-function scheduleFlush(): void {
+function scheduleFlush(delay = FLUSH_EVERY_MS): void {
   if (flushTimer) return;
   flushTimer = setTimeout(() => {
     flushTimer = null;
     void flush();
-  }, FLUSH_EVERY_MS);
+  }, delay);
+}
+
+/** Shared by reloads and tabs through localStorage, or every page load would start over. */
+let budgetMemory: SendBudget = emptyBudget();
+
+function readBudget(): SendBudget {
+  try {
+    const saved = JSON.parse(storage()?.getItem(BUDGET_KEY) ?? "null") as SendBudget | null;
+    if (saved && Array.isArray(saved.sent)) return saved;
+  } catch {}
+  return budgetMemory;
+}
+
+function writeBudget(budget: SendBudget): void {
+  budgetMemory = budget;
+  if (suspended) return;
+  try {
+    storage()?.setItem(BUDGET_KEY, JSON.stringify(budget));
+  } catch {}
 }
 
 /** Sends the queue. Events leave the queue only once the server has acknowledged them, so
@@ -136,6 +166,12 @@ function scheduleFlush(): void {
 export async function flush(urgent = false): Promise<void> {
   if (flushing || queue.length === 0 || !isTrackingEnabled()) return;
   if (typeof navigator !== "undefined" && navigator.onLine === false) return;
+  const wait = sendDelay(readBudget(), Date.now());
+  if (wait > 0) {
+    // The pending timer may be shorter than the wait: it would only find this again.
+    scheduleFlush(Math.max(wait, FLUSH_EVERY_MS));
+    return;
+  }
   flushing = true;
   const batch = queue.slice(0, MAX_BATCH);
   try {
@@ -143,6 +179,7 @@ export async function flush(urgent = false): Promise<void> {
     const token = urgent && lastToken ? lastToken : await getAccessToken();
     if (!token) return;
     lastToken = token;
+    writeBudget(recordSend(readBudget(), Date.now()));
     const response = await fetch(new URL("events/batch", API_ROOT), {
       method: "POST",
       keepalive: true,
@@ -156,6 +193,8 @@ export async function flush(urgent = false): Promise<void> {
       }),
     });
     if (response.status === 401) lastToken = null;
+    // Refused for pace (other devices count too): wait a minute, keep the events.
+    if (response.status === 429) writeBudget({ ...readBudget(), pausedUntil: Date.now() + 60_000 });
     if (response.headers.get("x-tracking-disabled")) {
       serverDisabled = true;
       queue = [];
@@ -514,7 +553,8 @@ export function installTracker(): () => void {
   window.addEventListener("scroll", onScroll, { passive: true });
   document.addEventListener("visibilitychange", onVisibility);
   window.addEventListener("pagehide", persist);
-  window.addEventListener("online", () => void flush());
+  const onOnline = () => void flush();
+  window.addEventListener("online", onOnline);
   window.addEventListener("error", onWindowError);
   window.addEventListener("unhandledrejection", onRejection);
 
@@ -525,6 +565,10 @@ export function installTracker(): () => void {
   return () => {
     installed = false;
     stopWatching();
+    if (flushTimer) clearTimeout(flushTimer);
+    if (scrollTimer) clearTimeout(scrollTimer);
+    flushTimer = scrollTimer = null;
+    window.removeEventListener("online", onOnline);
     document.removeEventListener("pointerdown", onPointerDown, { capture: true });
     document.removeEventListener("pointerup", onPointerUp, { capture: true });
     document.removeEventListener("click", onClickGuard, { capture: true });

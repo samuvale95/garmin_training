@@ -2,9 +2,11 @@
 
 import type { CSSProperties, ReactNode } from "react";
 import { Button, Card, Fiato, Icon, ScreenHeader, Segmented, Sheet, Stat } from "@/components/v2";
+import { ErrorNotice } from "@/components/ErrorNotice";
 import { dis } from "@/lib/disabled";
 import { Lbl, Quota, Relief } from "./bits";
 import { detailDistanceLabel, minutesLabel, weekdayName, type Segment, type SessionPhase } from "./sessionInfo";
+import { useDisplayUnits } from "@/lib/settings";
 import s from "./piano.module.css";
 import d from "./dayDetail.module.css";
 
@@ -25,15 +27,19 @@ export interface DayDetailViewProps {
   description?: string | null;
   /** Live watch workouts carry no steps: say where the detail is. */
   noSteps?: boolean;
+  /** A session whose steps cannot be read. */
+  warning?: string | null;
   detailHref: string | null;
   onMove?: () => void;
+  /** A move that did not go through. */
+  error?: string | null;
   extra?: ReactNode;
 }
 
 /** `giorno`: a planned session, hero + numbers + profile + phases, "Sposta o adatta". */
 export function DayDetailView({
   title, sub, kicker, heroLines, minutes, km, estimatedDuration, estimatedDistance, finalPace,
-  segments, phases, description, noSteps, detailHref, onMove, extra,
+  segments, phases, description, noSteps, warning, detailHref, onMove, error, extra,
 }: DayDetailViewProps) {
   const rows = phases ?? segments.map((segment) => ({
     label: segment.label,
@@ -62,6 +68,8 @@ export function DayDetailView({
         </Card>
       )}
       {noSteps && <p className={d.dayNote}>Questa seduta arriva dal calendario dell&apos;orologio: le fasi sono nei dettagli.</p>}
+      {warning && <p className={d.dayNote}>{warning}</p>}
+      <ErrorNotice advice={error} className={s.alert} />
       <div className="ui-cta">
         {detailHref && (
           <Button href={detailHref} data-track="day.details">
@@ -88,11 +96,12 @@ export function DetailMetrics({ minutes, km, estimatedDuration, estimatedDistanc
   pace: string | null;
   paceLabel: string;
 }) {
+  const units = useDisplayUnits();
   if (minutes <= 0 && !km && !pace) return null;
   return (
     <div className={d.metrics}>
       {minutes > 0 && <Stat value={minutesLabel(minutes)} label={estimatedDuration ? "Durata stimata" : "Durata"} />}
-      {km != null && km > 0 && <Stat value={detailDistanceLabel(km)} unit="km" label={estimatedDistance ? "Distanza stimata" : "Distanza"} />}
+      {km != null && km > 0 && <Stat value={detailDistanceLabel(km, units)} unit={units} label={estimatedDistance ? "Distanza stimata" : "Distanza"} />}
       {pace && <Stat value={<span className={d.paceMetric}>{pace}</span>} label={paceLabel} />}
     </div>
   );
@@ -107,6 +116,7 @@ const PHASE_COLOR: Record<SessionPhase["kind"], string> = {
 };
 
 export function SessionPhaseList({ phases, showDistance }: { phases: SessionPhase[]; showDistance?: boolean }) {
+  const units = useDisplayUnits();
   return (
     <ol className={`${d.phaseList}${showDistance ? ` ${d.structure}` : ""}`} role="list">
       {phases.map((phase, index) => (
@@ -118,7 +128,7 @@ export function SessionPhaseList({ phases, showDistance }: { phases: SessionPhas
           {(phase.pace || (showDistance && phase.distance > 0)) && (
             <div className={d.phaseNumbers}>
               {phase.pace && <div className={d.phaseValue}>{phase.pace}</div>}
-              {showDistance && phase.distance > 0 && <div className={d.phaseDetail}>{detailDistanceLabel(phase.distance)} km</div>}
+              {showDistance && phase.distance > 0 && <div className={d.phaseDetail}>{detailDistanceLabel(phase.distance, units)} {units}</div>}
             </div>
           )}
           {phase.steps.length > 0 && (

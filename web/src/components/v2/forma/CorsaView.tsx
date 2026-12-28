@@ -13,6 +13,7 @@ import { Stat, StatGroup } from "@/components/v2/Stat";
 import { ErrorState } from "@/components/v2/States";
 import { Button } from "@/components/v2/Button";
 import { LineChart, ZoneBars } from "./charts";
+import type { DisplayUnits } from "@/lib/settings";
 import type { RepeatRow } from "./derive";
 import { SectionBody, type Section } from "./section";
 import s from "./forma.module.css";
@@ -28,6 +29,7 @@ export interface CorsaData {
   zonesReal?: boolean;
   /** Active intervals from the watch; empty/absent -> the km splits are shown instead. */
   repeats?: RepeatRow[];
+  units?: DisplayUnits;
   segments: { label: string; pace: string; hr: string }[];
 }
 
@@ -108,11 +110,11 @@ export function CorsaView({ data, links, back }: { data: Section<CorsaData>; lin
               <Card>
                 <h2 className="t-lbl">Ripetute</h2>
                 <div className={s.repHead} aria-hidden="true">
-                  <span>N°</span><span>Distanza</span><span>Ritmo</span><span>FC</span><span>Recupero</span>
+                  <span>N°</span><span>Distanza</span><span>Min/{d.units ?? "km"}</span><span>FC</span><span>Recupero</span>
                 </div>
                 <ul className={s.rep} style={{ marginTop: 0 }} aria-label="Ripetute, una per riga">
                   {d.repeats.map((r) => (
-                    <li key={r.n} aria-label={`Ripetuta ${r.n}: ${r.size}, ${r.pace} al km, battito ${r.hr}${r.recovery ? `, recupero ${r.recovery}` : ""}`}>
+                    <li key={r.n} aria-label={`Ripetuta ${r.n}: ${r.size}, ${r.pace} min/${d.units ?? "km"}, battito ${r.hr}${r.recovery ? `, recupero ${r.recovery}` : ""}`}>
                       <span className={s.repN}>{r.n}</span>
                       <span>{r.size}</span>
                       <span className={s.num}>{r.pace}</span>
@@ -133,7 +135,7 @@ export function CorsaView({ data, links, back }: { data: Section<CorsaData>; lin
                     value={
                       <span>
                         <span className={s.num} style={{ fontSize: 18 }}>{seg.pace}</span>
-                        <span className="t-small t-muted"> /km{seg.hr ? `, ${seg.hr}` : ""}</span>
+                        <span className="t-small t-muted"> /{d.units ?? "km"}{seg.hr ? `, ${seg.hr}` : ""}</span>
                       </span>
                     }
                   />

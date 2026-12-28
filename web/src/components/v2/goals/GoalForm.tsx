@@ -1,11 +1,16 @@
 "use client";
 
 import { useState } from "react";
+import { ErrorNotice } from "@/components/ErrorNotice";
+import { describeError } from "@/lib/errorText";
+import { useStoredForm } from "@/lib/storedForm";
 import { Button, Card, ChipGroup, Field, Segmented } from "@/components/v2";
 import { GOAL_TYPES, useSaveTrainingGoal, type GoalType, type TrainingGoal } from "@/lib/programDrafts";
 import { formatTargetTime } from "@/lib/raceGoal";
 import { parseGoalTargetTime } from "@/lib/goalTargetTime";
 import s from "./goals.module.css";
+import { formatDistanceInput, toKilometers } from "@/lib/format";
+import { useDisplayUnits } from "@/lib/settings";
 
 const SPORT_OPTIONS = [
   { value: "running", label: "Corsa" },
@@ -22,17 +27,35 @@ const TYPE_OPTIONS = (Object.entries(GOAL_TYPES) as [GoalType, string][]).map(([
 /** Create or edit a training goal (same payload and endpoint as before). */
 export function GoalForm({ goal, onSaved, onCancel }: { goal?: TrainingGoal; onSaved: (saved: TrainingGoal) => void; onCancel: () => void }) {
   const save = useSaveTrainingGoal();
-  const [type, setType] = useState<GoalType>(goal?.type ?? (goal?.race_date ? "race" : "consistency"));
-  const [name, setName] = useState(goal?.name ?? "");
-  const [description, setDescription] = useState(goal?.description ?? "");
+  const units = useDisplayUnits();
   const initialSport = goal?.sports[0] === "running" && goal?.elevation_gain_m ? "running_trail" : goal?.sports[0] ?? "running";
-  const [sportChoice, setSportChoice] = useState<string>(initialSport);
-  const [priority, setPriority] = useState<"primary" | "secondary">(goal?.priority ?? "secondary");
-  const [date, setDate] = useState(goal?.race_date ?? goal?.deadline ?? goal?.review_date ?? "");
-  const [target, setTarget] = useState(goal?.success_criterion?.target != null ? String(goal.success_criterion.target) : "");
-  const [distance, setDistance] = useState(goal?.distance_km != null ? String(goal.distance_km) : "");
-  const [elevationGain, setElevationGain] = useState(goal?.elevation_gain_m != null ? String(goal.elevation_gain_m) : "");
-  const [targetTime, setTargetTime] = useState(goal?.target_time_seconds ? formatTargetTime(goal.target_time_seconds) : "");
+  const form = useStoredForm(`goal:${goal?.id ?? "new"}`, {
+    type: (goal?.type ?? (goal?.race_date ? "race" : "consistency")) as GoalType,
+    name: goal?.name ?? "",
+    description: goal?.description ?? "",
+    sportChoice: initialSport as string,
+    priority: (goal?.priority ?? "secondary") as "primary" | "secondary",
+    date: goal?.race_date ?? goal?.deadline ?? goal?.review_date ?? "",
+    target: goal?.success_criterion?.target != null ? String(goal.success_criterion.target) : "",
+    // Null until typed: the field then shows the stored distance in the chosen unit, and
+    // saving it untouched keeps the exact kilometres.
+    typedDistance: null as string | null,
+    elevationGain: goal?.elevation_gain_m != null ? String(goal.elevation_gain_m) : "",
+    targetTime: goal?.target_time_seconds ? formatTargetTime(goal.target_time_seconds) : "",
+    createAttempt: null as { body: string; id: string } | null,
+  });
+  const { type, name, description, sportChoice, priority, date, target, typedDistance, elevationGain, targetTime } = form.value;
+  const setType = (next: GoalType) => form.set("type", next);
+  const setName = (next: string) => form.set("name", next);
+  const setDescription = (next: string) => form.set("description", next);
+  const setSportChoice = (next: string) => form.set("sportChoice", next);
+  const setPriority = (next: "primary" | "secondary") => form.set("priority", next);
+  const setDate = (next: string) => form.set("date", next);
+  const setTarget = (next: string) => form.set("target", next);
+  const setDistance = (next: string) => form.set("typedDistance", next);
+  const setElevationGain = (next: string) => form.set("elevationGain", next);
+  const setTargetTime = (next: string) => form.set("targetTime", next);
+  const distance = typedDistance ?? (goal?.distance_km != null ? formatDistanceInput(goal.distance_km, units) : "");
   const [timeError, setTimeError] = useState<string | null>(null);
 
   const isTrail = sportChoice === "running_trail";
@@ -50,30 +73,38 @@ export function GoalForm({ goal, onSaved, onCancel }: { goal?: TrainingGoal; onS
     }
     setTimeError(null);
     const criterion = frequency && target ? { metric: "sessions_per_week", target: Number(target), unit: "sedute/settimana" } : null;
+    const body = {
+      ...(goal ? { expected_revision: goal.revision } : {}),
+      type,
+      name: name.trim(),
+      description: description.trim() || null,
+      sports: [actualSport],
+      priority,
+      review_interval_days: 28,
+      deadline: ongoing || type === "race" ? null : date || null,
+      review_date: ongoing ? date || null : null,
+      success_criterion: criterion,
+      baseline: null,
+      ...(type === "race"
+        ? {
+            race_date: date || null,
+            distance_km: typedDistance == null ? (goal?.distance_km ?? null) : typedDistance ? toKilometers(Number(typedDistance), units) : null,
+            elevation_gain_m: elevationGain ? Number(elevationGain) : null,
+            target_time_seconds: targetTimeSeconds,
+          }
+        : { race_date: null, distance_km: null, elevation_gain_m: null, target_time_seconds: null }),
+    };
     try {
+      let requestId: string | undefined;
+      if (!goal) {
+        const serialized = JSON.stringify(body);
+        const previous = form.value.createAttempt;
+        requestId = previous?.body === serialized ? previous.id : crypto.randomUUID();
+        if (previous?.id !== requestId) form.set("createAttempt", { body: serialized, id: requestId });
+      }
       const saved = await save.mutateAsync({
         id: goal?.id,
-        body: {
-          ...(goal ? { expected_revision: goal.revision } : {}),
-          type,
-          name: name.trim(),
-          description: description.trim() || null,
-          sports: [actualSport],
-          priority,
-          review_interval_days: 28,
-          deadline: ongoing || type === "race" ? null : date || null,
-          review_date: ongoing ? date || null : null,
-          success_criterion: criterion,
-          baseline: null,
-          ...(type === "race"
-            ? {
-                race_date: date || null,
-                distance_km: distance ? Number(distance) : null,
-                elevation_gain_m: elevationGain ? Number(elevationGain) : null,
-                target_time_seconds: targetTimeSeconds,
-              }
-            : { race_date: null, distance_km: null, elevation_gain_m: null, target_time_seconds: null }),
-        },
+        body: requestId ? { ...body, request_id: requestId } : body,
       });
       onSaved(saved);
     } catch {
@@ -104,7 +135,7 @@ export function GoalForm({ goal, onSaved, onCancel }: { goal?: TrainingGoal; onS
           <>
             <div className={s.two}>
               <Field label="Data della gara" type="date" value={date} onChange={(e) => setDate(e.target.value)} required />
-              <Field label="Distanza" unit="km" type="number" min="0.1" step="any" value={distance} onChange={(e) => setDistance(e.target.value)} placeholder="42.195" required />
+              <Field label="Distanza" unit={units} type="number" min="0.1" step="any" value={distance} onChange={(e) => setDistance(e.target.value)} placeholder={formatDistanceInput(42.195, units)} required />
             </div>
             <div className={s.two}>
               <Field
@@ -166,11 +197,7 @@ export function GoalForm({ goal, onSaved, onCancel }: { goal?: TrainingGoal; onS
           />
         </div>
 
-        {save.isError && (
-          <p className={s.alert} role="alert">
-            {save.error.message}
-          </p>
-        )}
+        {save.isError && <ErrorNotice advice={describeError(save.error, "Non sono riuscito a salvare l’obiettivo. Riprova.")} className={s.alert} />}
 
         <div className={s.formActions}>
           <Button type="submit" busy={save.isPending} busyLabel="Salvo…" data-track="goal-form.save">

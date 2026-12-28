@@ -3,6 +3,8 @@
 import { useMounted } from "./hydration";
 import { useActivities, useBodyToday, useGarminDevice, useGarminStatus, usePlanQuery, useWeekWorkouts } from "./queries";
 import { toDateKey, weekBounds, type DisplaySession } from "./sessionVisuals";
+import { useTodayKey } from "./today";
+import { withoutRecording } from "./plannedActivities";
 
 /** Past this, Oggi/Come stai would be reading yesterday's body as if it were this
  * morning's -- so screen 19 stands in for them instead (19-orologio-non-sincronizzato.md). */
@@ -116,15 +118,15 @@ export function useWatchSyncStatus(): WatchSyncStatus {
   const connected = status.data?.connected ?? false;
   const device = useGarminDevice(connected);
   const body = useBodyToday();
-  const { data: plan } = usePlanQuery();
+  const { data: plan, isHydrated } = usePlanQuery();
 
   const today = new Date();
-  const todayKey = toDateKey(today);
+  const todayKey = useTodayKey();
   const { start, end } = weekBounds(today);
   const startKey = toDateKey(start);
   const endKey = toDateKey(end);
 
-  const liveMode = !plan && connected;
+  const liveMode = isHydrated && !plan && connected;
   const workouts = useWeekWorkouts(today, liveMode);
   // Same (start, end) pair Settimana uses, so this hits that cache entry rather than
   // minting a second one for a range only this hook would ever ask for.
@@ -135,14 +137,14 @@ export function useWatchSyncStatus(): WatchSyncStatus {
 
   // Sessions the calendar says are behind us but Garmin has no activity for. It's a
   // proxy: the app can't see the watch's own memory, so "planned, past, and nothing
-  // uploaded for that day" is the closest it gets to "done but not yet arrived".
+  // uploaded for that day and sport" is the closest it gets to "done but not yet arrived".
   // Deliberately excludes today -- this screen is seen in the morning, before the day's
   // session has happened at all.
-  const sessions: DisplaySession[] = plan ? plan.sessions : workouts.data?.workouts ?? [];
-  const uploadedDates = new Set((activities.data?.activities ?? []).map((a) => a.date));
+  const sessions: DisplaySession[] = plan?.sessions ?? (liveMode ? workouts.data?.workouts ?? [] : []);
   const sinceKey = lastSyncedAt ? toDateKey(new Date(lastSyncedAt)) : startKey;
-  const pendingSessions = sessions.filter(
-    (s) => s.date > sinceKey && s.date < todayKey && !uploadedDates.has(s.date)
+  const pendingSessions = withoutRecording(
+    sessions.filter((s) => s.date > sinceKey && s.date < todayKey),
+    activities.data?.activities ?? []
   ).length;
 
   const missing: MissingMetric[] = [];
@@ -156,7 +158,7 @@ export function useWatchSyncStatus(): WatchSyncStatus {
   // `mounted` for the same reason as in useCalendarAccess: a cache restored from the
   // previous page load would otherwise make this true during the hydration render, and
   // screen 19 renders its "ultimo sync" line off it.
-  const ready = mounted && status.isFetched && (!connected || (device.isFetched && body.isFetched));
+  const ready = mounted && status.isFetched && (!connected || (isHydrated && device.isFetched && body.isFetched));
 
   return {
     ready,

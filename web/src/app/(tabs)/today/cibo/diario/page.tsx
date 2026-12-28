@@ -6,22 +6,23 @@ import { DiarioScreen, type DiarioVM } from "@/components/v2/oggi/Cibo";
 import { diaryRows } from "@/components/v2/oggi/diary";
 import { longDate } from "@/components/v2/oggi/model";
 import { useCalendarAccess } from "@/lib/guards";
-import { useFoodDay, useFoodHistory, useFuelTargets, useWeekWorkouts } from "@/lib/queries";
-import { toDateKey, workoutsToSessions } from "@/lib/sessionVisuals";
-import { usePassoStore } from "@/lib/store";
+import { useFoodDay, useFoodHistory, useFuelTargets, useFuelWeight, useWeekWorkouts } from "@/lib/queries";
+import { workoutsToSessions } from "@/lib/sessionVisuals";
 import { useTrainingSlot } from "@/lib/trainingHabits";
 import { useScreenReady } from "@/lib/useScreenReady";
+import { useTodayKey } from "@/lib/today";
 
 function Diario() {
   const params = useSearchParams();
-  const date = params.get("date") ?? toDateKey(new Date());
+  const today = useTodayKey();
+  const date = params.get("date") ?? today;
   const access = useCalendarAccess({ redirectWhenEmpty: false });
   const liveMode = !access.plan && access.garminConnected;
   const workouts = useWeekWorkouts(new Date(`${date}T12:00:00`), liveMode);
   const sessions = access.plan ? access.plan.sessions : workoutsToSessions(workouts.data?.workouts ?? []);
-  const manualWeight = usePassoStore((s) => s.manualWeight);
+  const fuelWeight = useFuelWeight();
   const training = useTrainingSlot(date, access.ready);
-  const fuel = useFuelTargets(date, sessions, manualWeight?.weightKg, access.ready && training.ready, training.slot);
+  const fuel = useFuelTargets(date, sessions, fuelWeight.sentKg, access.ready && training.ready, training.slot);
   const day = useFoodDay(date);
   const history = useFoodHistory(14, date);
 

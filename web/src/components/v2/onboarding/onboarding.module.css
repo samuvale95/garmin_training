@@ -40,7 +40,8 @@
 }
 @keyframes stepIn { from { opacity: 0; transform: translateY(8px); } }
 @keyframes fadeIn { from { opacity: 0; } }
-@media (prefers-reduced-motion: reduce) { .body { animation-name: fadeIn; } }
+@media (prefers-reduced-motion: reduce) { .body { animation-name: fadeIn; animation-duration: var(--dur-ui); } }
+:global(.app-shell[data-motion="reduced"]) .body { animation-name: fadeIn; animation-duration: var(--dur-ui); }
 
 .title { margin: 8px 0 0; font-size: 38px; overflow-wrap: anywhere; }
 .lead { margin: 12px 0 0; color: var(--text-muted); font-size: 15px; line-height: 1.4; max-width: 46ch; }
@@ -57,31 +58,9 @@
 /* .nums3 */
 .nums3 { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
 .nums3 > div { margin-top: 10px; }
-.nums3 label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nums3 label { overflow-wrap: anywhere; }
 
-/* .brands */
-.brands { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 16px; }
-.brand {
-  min-height: 64px;
-  border-radius: 18px;
-  background: var(--control-bg);
-  border: 1px solid var(--control-border);
-  color: var(--text);
-  font: 700 15px/1.2 var(--font-ui);
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 2px;
-  cursor: pointer;
-  transition: transform var(--dur-press) var(--ease-out);
-}
-.brand small { font: 500 12px/1.2 var(--font-ui); color: var(--text-muted); }
-.brand[aria-pressed="true"] { background: var(--text); color: var(--paper); border-color: var(--text); }
-.brand[aria-pressed="true"] small { color: inherit; opacity: 0.8; }
-.brand[aria-disabled="true"] { opacity: 0.55; cursor: default; }
-.brand:not([aria-disabled="true"]):active { transform: scale(0.97); }
-.brand:focus-visible, .day:focus-visible, .skip:focus-visible, .link:focus-visible { outline: 2px solid var(--focus, var(--brand)); outline-offset: 2px; }
+.day:focus-visible, .skip:focus-visible, .link:focus-visible { outline: 2px solid var(--focus, var(--brand)); outline-offset: 2px; }
 
 /* .note */
 .note { display: flex; gap: 8px; align-items: flex-start; font-size: 13px; line-height: 1.4; color: var(--text-muted); margin-top: 12px; }
@@ -184,7 +163,7 @@
 .split3 > div { padding-left: 12px; border-left: 1px solid var(--border); min-width: 0; }
 .split3 > div:first-child { padding-left: 0; border-left: 0; }
 .split3 .num { font-size: 24px; }
-.split3 .lbl { margin-top: 4px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.split3 .lbl { margin-top: 4px; overflow-wrap: anywhere; }
 
 /* Stage action links (on the loader ground) */
 .stageLink {

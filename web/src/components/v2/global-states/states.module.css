@@ -6,16 +6,20 @@
 /* caricamento: mock-up skeleton of a tab root */
 .skHead { display: flex; justify-content: space-between; align-items: center; padding: 6px 18px 2px; }
 .skHead > div { display: flex; flex-direction: column; gap: 8px; }
-.skCard { margin: 16px 16px 0; padding: 18px; border-radius: var(--r-card); border: 1px solid var(--border); background: var(--surface-fill); }
+.skCard { box-sizing: border-box; margin: 12px 16px 0; padding: 18px; border-radius: var(--r-card); border: 1px solid var(--border); background: var(--surface-fill); }
 .skCard > * + * { margin-top: 10px; }
-.skCard > .gap16 { margin-top: 16px; }
+/* Same header and card boxes as the loaded screens at 375px, so nothing jumps when data
+   arrives: change these together with Oggi, Piano and Forma. */
+.skHead { box-sizing: border-box; min-height: 59px; }
+[data-variant="today"] > .skHead { min-height: 65px; }
+[data-variant="week"] > .skCard:nth-child(2) { min-height: 169px; }
+[data-variant="forma"] > .skCard:nth-child(2) { min-height: 285px; }
+[data-variant="forma"] > .skCard:nth-child(3) { min-height: 310px; }
+.skRow { display: grid; grid-template-columns: 34px 46px minmax(0, 1fr); align-items: center; gap: 12px; min-height: 60px; }
+.skRow + .skRow { border-top: 1px solid var(--border); }
 
 /* offline: the drawing sits under the cached content in its own box */
 .offlineArt { display: flex; justify-content: center; padding: 16px 0; color: var(--ink); }
-
-/* Avvio and server stages fade in only if the wait lasts: no flash on a fast answer. */
-.late { animation: lateIn 300ms var(--ease-out) 350ms both; }
-@keyframes lateIn { from { opacity: 0; } }
 
 .stageLink {
   display: inline-flex;

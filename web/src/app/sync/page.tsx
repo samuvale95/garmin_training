@@ -5,7 +5,7 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { Stage } from "@/components/v2";
 import { AppErrorState } from "@/components/v2/global-states";
 import { dis } from "@/lib/disabled";
-import { useCancelSync, useSyncJobStatus } from "@/lib/queries";
+import { useCancelSync, useInvalidateCalendarData, useSyncJobStatus } from "@/lib/queries";
 import { usePassoStore } from "@/lib/store";
 import { useSyncFlowStore } from "@/lib/syncFlowStore";
 import { useScreenReady } from "@/lib/useScreenReady";
@@ -23,12 +23,13 @@ function SyncScreenInner() {
   const cancelSync = useCancelSync();
   const addJobHistory = usePassoStore((st) => st.addJobHistory);
   const startedAt = useSyncFlowStore((st) => st.startedAt);
-  const navigatedRef = useRef(false);
+  const recordedRef = useRef(false);
+  const invalidateCalendarData = useInvalidateCalendarData();
   const finished = !!status && status.status !== "running";
 
   useEffect(() => {
-    if (!status || !finished || navigatedRef.current) return;
-    navigatedRef.current = true;
+    if (!status || !finished || recordedRef.current) return;
+    recordedRef.current = true;
     addJobHistory({
       jobId: status.job_id,
       finishedAt: new Date().toISOString(),
@@ -38,9 +39,17 @@ function SyncScreenInner() {
       items: status.items,
       durationMs: startedAt != null ? Date.now() - startedAt : null,
     });
-    const t = window.setTimeout(() => router.push(`/sync/result?job=${status.job_id}`), 1_400);
+    // What the watch holds has changed: the calendar and the differences are read again.
+    invalidateCalendarData();
+  }, [status, finished, addJobHistory, startedAt, invalidateCalendarData]);
+
+  // On its own, so that a new status object does not cancel the way to the summary.
+  const finishedJob = finished ? status.job_id : null;
+  useEffect(() => {
+    if (!finishedJob) return;
+    const t = window.setTimeout(() => router.push(`/sync/result?job=${finishedJob}`), 1_400);
     return () => window.clearTimeout(t);
-  }, [status, finished, addJobHistory, startedAt, router]);
+  }, [finishedJob, router]);
 
   if (!jobId || isError) {
     return (

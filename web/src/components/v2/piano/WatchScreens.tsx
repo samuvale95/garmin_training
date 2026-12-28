@@ -1,6 +1,9 @@
 "use client";
 
+import { actionProps } from "@/lib/signInAgain";
 import { Button, Card, Fiato, LineArt, Row, ScreenHeader, Skeleton, Stage, Switch } from "@/components/v2";
+import type { ErrorAdvice } from "@/lib/errorText";
+import { ErrorNotice } from "@/components/ErrorNotice";
 import s from "./piano.module.css";
 
 export interface DiffRow {
@@ -25,7 +28,7 @@ export interface DiffViewProps {
   intro: string;
   rows: DiffRow[] | null;
   notes?: string[];
-  error: string | null;
+  error: ErrorAdvice | string | null;
   onRetry?: () => void;
   busy: boolean;
   canWrite: boolean;
@@ -65,11 +68,7 @@ export function DiffView({ intro, rows, notes = [], error, onRetry, busy, canWri
           <Row label={ack.label} chevron={false} trailing={<Switch checked={ack.checked} onChange={ack.onChange} label={ack.label} data-track="diff.ack" />} />
         </Card>
       )}
-      {error && (
-        <p className={s.alert} role="alert">
-          {error}
-        </p>
-      )}
+      <ErrorNotice advice={error} className={s.alert} />
       <div className="ui-cta">
         {error && onRetry ? (
           <Button variant="secondary" icon="sync" onClick={onRetry} data-track="diff.retry">
@@ -181,6 +180,32 @@ export function PushOkView({ written, firstDay, failed, onRetry }: { written: nu
   );
 }
 
+/** The write did not happen: why, and what to do. The plan itself is saved. */
+export function PushFailedView({ advice, onRetry, retrying = false }: { advice: ErrorAdvice; onRetry: () => void; retrying?: boolean }) {
+  return (
+    <div className={s.screen} style={{ minHeight: "100dvh" }}>
+      <div className={s.center}>
+        <Fiato mood="perplesso" size={200} />
+        <h1 className={s.title}>Non è partito</h1>
+        <p className={s.muted} role="alert">{advice.message}</p>
+      </div>
+      <div className="ui-cta">
+        {advice.action && advice.action.href !== "/watch-sync" && (
+          <Button {...actionProps(advice.action.href)} data-track="push-failed.action">
+            {advice.action.label}
+          </Button>
+        )}
+        <Button variant="secondary" icon="sync" onClick={onRetry} busy={retrying} busyLabel="Riprovo…" data-track="push-failed.retry">
+          Riprova
+        </Button>
+        <Button variant="ghost" href="/today" data-track="push-failed.today">
+          Vai a Oggi
+        </Button>
+      </div>
+    </div>
+  );
+}
+
 /** `rate_limit`: the watch service stopped us; the plan is safe. */
 export function RateLimitView({ retryIn, written, authFailed }: { retryIn: string | null; written: number | null; authFailed: boolean }) {
   return (
@@ -198,7 +223,7 @@ export function RateLimitView({ retryIn, written, authFailed }: { retryIn: strin
       </div>
       <Card variant="flat">
         <Row icon="sync" label="Riprovo da solo" value={retryIn ?? "appena possibile"} chevron={false} />
-        <Row icon="lock" label="Nuova password dell'account" value="Se l'hai cambiata" href="/connect-garmin" data-track="rate-limit.password" />
+        <Row icon="lock" label="Password cambiata?" value="Ricollega" href="/connect-garmin" data-track="rate-limit.password" />
       </Card>
     </div>
   );

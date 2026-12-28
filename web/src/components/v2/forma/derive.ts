@@ -1,8 +1,11 @@
+import { formatDistance, formatDistanceNumber, formatPaceMinSec } from "@/lib/format";
+import type { DisplayUnits } from "@/lib/settings";
 /* Pure derivations for Forma e corse (W1-F). Each takes endpoint payloads and returns
  * what a screen draws; nothing here invents a number. */
 
 import { matchPlannedActivities, planFamily } from "@/components/OffPlanCard";
-import { classifySession, shiftDateKey, toDateKey } from "@/lib/sessionVisuals";
+import { classifySession, shiftDateKey } from "@/lib/sessionVisuals";
+import { currentDayKey } from "@/lib/today";
 import type { DayState } from "./charts";
 import type { FitnessFatigueData, HrZoneTime, RunRepeat, StoredActivity, TrainingSession, WorkoutSegment } from "@/lib/types";
 
@@ -37,14 +40,13 @@ export function mondayOf(key: string): string {
   return shiftDateKey(key, -dow);
 }
 
-export function km(v: number | null | undefined, digits = 1): string {
-  return v == null ? "—" : v.toLocaleString("it-IT", { minimumFractionDigits: 0, maximumFractionDigits: digits });
+export function distanceText(v: number | null | undefined, digits = 1, units: DisplayUnits = "km"): string {
+  return v == null ? "—" : formatDistanceNumber(v, units, digits);
 }
 
-export function paceText(secPerKm: number | null | undefined): string {
+export function paceText(secPerKm: number | null | undefined, units: DisplayUnits = "km"): string {
   if (secPerKm == null || !Number.isFinite(secPerKm) || secPerKm <= 0) return "—";
-  const total = Math.round(secPerKm);
-  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+  return formatPaceMinSec(secPerKm, units);
 }
 
 /** 58 → "58′"; 95 → "1 h 35′". */
@@ -153,7 +155,7 @@ export function runItems(activities: StoredActivity[], sessions: TrainingSession
   const items: RunItem[] = [];
   for (const [day, list] of byDay) {
     const planned = sessions.filter((x) => x.date === day);
-    const { done } = matchPlannedActivities(list, planned.map((x) => x.sport));
+    const { done } = matchPlannedActivities(list, planned);
     for (const a of list) {
       if (a.family !== "run") continue;
       const idx = done.findIndex((d) => d === a);
@@ -176,7 +178,7 @@ export function filterRuns(items: RunItem[], filter: RunFilter): RunItem[] {
 }
 
 /** Km per Monday-week for the last `weeks` weeks, oldest first, current week last. */
-export function weeklyKm(items: RunItem[], weeks: number, todayKey = toDateKey(new Date())): { values: number[]; mondays: string[] } {
+export function weeklyKm(items: RunItem[], weeks: number, todayKey = currentDayKey()): { values: number[]; mondays: string[] } {
   const lastMonday = mondayOf(todayKey);
   const mondays = Array.from({ length: weeks }, (_, i) => shiftDateKey(lastMonday, -7 * (weeks - 1 - i)));
   const values = mondays.map((m) => {
@@ -190,7 +192,7 @@ export function weeklyKm(items: RunItem[], weeks: number, todayKey = toDateKey(n
 // ---- adherence (plan sessions + GET /activities) ---------------------------------------
 
 /** One square per day from the Monday `weeks-1` weeks ago through Sunday of this week. */
-export function adherenceDays(sessions: TrainingSession[], activities: StoredActivity[], weeks: number, todayKey = toDateKey(new Date())): { days: { date: string; state: DayState }[]; done: number; planned: number } {
+export function adherenceDays(sessions: TrainingSession[], activities: StoredActivity[], weeks: number, todayKey = currentDayKey()): { days: { date: string; state: DayState }[]; done: number; planned: number } {
   const first = shiftDateKey(mondayOf(todayKey), -7 * (weeks - 1));
   const days: { date: string; state: DayState }[] = [];
   let done = 0;
@@ -203,7 +205,7 @@ export function adherenceDays(sessions: TrainingSession[], activities: StoredAct
       days.push({ date: day, state: "futuro" });
       continue;
     }
-    const { done: matched, offPlan } = matchPlannedActivities(acts, plannedHere.map((x) => x.sport));
+    const { done: matched, offPlan } = matchPlannedActivities(acts, plannedHere);
     const doneHere = matched.filter(Boolean).length;
     if (plannedHere.length) {
       planned += plannedHere.length;
@@ -221,7 +223,7 @@ export function adherenceDays(sessions: TrainingSession[], activities: StoredAct
 }
 
 /** Planned sessions done per week (percent) — "Aderenza, 8 settimane" on the coach screen. */
-export function weeklyAdherence(sessions: TrainingSession[], activities: StoredActivity[], weeks: number, todayKey = toDateKey(new Date())): { values: (number | null)[]; mondays: string[] } {
+export function weeklyAdherence(sessions: TrainingSession[], activities: StoredActivity[], weeks: number, todayKey = currentDayKey()): { values: (number | null)[]; mondays: string[] } {
   const lastMonday = mondayOf(todayKey);
   const mondays = Array.from({ length: weeks }, (_, i) => shiftDateKey(lastMonday, -7 * (weeks - 1 - i)));
   const values = mondays.map((m) => {
@@ -298,18 +300,18 @@ export function clock(sec: number | null | undefined): string {
 }
 
 /** "1 km" / "400 m" for a distance in metres. */
-export function metres(m: number | null | undefined): string {
+export function metres(m: number | null | undefined, units: DisplayUnits = "km"): string {
   if (m == null || !Number.isFinite(m) || m <= 0) return "";
-  return m >= 1000 ? `${(m / 1000).toFixed(m % 1000 === 0 ? 0 : 2).replace(".", ",")} km` : `${Math.round(m)} m`;
+  return m >= 1000 ? formatDistance(m / 1000, units, 2) : `${Math.round(m)} m`;
 }
 
 export interface RepeatRow { n: number; size: string; pace: string; hr: string; recovery: string }
 
-export function repeatRows(repeats: RunRepeat[] | null | undefined): RepeatRow[] {
+export function repeatRows(repeats: RunRepeat[] | null | undefined, units: DisplayUnits = "km"): RepeatRow[] {
   return (repeats ?? []).map((r) => ({
     n: r.n,
-    size: metres(r.distance_m) || clock(r.duration_s),
-    pace: r.avg_pace_sec ? paceText(r.avg_pace_sec) : "—",
+    size: metres(r.distance_m, units) || clock(r.duration_s),
+    pace: r.avg_pace_sec ? paceText(r.avg_pace_sec, units) : "—",
     hr: r.avg_hr != null ? `${Math.round(r.avg_hr)}` : "—",
     recovery: r.recovery_s != null ? clock(r.recovery_s) : "",
   }));

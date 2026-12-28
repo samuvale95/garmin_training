@@ -1,5 +1,6 @@
 import type { SessionStep, Step, TrainingSession, ZoneBoundary } from "@/lib/types";
 import { formatPaceMinSec } from "@/lib/format";
+import type { DisplayUnits } from "@/lib/settings";
 
 export type SingleKind = "lento" | "ripetute" | "soglia" | "progressivo" | "lungo";
 
@@ -48,9 +49,9 @@ export function buildSingle(kind: SingleKind, minutes: number, date: string, zon
 }
 
 /** "45′ a 5:40–5:55, zona 2." or "45′ a sensazione." */
-export function singleNote(kind: SingleKind, minutes: number, zones: ZoneBoundary[] | null): string {
+export function singleNote(kind: SingleKind, minutes: number, zones: ZoneBoundary[] | null, units: DisplayUnits = "km"): string {
   const zone = kind === "soglia" ? 4 : kind === "ripetute" ? 5 : kind === "progressivo" ? null : 2;
   const p = zone ? pace(zones, zone) : null;
-  const what = kind === "progressivo" ? "da facile a veloce" : p ? `a ${formatPaceMinSec(p.faster_sec_per_km)}–${formatPaceMinSec(p.slower_sec_per_km)}, zona ${zone}` : "a sensazione";
+  const what = kind === "progressivo" ? "da facile a veloce" : p ? `a ${formatPaceMinSec(p.faster_sec_per_km, units)}–${formatPaceMinSec(p.slower_sec_per_km, units)}/${units}, zona ${zone}` : "a sensazione";
   return `${minutes}′ ${what}. Le altre sedute non cambiano.`;
 }

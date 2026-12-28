@@ -13,7 +13,9 @@ import { Field } from "@/components/v2/Field";
 import { ScreenHeader } from "@/components/v2/ScreenHeader";
 import { Sheet } from "@/components/v2/Sheet";
 import { KmBars } from "./charts";
-import { filterRuns, km, type RunFilter, type RunItem } from "./derive";
+import { formatDistance, toDisplayDistance, toKilometers } from "@/lib/format";
+import { useDisplayUnits, type DisplayUnits } from "@/lib/settings";
+import { filterRuns, type RunFilter, type RunItem } from "./derive";
 import { RunRows } from "./RunRows";
 import { SectionBody, type Section } from "./section";
 import s from "./forma.module.css";
@@ -62,6 +64,7 @@ export function CorseView({
   addError?: string | null;
   today: string;
 }) {
+  const units = useDisplayUnits();
   const [filter, setFilter] = useState<RunFilter>("tutte");
   const [adding, setAdding] = useState(false);
   return (
@@ -80,12 +83,13 @@ export function CorseView({
           return (
             <>
               <Card>
-                <h2 className="t-lbl">Km per settimana</h2>
+                <h2 className="t-lbl">{units === "mi" ? "Miglia" : "Chilometri"} per settimana</h2>
                 <KmBars
-                  values={d.weeks.values}
+                  values={d.weeks.values.map((value) => toDisplayDistance(value, units))}
+                  unit={units}
                   highlight={d.weeks.values.length - 1}
                   labels={d.weeks.labels}
-                  summary={`Chilometri per settimana: ${d.weeks.values.map((v, i) => `${d.weeks.labels[i]} ${km(v)}`).join(", ")}.`}
+                  summary={`Distanza per settimana: ${d.weeks.values.map((v, i) => `${d.weeks.labels[i]} ${formatDistance(v, units)}`).join(", ")}.`}
                 />
               </Card>
               {d.items.length === 0 ? (
@@ -106,12 +110,12 @@ export function CorseView({
           );
         }}
       </SectionBody>
-      {onAdd && <AddRunSheet open={adding} onClose={() => setAdding(false)} onAdd={onAdd} busy={addBusy} error={addError} today={today} />}
+      {onAdd && <AddRunSheet key={units} units={units} open={adding} onClose={() => setAdding(false)} onAdd={onAdd} busy={addBusy} error={addError} today={today} />}
     </div>
   );
 }
 
-function AddRunSheet({ open, onClose, onAdd, busy, error, today }: { open: boolean; onClose: () => void; onAdd: (input: ManualRunInput) => Promise<boolean>; busy: boolean; error: string | null; today: string }) {
+function AddRunSheet({ open, onClose, onAdd, busy, error, today, units }: { units: DisplayUnits; open: boolean; onClose: () => void; onAdd: (input: ManualRunInput) => Promise<boolean>; busy: boolean; error: string | null; today: string }) {
   const [day, setDay] = useState(today);
   const [minutes, setMinutes] = useState("");
   const [dist, setDist] = useState("");
@@ -121,16 +125,16 @@ function AddRunSheet({ open, onClose, onAdd, busy, error, today }: { open: boole
   async function submit() {
     const m = Number(minutes.replace(",", "."));
     const k = dist.trim() ? Number(dist.replace(",", ".")) : null;
-    if (!m || m <= 0) {
+    if (!Number.isFinite(m) || m <= 0) {
       setInvalid("Scrivi quanti minuti hai corso.");
       return;
     }
     if (k != null && (!Number.isFinite(k) || k <= 0)) {
-      setInvalid("I chilometri devono essere un numero.");
+      setInvalid("Inserisci una distanza positiva.");
       return;
     }
     setInvalid(null);
-    const ok = await onAdd({ day, minutes: m, km: k, title: title.trim() || "Corsa libera" });
+    const ok = await onAdd({ day, minutes: m, km: k == null ? null : toKilometers(k, units), title: title.trim() || "Corsa libera" });
     if (ok) {
       setMinutes("");
       setDist("");
@@ -151,10 +155,10 @@ function AddRunSheet({ open, onClose, onAdd, busy, error, today }: { open: boole
         </Button>
       }
     >
-      <p className={s.small} style={{ margin: "0 0 8px" }}>Per una corsa fatta senza orologio. Conta nei km e nell&apos;aderenza.</p>
+      <p className={s.small} style={{ margin: "0 0 8px" }}>Per una corsa fatta senza orologio. Conta nella distanza totale e nell&apos;aderenza.</p>
       <Field label="Giorno" type="date" value={day} max={today} onChange={(e) => setDay(e.target.value)} />
       <Field label="Durata" unit="min" inputMode="numeric" value={minutes} onChange={(e) => setMinutes(e.target.value)} error={invalid} />
-      <Field label="Distanza (facoltativa)" unit="km" inputMode="decimal" value={dist} onChange={(e) => setDist(e.target.value)} />
+      <Field label="Distanza (facoltativa)" unit={units} inputMode="decimal" value={dist} onChange={(e) => setDist(e.target.value)} />
       <Field label="Nome (facoltativo)" placeholder="Corsa libera" value={title} onChange={(e) => setTitle(e.target.value)} />
       {error && (
         <p className={s.empty} role="alert">{error}</p>

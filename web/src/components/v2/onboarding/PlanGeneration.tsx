@@ -1,12 +1,15 @@
 "use client";
 
+import { actionProps } from "@/lib/signInAgain";
+import { onboardingTimes } from "@/lib/availability";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Button, ErrorState, Stage } from "@/components/v2";
-import { ApiError, apiGet, apiPost, apiPut, isQuotaError } from "@/lib/apiClient";
+import { describeError, type ErrorAction } from "@/lib/errorText";
+import { ApiError, apiGet, apiPatch, apiPost, apiPut, isQuotaError } from "@/lib/apiClient";
 import { parseGoalTargetTime } from "@/lib/goalTargetTime";
 import { useProgramDraft, type ProgramConstraints, type ProgramDraft, type TrainingGoal } from "@/lib/programDrafts";
-import { shiftDateKey, toDateKey } from "@/lib/sessionVisuals";
+import { createOnboardingDraft, savedOnboardingGoal } from "@/lib/onboardingDraft";
 import { DAY_NAMES, GOAL_KINDS, goalKey, useOnboarding, type OnboardingAnswers } from "./onboardingStore";
 import s from "./onboarding.module.css";
 
@@ -83,7 +86,7 @@ function preferences(a: OnboardingAnswers): string {
 
 const generated = (d: ProgramDraft) => d.status === "draft" && d.sessions.length > 0;
 
-type Phase = { kind: "running"; step: number } | { kind: "done" } | { kind: "error"; message: string; quota: boolean };
+type Phase = { kind: "running"; step: number } | { kind: "done" } | { kind: "error"; message: string; quota: boolean; action?: ErrorAction | null };
 
 /** Runs the first plan: POST /goals (if a goal was given), PUT /plan/constraints, POST
  * /plan/drafts + /generate (one AI credit), polls the draft, then /validate. Every
@@ -96,6 +99,7 @@ export function PlanGeneration({ onReady }: { onReady: () => void }) {
   const [phase, setPhase] = useState<Phase>({ kind: "running", step: 0 });
   const started = useRef(false);
   const validating = useRef(false);
+  const running = useRef(false);
   const draft = useProgramDraft(draftId ?? "");
 
   const fail = useCallback((err: unknown) => {
@@ -104,7 +108,7 @@ export function PlanGeneration({ onReady }: { onReady: () => void }) {
       setPhase({ kind: "error", quota: true, message: `Il piano su misura di questo mese è già stato usato. Torna disponibile il ${when}.` });
       return;
     }
-    setPhase({ kind: "error", quota: false, message: err instanceof ApiError ? err.message : "Non sono riuscito a creare il piano." });
+    setPhase({ kind: "error", quota: false, ...describeError(err, "Non sono riuscito a creare il piano.") });
   }, []);
 
   // The rules check, as a mutation: its result lands in callbacks, never in an effect.
@@ -130,65 +134,89 @@ export function PlanGeneration({ onReady }: { onReady: () => void }) {
   );
 
   const run = useCallback(async () => {
+    if (running.current) return;
+    running.current = true;
     const a = useOnboarding.getState();
+    const key = goalKey(a);
+    const body = goalBody(a);
+    const name = body?.name && body.type === "race" ? body.name : "Il mio piano";
+    const inputs = { sports: ["running"], user_prompt: preferences(a) };
+    const draftBody = (goalId: string | null) => ({ name, source: "ai", mode: "new", goal_id: goalId, inputs });
+    let attempt = a.draftAttempt;
+    let goalId = a.goalKey === key ? a.goalId : null;
     setPhase({ kind: "running", step: 0 });
     validating.current = false;
-    try {
-      // Resume: the draft of a previous attempt.
-      if (a.draftId) {
-        const existing = await apiGet<ProgramDraft>(`/plan/drafts/${a.draftId}`).catch(() => null);
-        if (existing && existing.status !== "failed" && (existing.goal_id ?? null) === (goalKey(a) === a.goalKey ? a.goalId : null)) {
-          client.setQueryData(["plan-draft", existing.id], existing);
-          if (existing.status === "active") return onReady();
-          if (generated(existing)) {
-            if (existing.validation) return setPhase({ kind: "done" });
-            return validate(existing);
-          }
-          if (existing.status === "generating") return setPhase({ kind: "running", step: 1 });
-          setPhase({ kind: "running", step: 1 });
-          const again = await apiPost<ProgramDraft>(`/plan/drafts/${existing.id}/generate`, { expected_revision: existing.revision });
-          client.setQueryData(["plan-draft", existing.id], again);
-          return;
+
+    async function resume(existing: ProgramDraft) {
+      client.setQueryData(["plan-draft", existing.id], existing);
+      if (existing.status === "active") return onReady();
+      if (existing.status === "ready" && existing.validation) return setPhase({ kind: "done" });
+      if (generated(existing)) return validate(existing);
+      if (existing.status !== "generating") {
+        // Older onboarding drafts pinned a date. Let the server choose the current window.
+        if (existing.inputs.start_date) {
+          const updatedInputs = { ...existing.inputs };
+          delete updatedInputs.start_date;
+          existing = await apiPatch<ProgramDraft>(`/plan/drafts/${existing.id}`, {
+            expected_revision: existing.revision, inputs: updatedInputs,
+          });
         }
+        const generating = await apiPost<ProgramDraft>(`/plan/drafts/${existing.id}/generate`, { expected_revision: existing.revision });
+        client.setQueryData(["plan-draft", existing.id], generating);
+      }
+      setPhase({ kind: "running", step: 1 });
+    }
+
+    try {
+      if (a.draftId) {
+        const existing = await apiGet<ProgramDraft>(`/plan/drafts/${a.draftId}`).catch((error: unknown) => {
+          if (!(error instanceof ApiError) || error.status !== 404) throw error;
+          return null;
+        });
+        if (existing && (!key || goalId) && (existing.goal_id ?? null) === goalId && existing.inputs.user_prompt === inputs.user_prompt) {
+          return await resume(existing);
+        }
+        if (!existing) {
+          attempt = null;
+          remember({ draftAttempt: null });
+        }
+        remember({ draftId: null });
       }
 
-      // 1. goal + availability
-      let goalId: string | null = null;
-      const key = goalKey(a);
-      const body = goalBody(a);
-      if (key && body) {
-        if (a.goalId && a.goalKey === key) goalId = a.goalId;
-        else {
-          const goal = await apiPost<TrainingGoal>("/goals", body);
-          goalId = goal.id;
-          remember({ goalId: goal.id, goalKey: key });
-        }
+      if (key && body && !goalId) {
+        const { goals } = await apiGet<{ goals: TrainingGoal[] }>("/goals");
+        const goal = savedOnboardingGoal(goals, body) ?? await apiPost<TrainingGoal>("/goals", body);
+        goalId = goal.id;
+        remember({ goalId, goalKey: key });
       }
       const current = await apiGet<ProgramConstraints>("/plan/constraints");
-      await apiPut<ProgramConstraints>("/plan/constraints", {
-        expected_revision: current.revision,
-        available_days: [...a.days].sort((x, y) => x - y),
-        max_daily_minutes: null,
-        max_sessions_per_day: current.max_sessions_per_day ?? 1,
-      });
-      client.invalidateQueries({ queryKey: ["plan-constraints"] });
-      client.invalidateQueries({ queryKey: ["training-goals"] });
+      const days = [...a.days].sort((x, y) => x - y);
+      const times = onboardingTimes(a.weekdayTime, a.longDay);
+      if (JSON.stringify(current.available_days) !== JSON.stringify(days)
+          || Object.entries(times).some(([key, value]) => (current[key as keyof typeof times] ?? null) !== value)) {
+        await apiPut<ProgramConstraints>("/plan/constraints", {
+          expected_revision: current.revision,
+          available_days: days,
+          ...times,
+          max_sessions_per_day: current.max_sessions_per_day ?? 1,
+        });
+        void client.invalidateQueries({ queryKey: ["plan-constraints"] });
+      }
+      void client.invalidateQueries({ queryKey: ["training-goals"] });
 
-      // 2. draft + generation (background job on the server)
       setPhase({ kind: "running", step: 1 });
-      const name = body?.name && body.type === "race" ? body.name : "Il mio piano";
-      const created = await apiPost<ProgramDraft>("/plan/drafts", {
-        name,
-        source: "ai",
-        mode: "new",
-        goal_id: goalId,
-        inputs: { sports: ["running"], user_prompt: preferences(a), start_date: shiftDateKey(toDateKey(new Date()), 1) },
-      });
+      const created = await createOnboardingDraft(
+        draftBody(goalId),
+        attempt,
+        (draftAttempt) => remember({ draftAttempt }),
+        (payload) => apiPost<ProgramDraft>("/plan/drafts", payload),
+      );
       remember({ draftId: created.id });
-      const generating = await apiPost<ProgramDraft>(`/plan/drafts/${created.id}/generate`, { expected_revision: created.revision });
-      client.setQueryData(["plan-draft", created.id], generating);
+      await resume(created);
     } catch (err) {
       fail(err);
+    } finally {
+      running.current = false;
     }
   }, [client, fail, onReady, remember, validate]);
 
@@ -216,7 +244,7 @@ export function PlanGeneration({ onReady }: { onReady: () => void }) {
     phase.kind === "error"
       ? phase
       : jobFailed
-        ? { kind: "error", quota: false, message: (typeof d?.error === "string" ? d.error : d?.error?.message) || "La generazione non è riuscita." }
+        ? { kind: "error", quota: false, ...describeError({ status: 409, message: (typeof d?.error === "string" ? d.error : d?.error?.message) || "La generazione non è riuscita." }, "La generazione non è riuscita.") }
         : null;
 
   if (failure) {
@@ -228,6 +256,11 @@ export function PlanGeneration({ onReady }: { onReady: () => void }) {
           body={failure.message}
           actions={
             <>
+              {failure.action && (
+                <Button {...actionProps(failure.action.href)} data-track="onboarding.generazione.fix">
+                  {failure.action.label}
+                </Button>
+              )}
               {!failure.quota && (
                 <Button data-track="onboarding.generazione.retry" onClick={() => void run()}>
                   Riprova

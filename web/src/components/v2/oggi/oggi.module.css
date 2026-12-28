@@ -167,3 +167,18 @@
 .rings { display: flex; justify-content: center; gap: 18px; padding: 8px 16px 0; }
 .ringCol { display: flex; flex-direction: column; align-items: center; gap: 6px; }
 .ringNote { font-size: 13px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+
+/* wide figures in the session card: more room, nothing cropped */
+.figure[data-fig="nuoto"] { width: 108px; }
+.figure[data-fig="nuoto"] :global(.ui-anim) { margin-block: -32px; }
+.figure[data-fig="forza"] { width: 86px; }
+.figure[data-fig="nuoto"] :global(.ui-anim .ui-anim-clip), .figure[data-fig="forza"] :global(.ui-anim .ui-anim-clip) { scale: 1; }
+@media (max-width: 359px) { .figure[data-fig="nuoto"] { width: 92px; } .figure[data-fig="forza"] { width: 70px; } }
+
+/* loading placeholder */
+.skLine { display: flex; align-items: center; }
+.skLine > * { flex: none; max-width: 100%; }
+.skArt { aspect-ratio: 393 / 521; }
+.skStats { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.skChart { aspect-ratio: 300 / 110; }
+@media (min-width: 480px) { .skNarrow { display: none; } }

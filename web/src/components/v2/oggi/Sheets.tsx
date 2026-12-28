@@ -4,14 +4,16 @@ import { useState } from "react";
 import { Button, Chip, ChipGroup, Fiato, FiatoCheckin, LineArt, Row, Sheet, type Effort } from "..";
 import { confirm as hapticConfirm } from "@/lib/haptics";
 import type { CheckIn, CheckInBody, PainArea } from "@/lib/types";
-import { EFFORTS, PAIN_AREAS, num1, primeMinutes, type SessionPhase } from "./model";
+import type { DisplayUnits } from "@/lib/settings";
+import { distanceFor, EFFORTS, PAIN_AREAS, primeMinutes, type SessionPhase } from "./model";
 import type { FoodRowVM, WatchState } from "./viewModel";
 import s from "./oggi.module.css";
 
 /* ------------------------------------------------------------------ fasi */
 
-export function PhasesSheet({ open, onClose, title, minutes, km, description, phases }: { open: boolean; onClose: () => void; title: string; minutes: number; km: number; description: string | null; phases: readonly SessionPhase[] }) {
-  const summary = [minutes > 0 ? primeMinutes(minutes) : null, km > 0 ? `${num1(km)} km` : null].filter(Boolean).join(", ");
+export function PhasesSheet({ open, onClose, title, minutes, km, sport = "running", units, description, phases }: { open: boolean; onClose: () => void; title: string; minutes: number; km: number; sport?: string; units?: DisplayUnits; description: string | null; phases: readonly SessionPhase[] }) {
+  const distance = distanceFor(sport, km, units);
+  const summary = [minutes > 0 ? primeMinutes(minutes) : null, km > 0 ? `${distance.value} ${distance.unit}` : null].filter(Boolean).join(", ");
   return (
     <Sheet open={open} onClose={onClose} title={title} track="fasi" footer={<Button variant="secondary" onClick={onClose} data-track="fasi.close">Chiudi</Button>}>
       <p className={s.sheetLead}>

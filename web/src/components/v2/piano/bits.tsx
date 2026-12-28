@@ -129,17 +129,14 @@ export function Quota({ left, limit, what, when }: { left: number; limit: number
 }
 
 /** One way to start a program (mock-up `.opt`). */
-export function OptionLink({ icon, title, ai = false, sub, href, onClick, disabled = false, disabledReason, track }: { icon: IconName; title: string; ai?: boolean; sub: string; href?: string; onClick?: () => void; disabled?: boolean; disabledReason?: string; track: string }) {
+export function OptionLink({ icon, title, sub, href, onClick, disabled = false, disabledReason, track }: { icon: IconName; title: string; sub: string; href?: string; onClick?: () => void; disabled?: boolean; disabledReason?: string; track: string }) {
   const body = (
     <>
       <span className={s.oi} aria-hidden="true">
         <Icon name={icon} size={22} />
       </span>
       <span className={s.rl}>
-        <span>
-          {title}
-          {ai && <span className={s.aib}>AI</span>}
-        </span>
+        <span>{title}</span>
         <small>{sub}</small>
       </span>
       {!disabled && (

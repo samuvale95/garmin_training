@@ -37,3 +37,12 @@ export function LoadError({ title, body, onRetry, track }: { title: string; body
 export function CardLabel({ children, gap = false }: { children: ReactNode; gap?: boolean }) {
   return <h2 className={`t-lbl ${s.cardLbl}${gap ? ` ${s.cardLblGap}` : ""}`}>{children}</h2>;
 }
+
+export function SaveError({ onRetry, children = "Salvataggio non riuscito." }: { onRetry: () => void; children?: ReactNode }) {
+  return (
+    <div className={s.retry}>
+      <p className={s.alert} role="alert">{children}</p>
+      <Button variant="secondary" onClick={onRetry}>Riprova</Button>
+    </div>
+  );
+}

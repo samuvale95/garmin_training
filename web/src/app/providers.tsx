@@ -7,7 +7,9 @@ import { createSyncStoragePersister } from "@tanstack/query-sync-storage-persist
 import { useEffect, useState } from "react";
 import { isTransientError } from "@/lib/apiClient";
 import { ServerWaking } from "@/components/ServerWaking";
-import { SaveFailedToast } from "@/components/SaveFailedToast";
+import { AppNotice } from "@/components/AppNotice";
+import { mayPersist, QUERY_CACHE_KEY } from "@/lib/queries";
+import { invalidateRestoredCalendar } from "@/lib/calendarCache";
 
 const ReactQueryDevtools =
   process.env.NODE_ENV === "development"
@@ -35,12 +37,12 @@ const STALE_TIME = 5 * 60_000;
 const GC_TIME = 7 * 24 * 60 * 60_000;
 
 /** Bump to discard every persisted cache after a shape change to the stored data. */
-const PERSIST_BUSTER = "passo-v1";
+const PERSIST_BUSTER = "passo-v2";
 
 /** Query keys whose cached value must never be restored from a previous page load:
- * the plan keeps its own localStorage mirror (see `usePlanQuery`, which must stay the
- * single writer), and a sync job's progress belongs to the process that ran it. */
-const VOLATILE_KEYS = ["plan-state", "sync-job", "admin-agents"];
+ * the plan keeps its own per-account mirror (see `usePlanQuery`), a sync job's progress
+ * belongs to the process that ran it, and access tokens are always read fresh. */
+const VOLATILE_KEYS = ["plan-state", "sync-job", "admin-agents", "mcp-tokens"];
 
 function isPersistable(query: Query): boolean {
   // Only finished answers. A query still in flight is dehydrated with its promise, which
@@ -74,8 +76,13 @@ export function Providers({ children }: { children: React.ReactNode }) {
   // the first render would.
   const [persistOptions] = useState(() => ({
     persister: createSyncStoragePersister({
-      storage: typeof window === "undefined" ? undefined : window.localStorage,
-      key: "passo-query-cache",
+      // A write still pending when the account leaves must not bring its data back.
+      storage: typeof window === "undefined" ? undefined : {
+        getItem: (key: string) => window.localStorage.getItem(key),
+        setItem: (key: string, value: string) => { if (mayPersist()) window.localStorage.setItem(key, value); },
+        removeItem: (key: string) => window.localStorage.removeItem(key),
+      },
+      key: QUERY_CACHE_KEY,
     }),
     maxAge: GC_TIME,
     buster: PERSIST_BUSTER,
@@ -115,9 +122,9 @@ export function Providers({ children }: { children: React.ReactNode }) {
   }, []);
 
   return (
-    <PersistQueryClientProvider client={queryClient} persistOptions={persistOptions}>
+    <PersistQueryClientProvider client={queryClient} persistOptions={persistOptions} onSuccess={() => invalidateRestoredCalendar(queryClient)}>
       <ServerWaking />
-      <SaveFailedToast />
+      <AppNotice />
       {children}
       {process.env.NODE_ENV === "development" && <ReactQueryDevtools initialIsOpen={false} />}
     </PersistQueryClientProvider>

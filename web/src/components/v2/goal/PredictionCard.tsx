@@ -2,6 +2,8 @@ import type { ReactNode } from "react";
 import { Card, Tag, type TagTone } from "@/components/v2";
 import type { GoalBand, PredictionFactor, RacePredictionData } from "@/lib/types";
 import s from "./goal.module.css";
+import { formatDistance, formatDistanceNumber, formatPaceValue, parsePaceMinSec } from "@/lib/format";
+import { useDisplayUnits } from "@/lib/settings";
 
 type Sig = "ok" | "attenzione" | "allerta";
 
@@ -26,6 +28,10 @@ export function PredictionCard({ prediction: p, narrative }: { prediction: RaceP
   const slower = p.gap_seconds != null && p.gap_seconds > 0;
 
   const adh = p.adherence;
+  const units = useDisplayUnits();
+  // The server writes the pace per kilometre.
+  const paceSeconds = p.predicted_pace_formatted ? parsePaceMinSec(p.predicted_pace_formatted.replace("/km", "")) : null;
+  const pace = paceSeconds != null ? formatPaceValue(paceSeconds, units) : p.predicted_pace_formatted;
   const adhSig: Sig | null = adh.session_pct == null ? null : adh.session_pct >= 85 ? "ok" : adh.session_pct >= 70 ? "attenzione" : "allerta";
   const riskSig: Sig | null = p.risk.level === "basso" ? "ok" : p.risk.level === "moderato" ? "attenzione" : p.risk.level === "alto" ? "allerta" : null;
   const vo2 = p.factors.find((f) => f.key === "vo2max");
@@ -55,14 +61,14 @@ export function PredictionCard({ prediction: p, narrative }: { prediction: RaceP
                 <p className={s.sm}>{p.target_time_formatted}</p>
               </div>
             )}
-            {p.gap_formatted && status && <Tag tone={TONE[status]}>{`${p.gap_formatted.replace(/^[+−]/, "")} ${slower ? "sopra" : "sotto"}`}</Tag>}
+            {p.gap_formatted && status && <Tag tone={TONE[status]}>{p.gap_seconds === 0 ? "in linea" : `${p.gap_formatted.replace(/^[+−]/, "")} ${slower ? "sopra" : "sotto"}`}</Tag>}
           </div>
         )}
         <p className={s.sub}>{narrative || p.summary}</p>
         {p.prediction_basis && (
           <p className={s.small}>
             Stima {p.prediction_basis}
-            {p.predicted_pace_formatted ? ` · passo medio ${p.predicted_pace_formatted}` : ""}
+            {pace ? ` · passo medio ${pace}` : ""}
           </p>
         )}
         <div className={s.tiles}>
@@ -71,7 +77,7 @@ export function PredictionCard({ prediction: p, narrative }: { prediction: RaceP
           </Tile>
           <Tile sig={adhSig} label="Costanza" value={adh.sessions_planned ? `${adh.sessions_done}/${adh.sessions_planned}` : "—"}>
             {adh.sessions_planned
-              ? `sedute in 6 sett.${adh.volume_pct != null ? ` · ${Math.round(adh.km_done)} km su ${Math.round(adh.km_planned ?? 0)}` : ""}`
+              ? `sedute in 6 sett.${adh.volume_pct != null ? ` · ${formatDistance(adh.km_done, units, 0)} su ${formatDistanceNumber(adh.km_planned ?? 0, units, 0)}` : ""}`
               : "nessuna seduta in programma"}
           </Tile>
           <Tile sig={riskSig} label="Rischio" value={p.risk.level === "sconosciuto" ? "—" : p.risk.level}>

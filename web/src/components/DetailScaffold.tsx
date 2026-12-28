@@ -1,7 +1,8 @@
 "use client";
 
+import { ConfirmStrip } from "@/components/ConfirmStrip";
 import { dis } from "@/lib/disabled";
-import type { ReactNode } from "react";
+import { type ReactNode } from "react";
 import { PageHeader } from "@/components/PageHeader";
 
 /** The detail-screen frame, shared by `session/[id]` and `workout/[id]` (and their
@@ -30,7 +31,8 @@ export function DetailScaffold({
   actions?: ReactNode;
   /** The delete-confirmation strip, when open. */
   confirm?: ReactNode;
-  error?: string | null;
+  /** Already worded and marked as an alert (`ErrorNotice`), or plain text. */
+  error?: ReactNode;
   children: ReactNode;
   footer?: ReactNode;
   /** Primary action bar pinned to bottom of screen for zero-scroll thumb access */
@@ -48,10 +50,12 @@ export function DetailScaffold({
 
       {confirm}
 
-      {error && (
+      {typeof error === "string" && error ? (
         <p className="ux-error" role="alert" style={{ marginTop: 12 }}>
           {error}
         </p>
+      ) : (
+        error
       )}
 
       {children}
@@ -80,15 +84,15 @@ export function DeleteConfirmStrip({
   onCancel: () => void;
 }) {
   return (
-    <div className="confirm-strip" role="alert">
+    <ConfirmStrip label={message} onCancel={onCancel} busy={isDeleting}>
       <p>{message}</p>
       <button data-track="detail-scaffold.onconfirm" type="button" onClick={onConfirm} {...dis(isDeleting, "in_caricamento")} className="btn" data-size="sm" data-variant="accent" style={{ background: "var(--danger)", borderColor: "var(--danger)" }}>
         {isDeleting ? "Elimino…" : "Elimina"}
       </button>
-      <button data-track="detail-scaffold.oncancel" type="button" onClick={onCancel} {...dis(isDeleting, "in_caricamento")} className="btn" data-size="sm" data-variant="quiet">
+      <button data-safe data-track="detail-scaffold.oncancel" type="button" onClick={onCancel} {...dis(isDeleting, "in_caricamento")} className="btn" data-size="sm" data-variant="quiet">
         Annulla
       </button>
-    </div>
+    </ConfirmStrip>
   );
 }
 

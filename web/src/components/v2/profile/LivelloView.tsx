@@ -12,13 +12,13 @@ type ModeValue = "livello" | "automatico" | "proposta";
 /** Livello (mock-up `livello_set`): the level computed from the history (1-3, never
  * chosen, never goes down) and how the plan adapts. The ring shows how much of the next
  * level's criteria is already met. */
-export function LivelloView() {
+export function LivelloView({ back = "/settings" }: { back?: string }) {
   const level = useAthleteLevel();
   useScreenReady(!level.isPending);
 
   return (
     <div className={s.screen}>
-      <ScreenHeader title="Livello" back="/profile" />
+      <ScreenHeader title="Livello" back={back} />
       {level.isPending ? (
         <LoadingCards count={2} height={140} />
       ) : level.isError ? (
@@ -30,13 +30,17 @@ export function LivelloView() {
   );
 }
 
+/** The names the server gives the three levels (`LEVEL_NAMES`): a level is named, not numbered. */
+const LEVEL_NAMES = ["Abitudine", "Struttura", "Atleta"];
+const levelName = (level: number) => LEVEL_NAMES[level - 1];
+
 function LevelBody({ level }: { level: AthleteLevel }) {
   const criteria = level.next.length ? level.next : level.current;
   const met = criteria.filter((c) => c.met).length;
   const pct = level.next.length ? (criteria.length ? met / criteria.length : 0) : 1;
   const caption = level.next.length
-    ? `Livello ${level.level} di 3. Per il livello ${level.level + 1}: ${met} di ${criteria.length} fatti.`
-    : "Livello 3 di 3: il più alto.";
+    ? `${levelName(level.level)}, ${level.level}º di 3 livelli. Per arrivare ${level.level === 2 ? "ad" : "a"} ${levelName(level.level + 1)}: ${met} di ${criteria.length} fatti.`
+    : "Atleta, il più alto dei 3 livelli.";
 
   return (
     <>
@@ -50,7 +54,7 @@ function LevelBody({ level }: { level: AthleteLevel }) {
           <CardLabel>{level.state === "pausa" ? "In pausa" : "In ripresa"}</CardLabel>
           <p className={s.note}>
             {level.state === "pausa" ? "Nelle ultime quattro settimane le corse sono state poche." : "Stai riprendendo dopo una pausa."}
-            {level.effective_level < level.level && ` Per qualche settimana carichi e avvisi sono quelli del livello ${level.effective_level}.`}
+            {level.effective_level < level.level && ` Per qualche settimana carichi e avvisi sono quelli di ${levelName(level.effective_level)}.`}
           </p>
         </Card>
       )}
@@ -59,7 +63,7 @@ function LevelBody({ level }: { level: AthleteLevel }) {
 
       <Card variant="flat">
         <div className={s.critHead}>
-          <CardLabel>{level.next.length ? `Per il livello ${level.level + 1}` : "Cosa ti tiene qui"}</CardLabel>
+          <CardLabel>{level.next.length ? `Verso ${levelName(level.level + 1)}` : "Cosa ti tiene qui"}</CardLabel>
         </div>
         {criteria.map((c) => (
           <Criterion key={c.key} criterion={c} />

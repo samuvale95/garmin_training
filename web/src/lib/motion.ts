@@ -1,6 +1,6 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore, type RefObject } from "react";
 import { usePassoStore } from "./store";
 
 /** D6 motion tokens (mirrored as CSS custom properties in globals.css). Curves are the
@@ -75,6 +75,41 @@ export function useMotionEnabled(stillZone = false): { reduced: boolean } {
   const systemReduced = usePrefersReducedMotion();
   const menoMovimento = usePassoStore((s) => s.prefs.menoMovimento);
   return { reduced: stillZone || systemReduced || menoMovimento };
+}
+
+/** CSS loops and sprite players share the same visibility gates. */
+export function useVisibleMotion(ref: RefObject<HTMLElement | null>, reduced: boolean): boolean {
+  const [visible, setVisible] = useState(false);
+
+  useEffect(() => {
+    if (reduced || !ref.current || typeof IntersectionObserver === "undefined") return;
+    let intersecting = false;
+    const update = () => setVisible(intersecting && !document.hidden);
+    const observer = new IntersectionObserver(([entry]) => {
+      intersecting = entry.isIntersecting;
+      update();
+    });
+    observer.observe(ref.current);
+    document.addEventListener("visibilitychange", update);
+    return () => {
+      observer.disconnect();
+      document.removeEventListener("visibilitychange", update);
+    };
+  }, [ref, reduced]);
+
+  return visible && !reduced;
+}
+
+export const LONG_WAIT_MS = 700;
+
+/** Mount a delayed adornment only while its pending parent is still on screen. */
+export function useWaitElapsed(delayMs = LONG_WAIT_MS): boolean {
+  const [elapsed, setElapsed] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setElapsed(true), delayMs);
+    return () => window.clearTimeout(timer);
+  }, [delayMs]);
+  return elapsed;
 }
 
 /**

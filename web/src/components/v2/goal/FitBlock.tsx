@@ -1,6 +1,8 @@
 import { Card, Row, RowGroup, Tag, type TagTone } from "@/components/v2";
 import type { GoalFit } from "@/lib/types";
 import s from "./goal.module.css";
+import { formatDistance } from "@/lib/format";
+import { useDisplayUnits } from "@/lib/settings";
 
 /** "Il piano che hai già": the sessions written before the race was named, read
  * against it. Nothing is re-imported or rewritten. */
@@ -18,10 +20,10 @@ const SEVERITY: Record<string, { tone: TagTone; label: string }> = {
   sconosciuto: { tone: "neutral", label: "non lo so" },
 };
 
-const km = (v: number) => `${Math.round(v)} km`;
-
 export function FitBlock({ fit, narrative }: { fit: GoalFit; narrative?: string }) {
   const a = ALIGNMENT[fit.alignment] ?? ALIGNMENT["non valutabile"];
+  const units = useDisplayUnits();
+  const km = (v: number) => formatDistance(v, units, 0);
   return (
     <>
       <Card variant={a.variant}>

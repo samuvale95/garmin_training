@@ -1,3 +1,4 @@
+import type { DisplayUnits } from "./settings";
 import { flattenSteps, isRepeatBlock } from "./types";
 import type { HrvPoint, PaceTarget, SessionStep, SleepPhases, Step, StepType } from "./types";
 
@@ -68,17 +69,41 @@ export function formatDuration(ms: number): string {
 
 // ---- pace / step formatting -------------------------------------------------------------
 
-/** "4:24" -- minutes per km, the only unit a pace is ever *shown* in. Exported so the
- * workout editor can seed its pace fields with the same text the rest of the app
- * displays; `parsePaceMinSec` is its inverse. */
-export function formatPaceMinSec(secondsPerKm: number): string {
-  const minutes = Math.floor(secondsPerKm / 60);
-  const seconds = Math.round(secondsPerKm % 60);
-  return `${minutes}:${String(seconds).padStart(2, "0")}`;
+const KM_PER_MILE = 1.609344;
+const MAX_DISTANCE_DECIMALS = 2;
+
+export function toDisplayDistance(km: number, units: DisplayUnits = "km"): number {
+  return units === "mi" ? km / KM_PER_MILE : km;
 }
 
-/** Parses a minutes-per-km pace typed by hand back into the seconds/km the plan
- * format and the API speak, or null if it isn't one.
+export function toKilometers(distance: number, units: DisplayUnits = "km"): number {
+  return units === "mi" ? distance * KM_PER_MILE : distance;
+}
+
+export function toDisplayPace(secondsPerKm: number, units: DisplayUnits = "km"): number {
+  return units === "mi" ? secondsPerKm * KM_PER_MILE : secondsPerKm;
+}
+
+export function formatDistanceNumber(km: number, units: DisplayUnits = "km", digits = 1): string {
+  return toDisplayDistance(km, units).toLocaleString("it-IT", { maximumFractionDigits: Math.min(digits, MAX_DISTANCE_DECIMALS) });
+}
+
+export function formatDistanceInput(km: number, units: DisplayUnits): string {
+  return toDisplayDistance(km, units).toLocaleString("en-US", { maximumFractionDigits: MAX_DISTANCE_DECIMALS, useGrouping: false });
+}
+
+export function formatDistance(km: number, units: DisplayUnits = "km", digits = 1): string {
+  return `${formatDistanceNumber(km, units, digits)} ${units}`;
+}
+
+/** Pace in minutes and seconds, rounded once before splitting. */
+export function formatPaceMinSec(secondsPerKm: number, units: DisplayUnits = "km"): string {
+  const total = Math.round(toDisplayPace(secondsPerKm, units));
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, "0")}`;
+}
+
+/** Parses a pace in the displayed unit into seconds/km, retaining the fraction
+ * needed for a whole second per mile to round-trip.
  *
  * Accepts "4:40", plus two spellings that are easier on a phone's numeric keypad:
  * "4.40" (the ":" key is a keypress away there) and a bare "5" for a round 5:00.
@@ -86,34 +111,29 @@ export function formatPaceMinSec(secondsPerKm: number): string {
  * silently read as 4:04 or 4:40, since only the typist knows which was meant.
  * Mirrors `_parse_pace_token` in training_plan/parser.py, which reads the same
  * M:SS out of the plan file. */
-export function parsePaceMinSec(input: string): number | null {
-  const trimmed = input.trim();
-  if (/^\d{1,2}$/.test(trimmed)) {
-    const minutes = Number(trimmed);
-    return minutes > 0 ? minutes * 60 : null;
-  }
-  const match = /^(\d{1,2})[:.'](\d{2})$/.exec(trimmed);
+export function parsePaceMinSec(input: string, units: DisplayUnits = "km"): number | null {
+  const match = /^(\d{1,2})(?:[:.'](\d{2}))?$/.exec(input.trim());
   if (!match) return null;
-  const seconds = Number(match[2]);
+  const seconds = Number(match[2] ?? "0");
   if (seconds > 59) return null;
   const total = Number(match[1]) * 60 + seconds;
-  return total > 0 ? total : null;
+  return total > 0 ? toDisplayDistance(total, units) : null;
 }
 
 /** "4:24/km" -- a single (not ranged) pace, the format screen 17 uses for an actual
  * (Strava-reported) pace rather than a planned range. */
-export function formatPaceValue(secondsPerKm: number): string {
-  return `${formatPaceMinSec(secondsPerKm)}/km`;
+export function formatPaceValue(secondsPerKm: number, units: DisplayUnits = "km"): string {
+  return `${formatPaceMinSec(secondsPerKm, units)}/${units}`;
 }
 
 /** "4:20-4:10" -- slower bound first, matching how the design always presents a
  * pace range (and the on-disk YAML convention `formatPace` in planYaml.ts mirrors). */
-export function formatPaceRange(target: PaceTarget): string {
-  return `${formatPaceMinSec(target.slower_sec_per_km)}-${formatPaceMinSec(target.faster_sec_per_km)}`;
+export function formatPaceRange(target: PaceTarget, units: DisplayUnits = "km"): string {
+  return `${formatPaceMinSec(target.slower_sec_per_km, units)}-${formatPaceMinSec(target.faster_sec_per_km, units)}`;
 }
 
-function formatDistanceValue(km: number): string {
-  return km < 1 ? `${Math.round(km * 1000)} m` : `${km % 1 === 0 ? km : km.toFixed(1)} km`;
+export function formatDistanceValue(km: number, units: DisplayUnits = "km"): string {
+  return km < 1 ? `${Math.round(km * 1000)} m` : formatDistance(km, units, units === "mi" ? 2 : 1);
 }
 
 const STEP_LABELS_IT: Record<StepType, string> = {
@@ -246,9 +266,9 @@ export function groupDistanceKm(group: StepGroup, fallbackPace?: number): number
 }
 
 /** How long a step lasts, in its own unit: "1000 m", "15 min" or "6 ripetizioni". */
-export function stepDurationLabel(step: Step): string {
+export function stepDurationLabel(step: Step, units: DisplayUnits = "km"): string {
   if (step.duration_type === "reps") return `${step.duration_value} ${step.duration_value === 1 ? "ripetizione" : "ripetizioni"}`;
-  if (step.duration_type === "distance") return formatDistanceValue(step.duration_value);
+  if (step.duration_type === "distance") return formatDistanceValue(step.duration_value, units);
   return formatStepMinutes(step.duration_value);
 }
 
@@ -264,23 +284,23 @@ function formatStepMinutes(minutes: number): string {
 /** One line per exercise of a circuit (trazioni, dip, piegamenti…), each carrying the
  * rest that follows it. Null for a plain interval + recovery repeat, which reads better
  * as the one-line "6 × 1 km" row. */
-export function circuitRows(group: StepGroup): { label: string; detail: string }[] | null {
+export function circuitRows(group: StepGroup, units: DisplayUnits = "km"): { label: string; detail: string }[] | null {
   const steps = [group.step, ...(group.recovery ? [group.recovery] : []), ...group.extra];
   const work = steps.filter((s) => !isRecoveryLike(s));
   if (work.length < 2 && !steps.some((s) => s.exercise)) return null;
   const rows: { label: string; detail: string }[] = [];
   steps.forEach((s) => {
     if (isRecoveryLike(s)) {
-      const rest = `${stepTypeLabel(s.type).toLowerCase()} ${stepDurationLabel(s)}`;
+      const rest = `${stepTypeLabel(s.type).toLowerCase()} ${stepDurationLabel(s, units)}`;
       const last = rows[rows.length - 1];
       if (last) last.detail = [last.detail, rest].filter(Boolean).join(" · ");
-      else rows.push({ label: stepTypeLabel(s.type), detail: stepDurationLabel(s) });
+      else rows.push({ label: stepTypeLabel(s.type), detail: stepDurationLabel(s, units) });
       return;
     }
-    const extras = [s.target_pace ? formatPaceRange(s.target_pace) : "", stepTargetsLabel(s), s.exercise && s.note ? s.note : ""];
+    const extras = [s.target_pace ? formatPaceRange(s.target_pace, units) : "", stepTargetsLabel(s), s.exercise && s.note ? s.note : ""];
     rows.push({
       label: stepName(s) ?? stepTypeLabel(s.type),
-      detail: [stepDurationLabel(s), ...extras].filter(Boolean).join(" · "),
+      detail: [stepDurationLabel(s, units), ...extras].filter(Boolean).join(" · "),
     });
   });
   return rows;
@@ -335,24 +355,24 @@ function stepName(step: Step): string | null {
 
 /** Label ("6 × 1000 m") and detail ("4:20-4:10 · rec 2 min a 6:30-6:00") for a step
  * group, matching the two-line row the session-detail screen uses. */
-export function stepGroupParts(group: StepGroup): { label: string; detail: string } {
+export function stepGroupParts(group: StepGroup, units: DisplayUnits = "km"): { label: string; detail: string } {
   const { step, reps, recovery, extra, kind } = group;
   const times = reps > 1 ? `${reps} × ` : "";
 
   if (kind === "interval") {
-    const pace = [step.target_pace ? formatPaceRange(step.target_pace) : "", stepTargetsLabel(step)].filter(Boolean).join(" · ");
+    const pace = [step.target_pace ? formatPaceRange(step.target_pace, units) : "", stepTargetsLabel(step)].filter(Boolean).join(" · ");
     // The recovery's own pace is spelled out too: it is the difference between a
     // jogged recovery and standing still, and the only place the plan says which.
     const rec = recovery
-      ? `${stepTypeLabel(recovery.type).toLowerCase()} ${stepDurationLabel(recovery)}${recovery.target_pace ? ` a ${formatPaceRange(recovery.target_pace)}` : ""}${recovery.note ? ` (${recovery.note})` : ""}`
+      ? `${stepTypeLabel(recovery.type).toLowerCase()} ${stepDurationLabel(recovery, units)}${recovery.target_pace ? ` a ${formatPaceRange(recovery.target_pace, units)}` : ""}${recovery.note ? ` (${recovery.note})` : ""}`
       : "";
-    const rest = extra.map((s) => `${stepTypeLabel(s.type).toLowerCase()} ${stepDurationLabel(s)}${s.note ? ` (${s.note})` : ""}`);
+    const rest = extra.map((s) => `${stepTypeLabel(s.type).toLowerCase()} ${stepDurationLabel(s, units)}${s.note ? ` (${s.note})` : ""}`);
     const name = stepName(step);
-    const label = name ? `${times}${name}` : `${times}${stepDurationLabel(step)}`;
+    const label = name ? `${times}${name}` : `${times}${stepDurationLabel(step, units)}`;
     // When the label is a name (an exercise or the step's note) the amount goes in the
     // detail ("6 ripetizioni · pausa 1,5 min", "100 m · recupero 1 min"): otherwise a
     // noted step like "Allungo: 100 m in progressione" would lose its distance.
-    const amount = name ? stepDurationLabel(step) : "";
+    const amount = name ? stepDurationLabel(step, units) : "";
     return {
       label,
       detail: [amount, pace, rec, ...rest].filter(Boolean).join(" · "),
@@ -360,33 +380,33 @@ export function stepGroupParts(group: StepGroup): { label: string; detail: strin
   }
 
   const targets = stepTargetsLabel(step);
-  const pace = step.target_pace ? formatPaceRange(step.target_pace) : targets || "libero";
+  const pace = step.target_pace ? formatPaceRange(step.target_pace, units) : targets || "libero";
   const name = stepName(step);
   const label = name ? `${times}${name}` : `${times}${stepTypeLabel(kind)}`;
-  return { label, detail: `${stepDurationLabel(step)} · ${pace}` };
+  return { label, detail: `${stepDurationLabel(step, units)} · ${pace}` };
 }
 
 /** One line per group: "6 × 1000 m  4:20-4:10 · rec 400 m", "15 min · libero". */
-export function stepGroupLine(group: StepGroup): string {
-  const { label, detail } = stepGroupParts(group);
+export function stepGroupLine(group: StepGroup, units: DisplayUnits = "km"): string {
+  const { label, detail } = stepGroupParts(group, units);
   return detail ? `${label}  ${detail}` : label;
 }
 
 /** Compact arrow-joined summary for diff/deletion cards: "WU 15' → 6×1km @4:20-4:10 → CD 10'". */
-export function planStepsSummary(steps: SessionStep[]): string {
+export function planStepsSummary(steps: SessionStep[], units: DisplayUnits = "km"): string {
   const abbrev: Partial<Record<StepType, string>> = { warmup: "WU", cooldown: "CD", recovery: "rec", rest: "rip" };
   const compact = (step: Step) =>
     step.duration_type === "reps"
       ? `${step.duration_value} ${step.exercise ? exerciseLabel(step.exercise).toLowerCase() : "rip"}`
       : step.duration_type === "distance"
-        ? formatDistanceValue(step.duration_value).replace(" ", "")
+        ? formatDistanceValue(step.duration_value, units).replace(" ", "")
         : `${step.duration_value}'`;
 
   return groupSteps(steps)
     .map((group) => {
       const { step, reps, kind } = group;
       if (kind === "interval") {
-        const pace = step.target_pace ? ` @${formatPaceRange(step.target_pace)}` : "";
+        const pace = step.target_pace ? ` @${formatPaceRange(step.target_pace, units)}` : "";
         return `${reps > 1 ? `${reps}×` : ""}${compact(step)}${pace}`;
       }
       return `${reps > 1 ? `${reps}×` : ""}${abbrev[kind] ?? kind} ${compact(step)}`;
@@ -459,9 +479,10 @@ export function formatClockTime(isoTimestamp: string): string {
  * session is actually said out loud. Under an hour it stays in minutes: "0h48" is a
  * clock reading, not a length of time. */
 export function formatMinutes(minutes: number): string {
-  if (minutes < 60) return `${Math.round(minutes)} min`;
-  const hours = Math.floor(minutes / 60);
-  return `${hours}h${String(Math.round(minutes % 60)).padStart(2, "0")}`;
+  // Rounded before splitting, or 119.6 reads «1h60».
+  const whole = Math.round(minutes);
+  if (whole < 60) return `${whole} min`;
+  return `${Math.floor(whole / 60)}h${String(whole % 60).padStart(2, "0")}`;
 }
 
 /** "L" / "M" -- the single-letter weekday initial the HRV bar chart labels its seven
@@ -473,8 +494,8 @@ export function weekdayInitial(dateStr: string): string {
 
 /** "4:24/km" from seconds per km, or an em dash. Same format as `formatPaceValue`,
  * but tolerant of the nulls the technique read is full of. */
-export function formatPaceOrDash(secPerKm: number | null | undefined): string {
-  return secPerKm == null ? "—" : formatPaceValue(secPerKm);
+export function formatPaceOrDash(secPerKm: number | null | undefined, units: DisplayUnits = "km"): string {
+  return secPerKm == null ? "—" : formatPaceValue(secPerKm, units);
 }
 
 // ---- body-insight captions ----------------------------------------------------------------
@@ -512,7 +533,7 @@ export function sessionDetailLine(session: {
   description?: string | null;
   is_short_active?: boolean;
   short_variant?: { title?: string | null; description?: string | null; steps?: SessionStep[] } | null;
-}): string {
+}, units: DisplayUnits = "km"): string {
   const steps =
     session.is_short_active && session.short_variant?.steps && session.short_variant.steps.length > 0
       ? session.short_variant.steps
@@ -522,6 +543,6 @@ export function sessionDetailLine(session: {
       ? session.short_variant.description
       : (session.description ?? "");
   const groups = groupSteps(steps).filter((g) => g.kind !== "warmup" && g.kind !== "cooldown");
-  if (groups.length > 0) return groups.map(stepGroupLine).join(" · ");
+  if (groups.length > 0) return groups.map((group) => stepGroupLine(group, units)).join(" · ");
   return description;
 }

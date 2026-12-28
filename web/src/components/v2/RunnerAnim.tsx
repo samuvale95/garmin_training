@@ -1,30 +1,11 @@
 "use client";
 
 import { useEffect, useRef, type CSSProperties } from "react";
-import { useMotionEnabled } from "@/lib/motion";
+import { ANIM, FRAME_PADDING, FULL_FRAME, SMALL_FRAME, type RunnerKind } from "@/lib/animAtlases.generated";
+import { useMotionEnabled, useVisibleMotion } from "@/lib/motion";
+import { getSessionAnimation, type SessionAnimationKind } from "@/lib/sessionVisuals";
 
-export type RunnerKind = "run" | "walk" | "idle" | "stretch" | "celebrate" | "laces" | "drink" | "finish" | "recover";
-
-/** Sprite strips in public/anim (D5): frame count, loop duration (s), ground speed (px/s),
- * still = frame shown under reduced motion, pp = ping-pong (play forward then back).
- * Frames are 393×521. The original locomotion strips share a ground line.
- * The six Oggi gestures are rendered by scripts/render_runner.py at 12 fps. */
-export const ANIM: Record<RunnerKind, { n: number; d: number; sp: number; still: number; pp?: boolean }> = {
-  // d = (playback length) × whole 60Hz ticks per frame, so frames hold evenly:
-  // run 28 × 2 ticks (30 fps, a touch faster than the 24 fps source) = 0.9333 s;
-  // walk 30 × 3 ticks (20 fps) = 1.5 s; idle 70 steps (36 frames, ping-pong) × 5 ticks (12 fps) = 5.8333 s.
-  // sp = planted-foot backward travel measured in the frames, in px/s at 393 px frame width
-  // (run 26 px/frame × 0.94 × 30 fps; walk 12.5 × 0.94 × 20 fps); idle has no ground.
-  run: { n: 28, d: 28 * (2 / 60), sp: 733, still: 5 },
-  walk: { n: 30, d: 30 * (3 / 60), sp: 236, still: 7 },
-  idle: { n: 36, d: 70 * (5 / 60), sp: 0, still: 0, pp: true },
-  stretch: { n: 30, d: 2.5, sp: 0, still: 12 },
-  celebrate: { n: 24, d: 2, sp: 0, still: 10 },
-  laces: { n: 30, d: 2.5, sp: 0, still: 12 },
-  drink: { n: 30, d: 2.5, sp: 0, still: 15 },
-  finish: { n: 30, d: 2.5, sp: 0, still: 13 },
-  recover: { n: 24, d: 2, sp: 0, still: 5 },
-};
+export { ANIM, type RunnerKind };
 
 const GROUND_PERIOD = 120;
 
@@ -60,8 +41,10 @@ function subscribe(f: Frame): () => void {
   };
 }
 
-function framePosition(frame: number, count: number): string {
-  return `${(frame / (count - 1)) * 100}% 0`;
+function frameTransform(frame: number, columns: number, rows: number, cellWidth: number, cellHeight: number): string {
+  const x = (frame % columns + FRAME_PADDING / cellWidth) / columns;
+  const y = (Math.floor(frame / columns) + FRAME_PADDING / cellHeight) / rows;
+  return `translate3d(${-x * 100}%, ${-y * 100}%, 0)`;
 }
 
 export interface RunnerAnimProps {
@@ -72,94 +55,106 @@ export interface RunnerAnimProps {
   ground?: boolean;
   /** Offset shadow copy; painted only on carta (D5). */
   shadow?: boolean;
+  /** Small atlas for cards and other compact boxes. */
+  compact?: boolean;
   /** Accessible description; decorative by default. */
   label?: string;
   className?: string;
   style?: CSSProperties;
 }
 
-/** The loader character: a sprite strip used as a CSS mask in `currentColor`, its frame
- * stepped by the shared rAF loop only while on screen and the tab is visible. Reduced
- * motion: the kind's `still` frame, ground still. */
-export function RunnerAnim({ kind = "run", width = "100%", ground = true, shadow = false, label, className, style }: RunnerAnimProps) {
+export function RunnerAnim(props: RunnerAnimProps) {
+  return <Sprite {...props} />;
+}
+
+/** Use the same session key in calendar, hero and previews. */
+export function SessionAnim({ kind, ...props }: Omit<RunnerAnimProps, "kind"> & { kind: SessionAnimationKind }) {
+  return <Sprite {...props} kind={getSessionAnimation(kind).sprite} />;
+}
+
+function Sprite({
+  kind = "run", width = "100%", ground = true, shadow = false, compact = false, label, className, style,
+}: RunnerAnimProps) {
   const { reduced } = useMotionEnabled();
-  const rootRef = useRef<HTMLSpanElement>(null);
-  const maskRefs = useRef<(HTMLElement | null)[]>([]);
-  const groundRef = useRef<HTMLElement>(null);
+  const root = useRef<HTMLSpanElement>(null);
+  const mask = useRef<HTMLElement>(null);
+  const shade = useRef<HTMLElement>(null);
+  const track = useRef<HTMLElement>(null);
+  const elapsed = useRef(0);
+  const visible = useVisibleMotion(root, false);
+  const playing = visible && !reduced;
   const spec = ANIM[kind];
-  const hasGround = ground && spec.sp > 0;
-  const firstFrame = reduced || spec.sp === 0 ? spec.still : 0;
+  const { columns } = spec;
+  const hasGround = ground && kind !== "easy" && spec.sp > 0;
+  const small = compact || (typeof width === "number" && width <= 108);
+  const [frameWidth, frameHeight] = small ? SMALL_FRAME : FULL_FRAME;
+  const cellWidth = frameWidth + 2 * FRAME_PADDING;
+  const cellHeight = frameHeight + 2 * FRAME_PADDING;
+  const rows = Math.ceil(spec.n / columns);
+  const pose = frameTransform(spec.still, columns, rows, cellWidth, cellHeight);
 
   useEffect(() => {
-    const root = rootRef.current;
-    if (!root) return;
-    const setFrame = (f: number) => {
-      const pos = framePosition(f, spec.n);
-      maskRefs.current.forEach((m) => {
-        if (!m) return;
-        m.style.maskPosition = pos;
-        m.style.setProperty("-webkit-mask-position", pos);
-      });
-    };
-    if (reduced || typeof IntersectionObserver === "undefined") {
-      setFrame(spec.still);
-      if (groundRef.current) groundRef.current.style.transform = "";
-      return;
-    }
-    const dpr = window.devicePixelRatio || 1;
-    let t0: number | null = null;
+    elapsed.current = 0;
+    if (mask.current) mask.current.style.transform = pose;
+    if (shade.current) shade.current.style.transform = pose;
+    if (track.current) track.current.style.transform = "";
+  }, [kind, pose, reduced, hasGround, shadow]);
+
+  useEffect(() => {
+    if (!playing) return;
+    let previous: number | undefined;
     let last = -1;
-    const frame: Frame = (ts) => {
-      t0 ??= ts;
-      const t = Math.round(((ts - t0) / 1000) * 60) / 60; // snap to 60Hz ticks: no uneven frame holds
-      const steps = spec.pp ? 2 * spec.n - 2 : spec.n;
-      const k = (firstFrame + Math.floor((t / spec.d) * steps + 1e-6)) % steps;
-      const f = k < spec.n ? k : steps - k;
-      if (f !== last) {
-        last = f;
-        setFrame(f);
+    const steps = spec.pp ? 2 * spec.n - 2 : spec.n;
+    const dpr = window.devicePixelRatio || 1;
+    const element = root.current;
+    let groundScale = (element?.clientWidth ?? 393) / 393;
+    const resize = hasGround && element && typeof ResizeObserver !== "undefined" ? new ResizeObserver(([entry]) => {
+      groundScale = entry.contentRect.width / 393;
+    }) : null;
+    if (element) resize?.observe(element);
+    const unsubscribe = subscribe((timestamp) => {
+      // The local animation kit pins the current frame with this attribute.
+      if (mask.current?.hasAttribute("data-frozen")) {
+        previous = undefined;
+        return;
       }
-      if (groundRef.current) groundRef.current.style.transform = `translate3d(${(Math.round(-((t * spec.sp) % GROUND_PERIOD) * dpr) / dpr).toFixed(3)}px,0,0)`;
-    };
-    let unsubscribe: (() => void) | null = null;
-    const io = new IntersectionObserver(([entry]) => {
-      if (entry.isIntersecting && !unsubscribe) unsubscribe = subscribe(frame);
-      else if (!entry.isIntersecting && unsubscribe) {
-        unsubscribe();
-        unsubscribe = null;
+      const dt = Math.min(0.05, (timestamp - (previous ?? timestamp)) / 1000);
+      previous = timestamp;
+      elapsed.current += dt;
+      const step = (spec.still + Math.floor(elapsed.current * spec.fps + 1e-6)) % steps;
+      const frame = step < spec.n ? step : steps - step;
+      if (frame !== last) {
+        last = frame;
+        const transform = frameTransform(frame, columns, rows, cellWidth, cellHeight);
+        if (mask.current) mask.current.style.transform = transform;
+        if (shade.current) shade.current.style.transform = transform;
+      }
+      if (track.current) {
+        const offset = (elapsed.current * spec.sp * groundScale) % GROUND_PERIOD;
+        track.current.style.transform = `translate3d(${-Math.round(offset * dpr) / dpr}px, 0, 0)`;
       }
     });
-    io.observe(root);
     return () => {
-      io.disconnect();
-      unsubscribe?.();
+      unsubscribe();
+      resize?.disconnect();
     };
-  }, [firstFrame, reduced, spec]);
+  }, [playing, spec, columns, rows, cellWidth, cellHeight, hasGround, shadow]);
 
-  const position = framePosition(firstFrame, spec.n);
-  const maskStyle = {
-    "--strip": `url(/anim/${kind}.png)`,
-    "--frames": `${spec.n * 100}%`,
-    maskPosition: position,
-    WebkitMaskPosition: position,
-  } as CSSProperties;
+  const src = visible ? `url(/anim/${spec.asset}${small ? "-s" : ""}.png?v=${spec.version})` : undefined;
+  const maskStyle: CSSProperties = {
+    maskImage: src,
+    WebkitMaskImage: src,
+    width: `${columns * cellWidth / frameWidth * 100}%`,
+    height: `${rows * cellHeight / frameHeight * 100}%`,
+    opacity: visible ? undefined : 0,
+    transform: pose,
+  };
   return (
-    <span
-      ref={rootRef}
-      className={className ? `ui-anim ${className}` : "ui-anim"}
-      data-shadow={shadow || undefined}
-      style={{ width, ...style }}
-      role={label ? "img" : undefined}
-      aria-label={label}
-      aria-hidden={label ? undefined : true}
-    >
-      {shadow && <i key={`${kind}-shadow`} className="ui-anim-m ui-anim-sh" style={maskStyle} ref={(el) => { maskRefs.current[0] = el; }} />}
-      <i key={kind} className="ui-anim-m" style={maskStyle} ref={(el) => { maskRefs.current[1] = el; }} />
-      {hasGround && (
-        <span className="ui-anim-gd">
-          <i ref={groundRef} />
-        </span>
-      )}
+    <span ref={root} className={className ? `ui-anim ${className}` : "ui-anim"} data-kind={kind} data-shadow={shadow || undefined}
+      style={{ width, ...style }} role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
+      {shadow && <span className="ui-anim-clip ui-anim-sh"><i ref={shade} className="ui-anim-m" style={maskStyle} /></span>}
+      <span className="ui-anim-clip"><i ref={mask} className="ui-anim-m" style={maskStyle} /></span>
+      {hasGround && <span className="ui-anim-gd"><i ref={track} /></span>}
     </span>
   );
 }

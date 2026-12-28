@@ -208,7 +208,7 @@ export function ReliefChart({ phases, height = 110, tags = true, interactive = t
   const area = `${d}L${W} ${base}L0 ${base}Z`;
 
   const points: Point[] = flats.flatMap((f) =>
-    [0.15, 0.5, 0.85].map((m) => [f.x0 + (f.x1 - f.x0) * m, f.y, `${f.p.label} · ${f.p.paced ? `${f.p.pace}/km` : f.p.pace}`] as const),
+    [0.15, 0.5, 0.85].map((m) => [f.x0 + (f.x1 - f.x0) * m, f.y, `${f.p.label} · ${f.p.paced ? `${f.p.pace}${f.p.unit}` : f.p.pace}`] as const),
   );
   const ref = useRef<HTMLDivElement>(null);
   const scrub = useScrub(ref, points, W, onOpen);

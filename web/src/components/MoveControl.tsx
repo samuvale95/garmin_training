@@ -48,7 +48,7 @@ export function MoveControl({
 
   return (
     <form
-      style={{ flex: 2, display: "flex", gap: 8, alignItems: "flex-end" }}
+      style={{ flex: "2 1 280px", display: "flex", gap: 8, alignItems: "flex-end" }}
       onSubmit={(event) => {
         event.preventDefault();
         if (busy || invalid) return;

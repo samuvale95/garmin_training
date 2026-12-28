@@ -4,32 +4,37 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
 import { SessionDetailBody } from "@/components/SessionDetailBody";
+import { ManualActivityDetail } from "@/components/ManualActivityDetail";
 import { CorsaScreen } from "@/components/v2/forma/containers";
 import { DeleteConfirmStrip, DeleteIconButton, DetailScaffold } from "@/components/DetailScaffold";
 import { MoveControl } from "@/components/MoveControl";
 import { matchPlannedActivities } from "@/components/OffPlanCard";
+import { liveMatchSlot } from "@/lib/plannedActivities";
 import { SessionVariantPanel } from "@/components/SessionVariantPanel";
+import { PlanGate } from "@/components/v2/piano/PlanGate";
 import { SkeletonDetailBody } from "@/components/skeletons";
 import { useMountOnce } from "@/lib/motion";
 import { useRequirePlan } from "@/lib/guards";
-import { ApiError } from "@/lib/apiClient";
+import { describeError } from "@/lib/errorText";
+import { ErrorNotice } from "@/components/ErrorNotice";
+import { FirstSessionMoment } from "@/components/v2/Moment";
 import {
   findPlanSession,
-  useApplyDeletion,
+  useGarminStatus,
   useRemoveSession,
   useStoredActivities,
   useStravaActivityMatch,
   useStravaStatus,
   useUpdateSession,
-  useWorkoutsForDate,
 } from "@/lib/queries";
-import { normalizeTitle, toDateKey } from "@/lib/sessionVisuals";
 import { useScreenReady } from "@/lib/useScreenReady";
 import { useMoveSession } from "@/lib/moveWarnings";
+import { useTodayKey } from "@/lib/today";
 
-export default function SessionDetailPage() {
+function SessionDetail() {
   const params = useParams<{ id: string }>();
   const router = useRouter();
+  const todayKey = useTodayKey();
   const { plan, isHydrated } = useRequirePlan();
   useScreenReady(isHydrated);
   const animate = useMountOnce(`session-${params.id}`);
@@ -44,25 +49,16 @@ export default function SessionDetailPage() {
   const matchQuery = useStravaActivityMatch(session, !!stravaStatus.data?.connected);
   const hasStravaMatch = !!stravaStatus.data?.connected && !!matchQuery.data?.matched;
   const sessionDate = session?.date ?? "";
-  const storedActivities = useStoredActivities(sessionDate, sessionDate, !!sessionDate);
+  const storedActivities = useStoredActivities(sessionDate, sessionDate, !!sessionDate, true);
 
-  // The session's identity on the Garmin calendar, if it has ever been synced there --
-  // needed to delete it there too. A move is saved in the plan and reaches Garmin
-  // through the reviewed "modifiche da inviare" step, like a move in the calendar. Absent for a session that only exists in the local plan so far.
-  // Read out of that day's cached *week*, which Oggi/Settimana already loaded: asking
-  // for the single day would be a guaranteed cache miss and a fresh Garmin round-trip.
-  const workoutsQuery = useWorkoutsForDate(session?.date ?? "", !!session);
-  const originalWorkout = session
-    ? workoutsQuery.workouts.find((w) => normalizeTitle(w.title) === normalizeTitle(session.title))
-    : undefined;
+  const garminConnected = !!useGarminStatus().data?.connected;
 
   const { move: moveSession } = useMoveSession();
   const updateSession = useUpdateSession();
-  const applyDeletion = useApplyDeletion();
 
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<ReturnType<typeof describeError> | null>(null);
 
   // The plan lives in localStorage and is read one tick after mount, so on the first
   // paint we simply don't know it yet. Render the frame with a loading body rather than
@@ -88,18 +84,20 @@ export default function SessionDetailPage() {
   }
 
   const currentSession = session; // narrows the closures below to non-null, once
-  const todayKey = toDateKey(new Date());
   const isPast = currentSession.date < todayKey;
   const sameDaySessions = plan.sessions.filter((s) => s.date === currentSession.date);
   const dayIndex = sameDaySessions.findIndex((s) => s.id === currentSession.id);
-  const matchedStored = matchPlannedActivities(
-    storedActivities.data?.activities ?? [],
-    sameDaySessions.map((s) => s.sport)
-  );
-  const isDone = hasStravaMatch || Boolean(dayIndex >= 0 && matchedStored.done[dayIndex]);
+  const recorded = (storedActivities.data?.activities ?? []).filter((a) => a.day === currentSession.date);
+  const matchedStored = matchPlannedActivities(recorded, sameDaySessions);
+  const liveSlot = hasStravaMatch ? liveMatchSlot(recorded, sameDaySessions, matchedStored.done, matchQuery.data) : -1;
+  const isDone = dayIndex >= 0 && (Boolean(matchedStored.done[dayIndex]) || liveSlot === dayIndex);
 
   // A done session opens as its run analysis (mock-up `corsa`), like a run from Forma.
-  const doneActivityId = isDone ? ((dayIndex >= 0 ? matchedStored.done[dayIndex]?.activity_id : null) ?? matchQuery.data?.activity_id ?? null) : null;
+  const doneActivity = dayIndex >= 0 ? matchedStored.done[dayIndex] : null;
+  if (doneActivity?.source === "manual") {
+    return <ManualActivityDetail activity={doneActivity} back={`/week?date=${currentSession.date}`} />;
+  }
+  const doneActivityId = isDone ? (doneActivity?.activity_id ?? matchQuery.data?.activity_id ?? null) : null;
   if (doneActivityId) {
     return <CorsaScreen activityId={doneActivityId} back={`/week?date=${currentSession.date}`} title={currentSession.title} stravaHref={`/session/${sessionId}/strava`} />;
   }
@@ -112,13 +110,10 @@ export default function SessionDetailPage() {
     setDeleteError(null);
     setIsDeleting(true);
     try {
-      if (originalWorkout) {
-        await applyDeletion.mutateAsync([originalWorkout]);
-      }
-      removeSession(sessionId);
+      await removeSession.mutateAsync(sessionId);
       router.push("/week");
     } catch (err) {
-      setDeleteError(err instanceof ApiError ? err.message : "Non sono riuscito a cancellare l'allenamento.");
+      setDeleteError(describeError(err, "Non sono riuscito a cancellare l'allenamento."));
       setIsDeleting(false);
     }
   }
@@ -126,12 +121,12 @@ export default function SessionDetailPage() {
   return (
     <DetailScaffold
       backHref="/week"
-      error={deleteError}
+      error={<ErrorNotice advice={deleteError} />}
       actions={<DeleteIconButton onClick={handleDelete} disabled={isDeleting} />}
       confirm={
         confirmDelete && (
           <DeleteConfirmStrip
-            message="Eliminare questo allenamento dal piano e dal calendario Garmin?"
+            message={garminConnected ? "Eliminare questo allenamento dal piano e dal calendario Garmin?" : "Eliminare questo allenamento dal piano?"}
             isDeleting={isDeleting}
             onConfirm={handleDelete}
             onCancel={() => setConfirmDelete(false)}
@@ -165,6 +160,7 @@ export default function SessionDetailPage() {
           <p>Seduta passata non svolta. Puoi spostarla a oggi o a un giorno futuro per recuperarla.</p>
         </div>
       )}
+      <FirstSessionMoment session={currentSession} onlyOne={plan.sessions.length === 1} />
       <SessionDetailBody
         session={currentSession}
         animate={animate}
@@ -191,5 +187,13 @@ export default function SessionDetailPage() {
         </div>
       )}
     </DetailScaffold>
+  );
+}
+
+export default function SessionDetailPage() {
+  return (
+    <PlanGate>
+      <SessionDetail />
+    </PlanGate>
   );
 }

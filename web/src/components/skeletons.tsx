@@ -31,73 +31,65 @@ export function SkeletonBlock({
   return <div aria-hidden="true" style={{ width, height, borderRadius: radius, background: DARK_FILL }} />;
 }
 
-/** A day row on Settimana: loading with 3D tactile brand mark. */
+/** Week agenda: date, sport glyph and session title. */
 export function SkeletonDayCards({ count = 7 }: { count?: number }) {
-  void count;
   return (
-    <div
-      style={{
-        background: "var(--surface)",
-        borderRadius: 24,
-        border: "var(--border-subtle)",
-        boxShadow: "none",
-        padding: "24px 16px",
-        marginTop: 12,
-      }}
-    >
-      <LoadingIndicator3D
-        label="Carico la tua settimana..."
-        sublabel="Lettura allenamenti da Garmin"
-        size={84}
-        minHeight={200}
-      />
+    <div className="ui-loading-placeholder sk-week" role="status" aria-label="Carico la settimana">
+      {Array.from({ length: count }, (_, index) => (
+        <div className="sk-week-row" key={index}>
+          <SkeletonBlock width={34} height={36} />
+          <SkeletonBlock width={46} height={46} radius={15} />
+          <SkeletonBlock width="60%" height={16} />
+        </div>
+      ))}
     </div>
   );
 }
 
-import { LoadingIndicator3D } from "@/components/LoadingIndicator3D";
-
-/** Oggi's hero loading state with tactile 3D clay animation. */
+/** Session hero: sport, title, figures and intensity profile. */
 export function SkeletonTodayHero() {
   return (
-    <div style={{ marginTop: 24, marginBottom: 24 }}>
-      <div
-        style={{
-          background: "var(--surface)",
-          borderRadius: 24,
-          border: "var(--border-subtle)",
-          boxShadow: "none",
-          padding: "20px 16px",
-        }}
-      >
-        <LoadingIndicator3D
-          label="Preparo la tua giornata..."
-          sublabel="Sincronizzo sessioni e metriche"
-          size={84}
-          minHeight={180}
-        />
+    <div className="ui-loading-placeholder" role="status" aria-label="Carico la seduta di oggi">
+      <div className="sk-hero">
+        <SkeletonBlock width={100} height={12} />
+        <SkeletonBlock width="65%" height={54} />
+        <div className="sk-metrics">
+          {[0, 1, 2].map((index) => <SkeletonBlock key={index} width="72%" height={28} />)}
+        </div>
+        <SkeletonBlock height={112} radius={12} />
       </div>
     </div>
   );
 }
 
-/** The detail screens' body: title, hero stat card, and step rows. */
+/** Title and art, metrics and the first rows of the session structure. */
 export function SkeletonDetailBody() {
   return (
-    <div
-      aria-hidden="true"
-      style={{ width: "100%", display: "flex", flexDirection: "column", alignItems: "center", marginTop: 12 }}
-    >
-      <div style={{ margin: "12px 0 16px", width: "55%" }}>
-        <SkeletonBlock height={28} radius={8} />
-      </div>
-      <SkeletonBlock height={168} radius={24} />
-      <div style={{ width: "100%", display: "flex", flexDirection: "column", gap: 10, marginTop: 28 }}>
-        <div style={{ width: "40%", marginBottom: 4 }}>
-          <SkeletonBlock height={14} radius={4} />
+    <div className="ui-loading-placeholder sk-detail" role="status" aria-label="Carico la seduta">
+      <div className="sk-hero">
+        <div className="sk-detail-heading">
+          <div>
+            <SkeletonBlock width="60%" height={12} />
+            <SkeletonBlock width="90%" height={38} />
+          </div>
+          <SkeletonBlock width="clamp(44px, 16vw, 96px)" height="clamp(44px, 16vw, 96px)" radius={14} />
         </div>
-        {[0, 1, 2].map((i) => (
-          <SkeletonBlock key={i} height={60} radius={18} />
+        <div className="sk-metrics">
+          {[0, 1, 2].map((index) => (
+            <div className="sk-detail-metric" key={index}>
+              <SkeletonBlock width="76%" height={26} />
+              <SkeletonBlock width="65%" height={12} />
+            </div>
+          ))}
+        </div>
+      </div>
+      <div className="sk-detail-steps">
+        <SkeletonBlock width={96} height={20} />
+        {[0, 1, 2].map((index) => (
+          <div className="sk-detail-step" key={index}>
+            <SkeletonBlock width="58%" height={16} />
+            <SkeletonBlock width={52} height={16} />
+          </div>
         ))}
       </div>
     </div>

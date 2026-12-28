@@ -25,7 +25,8 @@ export function AppShell({ children }: { children: ReactNode }) {
         <div className="ui-offline-slot">
           <OfflineBanner />
         </div>
-        <SettingsSync />
+        {/* Signed out there are no settings to read: the request would only answer 401. */}
+        {pathname !== "/login" && <SettingsSync />}
         <TrackerProvider />
         {bare ? (
           <RouteTransition>{children}</RouteTransition>

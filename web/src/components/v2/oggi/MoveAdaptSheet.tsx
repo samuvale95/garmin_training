@@ -287,7 +287,7 @@ function AdaptPane({ data, actions, onMode, onClose, initialPreset, initialPropo
     } else setError("Non sono riuscito a salvare la variante. La seduta è rimasta com’era.");
   };
 
-  const after = proposal ? sessionPhases(proposal.session) : [];
+  const after = proposal ? sessionPhases(proposal.session, data.units) : [];
   return (
     <>
       <ChipGroup

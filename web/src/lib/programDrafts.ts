@@ -2,7 +2,8 @@
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiDelete, apiGet, apiPatch, apiPost, apiPut } from "@/lib/apiClient";
-import type { TrainingSession } from "@/lib/types";
+import { refreshPlan } from "@/lib/queries";
+import type { ActivationReceipt, Availability, DraftInput, DraftValidation, ProgramDraft } from "@/lib/types";
 
 export const GOAL_TYPES = { race: "Gara (Strada o Trail)", performance: "Prestazione", fitness: "Forma fisica", strength: "Forza", consistency: "Costanza", maintenance: "Mantenimento" } as const;
 export type GoalType = keyof typeof GOAL_TYPES;
@@ -16,35 +17,67 @@ export interface TrainingGoal {
 export interface GoalEvaluation {
   id?: string; evaluated_at?: string; created_at?: string; goal_revision?: number; status: string; execution?: Record<string, unknown>; progress?: Record<string, unknown>; quality?: Record<string, unknown>; evidence?: unknown; summary?: string;
 }
-export interface ProgramConstraints { revision: number; available_days: number[] | null; max_daily_minutes: number | null; max_sessions_per_day: number | null }
-export interface DraftValidation {
-  token: string; status: "compatible" | "conflict" | "insufficient_data"; conflicts: Array<string | Record<string, unknown>>; warnings: Array<string | Record<string, unknown>>; missing_data: string[];
-  impact: { added: TrainingSession[]; removed: TrainingSession[]; preserved: TrainingSession[]; programs: Array<{id:string;name:string;is_active:boolean}> }; reviewed_on?: string;
-}
-export interface ProgramDraft {
-  id: string; revision: number; status: "draft" | "generating" | "ready" | "failed" | "active";
-  name: string; source: "ai" | "import"; mode: "new" | "merge" | "replace"; target_plan_id?: string | null; goal_id?: string | null;
-  inputs: Record<string, unknown>; original_yaml?: string | null; sessions: TrainingSession[]; skeleton?: unknown; validation?: DraftValidation | null;
-  result?: { plan_id: string } | null; error?: string | { message: string; details?: unknown[] } | null; created_at?: string; updated_at?: string;
-}
-export type DraftInput = Pick<ProgramDraft, "name" | "source" | "mode" | "inputs"> & Partial<Pick<ProgramDraft, "target_plan_id" | "goal_id" | "original_yaml" | "sessions">>;
+export type ProgramConstraints = Availability;
+export type { DraftInput, DraftValidation, ProgramDraft };
 const listKeys = [["plan-state"], ["plans-list"], ["plan-drafts"], ["training-goals"]];
-export function useProgramDrafts() { return useQuery({ queryKey: ["plan-drafts"], queryFn: ({ signal }) => apiGet<{ drafts: ProgramDraft[] }>("/plan/drafts", undefined, signal) }); }
-export function useProgramDraft(id: string) { return useQuery({ queryKey: ["plan-draft", id], queryFn: ({ signal }) => apiGet<ProgramDraft>(`/plan/drafts/${id}`, undefined, signal), enabled: !!id, refetchInterval: q => q.state.data?.status === "generating" ? 1500 : false }); }
-export function useDraftMutation(action: "create" | "edit" | "generate" | "validate" | "activate") {
+/** `live`: keep asking while the screen waits for a draft made elsewhere (an assistant over MCP). */
+// Drafts are also written from outside this browser (an assistant over MCP, another
+// device): a cached answer is shown at once but always read again (`staleTime: 0`).
+export function useProgramDrafts({ live = false }: { live?: boolean } = {}) {
+  return useQuery({ queryKey: ["plan-drafts"], queryFn: ({ signal }) => apiGet<{ drafts: ProgramDraft[] }>("/plan/drafts", undefined, signal), staleTime: 0, refetchOnWindowFocus: live, refetchInterval: live ? 15_000 : false });
+}
+export function useProgramDraft(id: string) { return useQuery({ queryKey: ["plan-draft", id], queryFn: ({ signal }) => apiGet<ProgramDraft>(`/plan/drafts/${id}`, undefined, signal), staleTime: 0, enabled: !!id, refetchInterval: q => q.state.data?.status === "generating" ? 1500 : false }); }
+export function useDraftMutation(action: "create" | "edit" | "generate" | "validate") {
   const client = useQueryClient();
-  return useMutation({ mutationFn: (arg: { id?: string; body: unknown }) => {
+  return useMutation({ networkMode: "always", mutationFn: (arg: { id?: string; body: unknown }) => {
     const path = arg.id ? `/plan/drafts/${arg.id}` : "/plan/drafts";
     return action === "edit" ? apiPatch<ProgramDraft>(path, arg.body) : apiPost<ProgramDraft>(action === "create" ? path : `${path}/${action}`, arg.body);
-  }, onSuccess: (data, arg) => {
-    if (data?.id) client.setQueryData(["plan-draft", data.id], data);
-    if (arg.id) client.invalidateQueries({ queryKey: ["plan-draft", arg.id] });
+  }, onSuccess: async (data, arg) => {
+    // A read of this draft started before the server committed would land afterwards and
+    // put the old draft back: the check just done would vanish, and «Attiva» with it.
+    if (data?.id) {
+      await client.cancelQueries({ queryKey: ["plan-draft", data.id] });
+      client.setQueryData(["plan-draft", data.id], data);
+    }
+    // The answer is the draft itself: only an id the answer doesn't carry needs a re-read.
+    if (arg.id && arg.id !== data?.id) client.invalidateQueries({ queryKey: ["plan-draft", arg.id] });
+    if (action === "generate") client.invalidateQueries({ queryKey: ["credits"] });
     for (const queryKey of listKeys) client.invalidateQueries({ queryKey });
   }});
+}
+
+/** The explicit activation: success only once the server has committed it, and the plan
+ * has been read again. A 409 means something changed: validate and confirm again. */
+export function useActivateDraft() {
+  const client = useQueryClient();
+  return useMutation({
+    networkMode: "always",
+    mutationFn: (arg: { id: string; revision: number; token: string; acknowledge: boolean }) =>
+      apiPost<ActivationReceipt>(`/plan/drafts/${arg.id}/activate`, { expected_revision: arg.revision, validation_token: arg.token, acknowledge_insufficient_data: arg.acknowledge }),
+    onSuccess: async (_receipt, arg) => {
+      for (const queryKey of [["plan-draft", arg.id], ["plan-drafts"], ["plans-list"], ["training-goals"], ["plan-diff"], ["garmin-push"]]) client.invalidateQueries({ queryKey });
+      await refreshPlan(client);
+    },
+  });
+}
+
+/** Where a draft came from, in the user's words. */
+export function draftOrigin(draft: Pick<ProgramDraft, "channel" | "source">): string {
+  const channel = draft.channel ?? (draft.source === "ai" ? "ai" : "yaml");
+  return channel === "mcp" ? "Dal tuo assistente" : channel === "ai" ? "Con l'AI" : "Da file";
+}
+
+/** A draft's failure as a message and the list of what to fix. */
+export function draftFailure(draft: Pick<ProgramDraft, "error">): { message: string; details: string[] } | null {
+  const { error } = draft;
+  if (!error) return null;
+  if (typeof error === "string") return { message: error, details: [] };
+  return { message: error.message, details: (error.details ?? []).map((d) => draftMessage(d as string | Record<string, unknown>)) };
 }
 export function useDeleteProgramDraft() {
   const client = useQueryClient();
   return useMutation({
+    networkMode: "always",
     mutationFn: (id: string) => apiDelete<{ deleted: boolean; id: string }>(`/plan/drafts/${id}`),
     onMutate: async (id: string) => {
       await client.cancelQueries({ queryKey: ["plan-drafts"] });

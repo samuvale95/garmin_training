@@ -5,8 +5,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { useToast } from "@/components/v2";
 import { PastoScreen, type MealOption } from "@/components/v2/oggi/Cibo";
 import { useDeleteEntry, useDescribeMeal, useLogPhoto, useUpdateEntry } from "@/lib/queries";
-import { toDateKey } from "@/lib/sessionVisuals";
 import { useScreenReady } from "@/lib/useScreenReady";
+import { useTodayKey } from "@/lib/today";
 
 const MEALS: readonly MealOption[] = [
   { value: "colazione", label: "Colazione" },
@@ -33,7 +33,8 @@ function Pasto() {
   const photo = useLogPhoto();
   const update = useUpdateEntry();
   const remove = useDeleteEntry();
-  const date = params.get("date") ?? toDateKey(new Date());
+  const today = useTodayKey();
+  const date = params.get("date") ?? today;
   const legacyDiary = params.get("view") === "diary";
   useScreenReady(!legacyDiary);
 

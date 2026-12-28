@@ -3,8 +3,9 @@
  * verdict, and small Italian formatters. No data fetching here: every number comes from
  * the caller's real data. */
 
-import { formatPaceMinSec, sessionFallbackPaceSecPerKm, stepTypeLabel } from "@/lib/format";
-import { effectiveSteps, effectiveTitle, sessionDistanceKm, sessionDurationMinutes, type DisplaySession } from "@/lib/sessionVisuals";
+import { formatDistanceNumber, formatPaceMinSec, sessionFallbackPaceSecPerKm, stepTypeLabel } from "@/lib/format";
+import type { DisplayUnits } from "@/lib/settings";
+import { effectiveSteps, effectiveTitle, sessionAnimationKind, sessionDistanceKm, sessionDurationMinutes, type DisplaySession } from "@/lib/sessionVisuals";
 import { flattenSteps, isRepeatBlock, type BodySnapshot, type CheckInEffort, type DayVerdict, type SessionStep, type Step, type StepType, type TrainingSession } from "@/lib/types";
 
 /* ---------------------------------------------------------------- phases */
@@ -19,6 +20,8 @@ export interface SessionPhase {
   pace: string;
   /** True when `pace` is a real target pace (min/km). */
   paced: boolean;
+  /** "/km", "/mi" or "/100 m": the unit of `pace`. */
+  unit: string;
   note: string | null;
   type: StepType;
 }
@@ -33,9 +36,23 @@ function stepMinutes(step: Step, sport: string, fallbackPace: number): number {
   return (step.duration_value * (avgPace(step) ?? fallbackPace)) / 60;
 }
 
+const isSwim = (sport: string) => sport === "swimming";
+
+export const paceUnit = (sport: string, units: DisplayUnits = "km") => (isSwim(sport) ? "/100 m" : `/${units}`);
+
+/** A target in seconds per km as shown: swimming stays in metres (per 100 m). */
+export function paceFor(sport: string, secPerKm: number, units: DisplayUnits = "km"): string {
+  return isSwim(sport) ? formatPaceMinSec(secPerKm / 10) : formatPaceMinSec(secPerKm, units);
+}
+
+/** A distance as a figure and its unit; swimming stays in metres. */
+export function distanceFor(sport: string, km: number, units: DisplayUnits = "km"): { value: string; unit: string } {
+  return isSwim(sport) ? { value: Math.round(km * 1000).toLocaleString("it-IT"), unit: "metri" } : { value: formatDistanceNumber(km, units), unit: units };
+}
+
 /** Every step of the session in execution order (repeat blocks expanded), with its
  * duration, a relative intensity and the pace to show. */
-export function sessionPhases(session: DisplaySession): SessionPhase[] {
+export function sessionPhases(session: DisplaySession, units: DisplayUnits = "km"): SessionPhase[] {
   const steps: SessionStep[] = effectiveSteps(session);
   const flat = flattenSteps(steps);
   if (flat.length === 0) return [];
@@ -67,8 +84,9 @@ export function sessionPhases(session: DisplaySession): SessionPhase[] {
       label,
       minutes: Math.max(0.1, stepMinutes(step, session.sport, fallback)),
       level,
-      pace: p != null ? formatPaceMinSec(p) : word,
+      pace: p != null ? paceFor(session.sport, p, units) : word,
       paced: p != null,
+      unit: paceUnit(session.sport, units),
       note: step.note ?? null,
       type: step.type,
     };
@@ -76,11 +94,11 @@ export function sessionPhases(session: DisplaySession): SessionPhase[] {
 }
 
 /** The pace of the work part: average target of the interval steps, when they have one. */
-export function mainPace(session: DisplaySession): string | null {
+export function mainPace(session: DisplaySession, units: DisplayUnits = "km"): string | null {
   const flat = flattenSteps(effectiveSteps(session));
   const paces = flat.filter((s) => s.type === "interval").map(avgPace).filter((p): p is number => p != null);
   if (paces.length === 0) return null;
-  return formatPaceMinSec(paces.reduce((a, b) => a + b, 0) / paces.length);
+  return paceFor(session.sport, paces.reduce((a, b) => a + b, 0) / paces.length, units);
 }
 
 /** The pace band of the work part ("4:35–4:45"), as seconds per km. */
@@ -135,10 +153,10 @@ export function firstName(name: string | null | undefined): string | null {
   return first ? capital(first) : null;
 }
 
-export function sessionFigures(session: DisplaySession) {
+export function sessionFigures(session: DisplaySession, units: DisplayUnits = "km") {
   const minutes = Math.round(sessionDurationMinutes(session));
   const km = sessionDistanceKm(session);
-  return { minutes, km, pace: mainPace(session), repeats: hasRepeats(session), title: effectiveTitle(session) };
+  return { minutes, km, pace: mainPace(session, units), repeats: hasRepeats(session), title: effectiveTitle(session), animation: sessionAnimationKind(session) };
 }
 
 /** "fino a lunedì" from the reset timestamp of a credit bucket. */
@@ -191,7 +209,13 @@ export function readinessCopy(body: BodySnapshot | null | undefined, verdict: Da
   const signals = (verdict?.signals ?? []).filter((s) => s.severity !== "info").map((s) => s.label);
   const figures = [hrvText(body), sleepText(body)].filter(Boolean) as string[];
   let detail = signals.length ? signals.slice(0, 2).join(", ") : figures.join(", ");
-  if (!detail) detail = score == null ? "Nessun dato della notte dall’orologio." : body?.readiness_message ?? "";
+  if (!detail) {
+    detail = score == null
+      ? (body?.garmin_connected ?? verdict?.garmin_connected) === false
+        ? "Collega Garmin per vedere la prontezza basata sui dati della notte."
+        : "Nessun dato della notte dall’orologio."
+      : body?.readiness_message ?? "";
+  }
   const capitalised = detail ? detail[0].toUpperCase() + detail.slice(1) : detail;
   return { score, title: VERDICT_TITLE[state], detail: capitalised, low: state === "cauto" || state === "scarico" };
 }
@@ -210,10 +234,11 @@ export function softenSession(session: TrainingSession): TrainingSession {
     }
     steps.push(item);
   }
-  if (dropped) return { ...session, steps };
+  // A lighter version of the full session is what gets shown, not the short one.
+  if (dropped) return { ...session, steps, is_short_active: false };
   const lastEffort = [...session.steps].reverse().find((item) => !isRepeatBlock(item) && item.type === "interval");
   if (!lastEffort) return session;
-  return { ...session, steps: session.steps.filter((item) => item !== lastEffort) };
+  return { ...session, steps: session.steps.filter((item) => item !== lastEffort), is_short_active: false };
 }
 
 const EASY_TITLE: Record<string, string> = {
@@ -229,6 +254,7 @@ export function easySession(session: TrainingSession): TrainingSession {
     title: EASY_TITLE[session.sport] ?? "Seduta leggera",
     description: `al posto di "${session.title}", giornata storta`,
     steps: [{ type: "interval", duration_type: "time", duration_value: 40 }],
+    is_short_active: false,
   };
 }
 

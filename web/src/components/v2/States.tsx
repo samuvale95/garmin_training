@@ -13,7 +13,7 @@ export interface EmptyStateProps {
 export function EmptyState({ art = "vuoto", title, body, action }: EmptyStateProps) {
   return (
     <div className="ui-state" data-kind="empty">
-      <LineArt name={art} className="ui-state-art" size="min(240px, 64vw)" reveal />
+      <LineArt name={art} className="ui-state-art" size="min(240px, 64vw)" />
       <h2 className="t-disp">{title}</h2>
       {body && <p>{body}</p>}
       {action && <div className="ui-state-actions">{action}</div>}

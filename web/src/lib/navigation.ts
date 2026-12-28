@@ -16,7 +16,7 @@ export function sectionOf(pathname: string): PrimaryHref | null {
   const starts = (prefix: string) => pathname === prefix || pathname.startsWith(`${prefix}/`);
   if (starts("/today") || starts("/nutrition") || starts("/body/fuel") || starts("/body/conflict")) return "/today";
   if (starts("/forma") || starts("/activities") || starts("/body") || starts("/coach") || starts("/summary") || starts("/progress")) return "/forma";
-  if (starts("/week") || starts("/session") || starts("/workout") || starts("/import") || starts("/diff") || starts("/sync") || starts("/confirm-deletions") || starts("/watch-sync") || starts("/rate-limit") || starts("/settings/goal")) return "/week";
+  if (starts("/week") || starts("/session") || starts("/workout") || starts("/attivita/manuale") || starts("/import") || starts("/diff") || starts("/sync") || starts("/confirm-deletions") || starts("/watch-sync") || starts("/rate-limit") || starts("/settings/goal")) return "/week";
   return null;
 }
 
@@ -58,4 +58,50 @@ export function withReturnTo(href: string, from: string): string {
   const url = new URL(href, "https://passo.local");
   url.searchParams.set("from", safeReturnHref(from));
   return `${url.pathname}${url.search}${url.hash}`;
+}
+
+export const LOGIN_RETURN_KEY = "passo-login-return";
+
+/** A path of this app to come back to after signing in, or null for anything else:
+ * another origin, a protocol-relative or backslashed address, the login itself. */
+export function safeInternalPath(value: string | null | undefined): string | null {
+  if (!value || !value.startsWith("/") || value.startsWith("//") || /[\\\u0000-\u001f\u007f]/.test(value)) return null;
+  try {
+    const url = new URL(value, "https://passo.local");
+    // `/.//elsewhere` normalises to a protocol-relative path.
+    if (url.origin !== "https://passo.local" || url.pathname.startsWith("//")) return null;
+    if (url.pathname === "/" || url.pathname === "/login" || url.pathname.startsWith("/login/")) return null;
+    return `${url.pathname}${url.search}${url.hash}`;
+  } catch {
+    return null;
+  }
+}
+
+/** The login address that remembers `path`. */
+export function loginHref(path: string): string {
+  const from = safeInternalPath(path);
+  return from ? `/login?from=${encodeURIComponent(from)}` : "/login";
+}
+
+/** Kept across the round trip to the sign-in provider, which lands on `/`. */
+export function rememberLoginReturn(search: string): void {
+  const from = safeInternalPath(new URLSearchParams(search).get("from"));
+  try {
+    if (from) sessionStorage.setItem(LOGIN_RETURN_KEY, from);
+    else sessionStorage.removeItem(LOGIN_RETURN_KEY);
+  } catch {
+    // Storage blocked: signing in lands on the first screen.
+  }
+}
+
+/** Once: where to go now that someone is signed in. */
+export function takeLoginReturn(search = ""): string | null {
+  let stored: string | null = null;
+  try {
+    stored = sessionStorage.getItem(LOGIN_RETURN_KEY);
+    sessionStorage.removeItem(LOGIN_RETURN_KEY);
+  } catch {
+    // Storage blocked.
+  }
+  return safeInternalPath(stored) ?? safeInternalPath(new URLSearchParams(search).get("from"));
 }

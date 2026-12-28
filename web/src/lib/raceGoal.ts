@@ -1,3 +1,5 @@
+import { formatDistance } from "./format";
+import type { DisplayUnits } from "./settings";
 import type { RaceGoal } from "./types";
 
 /** Reading a race goal out loud.
@@ -16,11 +18,10 @@ const KNOWN_DISTANCES: { km: number; label: string }[] = [
  * are typed by hand, and "42.2" is a marathon. */
 const NAMED_DISTANCE_TOLERANCE_KM = 0.1;
 
-export function distanceLabel(km: number): string {
+export function distanceLabel(km: number, units: DisplayUnits = "km"): string {
   const named = KNOWN_DISTANCES.find((d) => Math.abs(d.km - km) <= NAMED_DISTANCE_TOLERANCE_KM);
   if (named) return named.label;
-  const rounded = Math.round(km * 10) / 10;
-  return `${String(rounded).replace(".", ",")} km`;
+  return formatDistance(km, units);
 }
 
 export function formatTargetTime(seconds: number): string {

@@ -7,12 +7,15 @@ import { GenerationStage, GoalStep, PrefStep, SummaryStep, TimeStep, type Predic
 import { defaultCreateState, goalName, GOALS, isRace, parseRaceTime, preferencesPrompt, racePhases, type CreateState } from "@/components/v2/piano/createPlan";
 import { planCredit } from "@/components/v2/piano/credit";
 import { dayMonth } from "@/components/v2/piano/sessionInfo";
-import { apiPost, isQuotaError } from "@/lib/apiClient";
+import { apiGet, apiPatch, apiPost, isQuotaError } from "@/lib/apiClient";
+import { wizardTimes } from "@/lib/availability";
 import { useAthleteLevel, useCredits, useGoalPrediction } from "@/lib/queries";
 import { useDeleteProgramDraft, useDraftMutation, useProgramConstraints, useSaveProgramConstraints, type ProgramDraft, type TrainingGoal } from "@/lib/programDrafts";
 import { shiftDateKey, toDateKey } from "@/lib/sessionVisuals";
 import { useMounted } from "@/lib/hydration";
 import { useScreenReady } from "@/lib/useScreenReady";
+import { currentDayKey } from "@/lib/today";
+import { ensureDraft, ensureGoal, readAttempt, writeAttempt, type AttemptApi } from "@/lib/suMisuraAttempt";
 
 const STORAGE = "passo-su-misura";
 const GROWTH = [5, 7, 10]; // plan_skeleton.BUILD_GROWTH per level
@@ -90,35 +93,47 @@ function CreateFlow() {
     if (phase !== "form") return;
     setError(null);
     setPhase("saving");
+    const attempt = readAttempt();
+    const api: AttemptApi = {
+      listGoals: async () => (await apiGet<{ goals: TrainingGoal[] }>("/goals")).goals,
+      createGoal: (body) => apiPost<TrainingGoal>("/goals", body),
+      updateGoal: (id, body) => apiPatch<TrainingGoal>(`/goals/${id}`, body),
+      createDraft: (body) => createDraft.mutateAsync({ body }),
+      deleteDraft: (id) => deleteDraft.mutateAsync(id),
+    };
     let draft: ProgramDraft | null = null;
     try {
       // 1. The goal (a race, or a habit goal without date).
-      const goal = await apiPost<TrainingGoal>("/goals", race
+      const goal = await ensureGoal(api, attempt, race
         ? { type: "race", name: goalName(state), sports: ["running"], priority: "primary", race_date: state.date, distance_km: km, target_time_seconds: targetSeconds }
         : { type: state.goal === "forma" ? "fitness" : "consistency", name: goalName(state), sports: ["running"], priority: "primary" });
       queryClient.invalidateQueries({ queryKey: ["training-goals"] });
-      // 2. Availability: the days, and the longest day allowed (weekend cap).
-      const current = constraints.data ?? (await constraints.refetch()).data;
+      // 2. Availability: the days, and the longest day allowed (weekend cap). Read again:
+      // the revision on screen may be the one an earlier try has already replaced.
+      const current = (await constraints.refetch({ throwOnError: true })).data;
       await saveConstraints.mutateAsync({
         expected_revision: current?.revision ?? 0,
         available_days: [...new Set([...state.days, state.longDay])].sort(),
-        max_daily_minutes: state.weekend >= 150 ? null : Math.max(state.weekday, state.weekend),
+        ...wizardTimes(state.weekday, state.weekend, state.longDay),
         max_sessions_per_day: state.avoid.includes("Doppie sedute") ? 1 : current?.max_sessions_per_day ?? 1,
       });
       // 3. The draft, then the generation (the credit is reserved there).
-      draft = await createDraft.mutateAsync({
-        body: { name: goalName(state), source: "ai", mode: "new", goal_id: goal.id, inputs: { sports: ["running"], user_prompt: preferencesPrompt(state), start_date: shiftDateKey(toDateKey(new Date()), 1) } },
-      });
-      await generate.mutateAsync({ id: draft.id, body: { expected_revision: draft.revision } });
+      draft = await ensureDraft(api, attempt, { name: goalName(state), source: "ai", mode: "new", goal_id: goal.id, inputs: { sports: ["running"], user_prompt: preferencesPrompt(state), start_date: shiftDateKey(currentDayKey(), 1) } }, () => crypto.randomUUID());
+      const needsGeneration = draft.status !== "generating" && draft.status !== "active" && !draft.sessions?.length;
+      if (needsGeneration) await generate.mutateAsync({ id: draft.id, body: { expected_revision: draft.revision } });
       queryClient.invalidateQueries({ queryKey: ["credits"] });
       sessionStorage.removeItem(STORAGE);
+      writeAttempt(null);
       router.replace(`/week/programs/drafts/${draft.id}`);
     } catch (e) {
       setPhase("form");
       if (isQuotaError(e)) {
         setQuotaResets(e.resetsAt);
         queryClient.invalidateQueries({ queryKey: ["credits"] });
-        if (draft) deleteDraft.mutate(draft.id);
+        if (draft) {
+          deleteDraft.mutate(draft.id);
+          writeAttempt({ goalId: attempt.goalId });
+        }
         return;
       }
       setError(e instanceof Error ? e.message : "Non sono riuscito a salvare. Le tue scelte sono ancora qui: riprova.");

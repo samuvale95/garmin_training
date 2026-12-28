@@ -1,5 +1,6 @@
 "use client";
 
+import { markSessionLost } from "./storedForm";
 import type { Session } from "@supabase/supabase-js";
 import { useEffect, useState } from "react";
 import { DEV_TEST_LOGIN, clearDevTestSession, devTestToken, devTestUserId } from "./devTestUser";
@@ -53,6 +54,7 @@ export function useSession(): SessionState {
     });
 
     const { data: subscription } = supabase.auth.onAuthStateChange((_event, session) => {
+      markSessionLost(!session);
       if (active) setState({ session, loading: false });
     });
 
@@ -95,11 +97,29 @@ export async function signInWithGoogle(): Promise<void> {
   if (error) throw error;
 }
 
-export async function signOut(): Promise<void> {
+/** Longest the way out waits on the server. */
+const SIGN_OUT_TIMEOUT_MS = 5_000;
+
+/** Ends the session. It never fails and never hangs, so it works without network: the
+ * caller removes the stored token whatever the server managed to hear. */
+export async function signOut({ local = false } = {}): Promise<void> {
   clearDevTestSession();
-  const { error } = await supabase.auth.signOut();
-  if (error) throw error;
+  await Promise.race([
+    supabase.auth.signOut(local ? { scope: "local" } : undefined).catch(() => {}),
+    new Promise<void>((resolve) => setTimeout(resolve, SIGN_OUT_TIMEOUT_MS)),
+  ]);
   if (typeof window !== "undefined") {
     localStorage.removeItem("passo_dev_token");
+  }
+}
+
+/** The server says the session is over while the browser still holds it: drop it here, so
+ * `AuthGate` asks to sign in again. Not a logout: what was being typed stays. */
+export async function expireSession(): Promise<void> {
+  markSessionLost(true);
+  await supabase.auth.signOut({ scope: "local" }).catch(() => {});
+  if (localStorage.getItem("passo_dev_token")) {
+    localStorage.removeItem("passo_dev_token");
+    window.location.reload();
   }
 }

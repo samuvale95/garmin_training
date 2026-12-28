@@ -15,6 +15,7 @@ import { ProfileView } from "@/components/v2/profile/ProfileView";
 import { RecordView } from "@/components/v2/profile/RecordView";
 import { ScarpeView } from "@/components/v2/profile/ScarpeView";
 import { ZoneView } from "@/components/v2/profile/ZoneView";
+import { currentDayKey } from "@/lib/today";
 
 /** Dev-only fixtures for the W1-U screens: each view rendered against a seeded query
  * cache (no backend, no session) so every state can be screenshotted.
@@ -100,7 +101,7 @@ function seed(client: QueryClient, empty: boolean) {
     haptics: true,
     notifications: { reminder: true, checkin: true, weekly_summary: true, plan_changes: false, reminder_time: "20:00" },
   });
-  set(["body", "today"], { resting_heart_rate: 46 });
+  set(["body", "today", currentDayKey()], { resting_heart_rate: 46 });
   set(["body", "metrics"], { weight_kg: empty ? null : 72.4, measured_on: null, source: empty ? null : "profile", height_cm: 178, birth_date: "1993-05-02", gender: "male" });
   set(["coach", "zones", "recalibrate", 70], {
     status: empty ? "dati_insufficienti" : "allineato",

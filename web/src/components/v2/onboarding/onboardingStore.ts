@@ -2,10 +2,12 @@
 
 import { create } from "zustand";
 import { persist } from "zustand/middleware";
+import type { DraftAttempt } from "@/lib/onboardingDraft";
+import { parsePlanningFields, planningFields, type PlanningFields } from "@/lib/planningProfile";
 import type { AthleteData, AthleteDataInput, AthleteExperience, AthleteInjury, AthleteSex } from "@/lib/types";
 
 /** The first-run flow, in order. Slugs are the routes under /onboarding. */
-export const ONBOARDING_STEPS = ["su-di-te", "come-corri", "orologio", "import", "strava", "obiettivo", "livello", "generazione", "pronto"] as const;
+export const ONBOARDING_STEPS = ["su-di-te", "come-corri", "orologio", "storico", "strava", "obiettivo", "livello", "generazione", "pronto"] as const;
 export type OnboardingStep = (typeof ONBOARDING_STEPS)[number];
 
 /** "Passo N di 5" for each step (the watch, its history and Strava share step 3, as in
@@ -14,7 +16,7 @@ export const STEP_NUMBER: Record<OnboardingStep, number | null> = {
   "su-di-te": 1,
   "come-corri": 2,
   orologio: 3,
-  import: 3,
+  storico: 3,
   strava: 3,
   obiettivo: 4,
   livello: 5,
@@ -34,15 +36,19 @@ export const GOAL_KINDS: readonly { value: GoalKind; label: string; km: number |
 /** Weekday time cap on the livello step: minutes, or "75" meaning 75 or more. */
 export type WeekdayTime = "45" | "60" | "75";
 
-export interface OnboardingAnswers {
-  birthYear: string;
-  height: string;
-  weight: string;
-  sex: AthleteSex | null;
-  experience: AthleteExperience | null;
+interface AthleteEdits {
+  birthYear?: string;
+  height?: string;
+  weight?: string;
+  sex?: AthleteSex | null;
+  experience?: AthleteExperience | null;
   /** 2 stands for the "1–2" chip, 5 for "5+". */
-  runsPerWeek: number | null;
-  injuries: AthleteInjury[];
+  runsPerWeek?: number | null;
+  injuries?: AthleteInjury[];
+}
+
+export interface OnboardingAnswers extends AthleteEdits {
+  planning?: Partial<PlanningFields>;
   goalKind: GoalKind | null;
   raceName: string;
   raceDate: string;
@@ -61,25 +67,31 @@ interface OnboardingState extends OnboardingAnswers {
   goalId: string | null;
   goalKey: string | null;
   draftId: string | null;
+  draftAttempt: DraftAttempt | null;
+  /** The user agreed to spend an AI credit on the first plan. */
+  creditOk: boolean;
   /** Set once the plan is active: the flow is over. */
   finished: boolean;
-  /** Seeded once from GET /profile/athlete (a returning user keeps their answers). */
-  seeded: boolean;
   set: (patch: Partial<OnboardingAnswers>) => void;
   reach: (step: OnboardingStep) => void;
-  remember: (patch: Partial<Pick<OnboardingState, "goalId" | "goalKey" | "draftId" | "finished">>) => void;
-  seedFromProfile: (athlete: AthleteData | null) => void;
+  remember: (patch: Partial<Pick<OnboardingState, "goalId" | "goalKey" | "draftId" | "draftAttempt" | "creditOk" | "finished">>) => void;
+  clearProfileEdits: () => void;
   reset: () => void;
 }
 
+const EMPTY_PROFILE_EDITS = {
+  birthYear: undefined,
+  height: undefined,
+  weight: undefined,
+  sex: undefined,
+  experience: undefined,
+  runsPerWeek: undefined,
+  injuries: undefined,
+  planning: undefined,
+};
+
 const DEFAULTS: OnboardingAnswers = {
-  birthYear: "",
-  height: "",
-  weight: "",
-  sex: null,
-  experience: null,
-  runsPerWeek: 3,
-  injuries: [],
+  ...EMPTY_PROFILE_EDITS,
   goalKind: null,
   raceName: "",
   raceDate: "",
@@ -99,29 +111,20 @@ export const useOnboarding = create<OnboardingState>()(
       goalId: null,
       goalKey: null,
       draftId: null,
+      draftAttempt: null,
+      creditOk: false,
       finished: false,
-      seeded: false,
       set: (patch) => set(patch),
       reach: (step) => set((s) => (order(step) > order(s.reached) ? { reached: step } : {})),
       remember: (patch) => set(patch),
-      seedFromProfile: (athlete) =>
-        set((s) => {
-          if (s.seeded) return {};
-          if (!athlete) return { seeded: true };
-          return {
-            seeded: true,
-            birthYear: athlete.birth_year != null ? String(athlete.birth_year) : s.birthYear,
-            height: athlete.height_cm != null ? String(Math.round(athlete.height_cm)) : s.height,
-            weight: athlete.weight_kg != null ? String(athlete.weight_kg).replace(".", ",") : s.weight,
-            sex: athlete.sex ?? s.sex,
-            experience: athlete.experience ?? s.experience,
-            runsPerWeek: athlete.runs_per_week ?? s.runsPerWeek,
-            injuries: athlete.injuries.length ? athlete.injuries : s.injuries,
-          };
-        }),
-      reset: () => set({ ...DEFAULTS, reached: "su-di-te", goalId: null, goalKey: null, draftId: null, finished: false, seeded: false }),
+      clearProfileEdits: () => set(EMPTY_PROFILE_EDITS),
+      reset: () => set({ ...DEFAULTS, reached: "su-di-te", goalId: null, goalKey: null, draftId: null, draftAttempt: null, creditOk: false, finished: false }),
     }),
-    { name: "passo-onboarding", version: 1 }
+    {
+      name: "passo-onboarding",
+      version: 3,
+      migrate: migrateOnboarding,
+    }
   )
 );
 
@@ -132,18 +135,76 @@ export function parseNumber(raw: string): number | null {
   return /^\d+(\.\d+)?$/.test(trimmed) ? Number(trimmed) : Number.NaN;
 }
 
-/** The answers as the PUT /profile/athlete body. Unanswered questions stay null. */
-export function athleteBody(a: OnboardingAnswers): AthleteDataInput {
-  const runs = a.runsPerWeek;
-  return {
-    birth_year: parseNumber(a.birthYear),
-    height_cm: parseNumber(a.height),
-    weight_kg: parseNumber(a.weight),
-    sex: a.sex,
-    experience: a.experience,
-    runs_per_week: runs,
-    injuries: a.injuries,
+export function migrateOnboarding(state: unknown): Partial<OnboardingState> {
+  const { seeded, reached, ...saved } = (state ?? {}) as Omit<Partial<OnboardingState>, "reached"> & {
+    seeded?: boolean;
+    reached?: OnboardingStep | "import";
   };
+  // Older drafts cannot distinguish server copies from edits once seeded. The planning
+  // snapshot always mixed the two, so discard it and use the server values on return.
+  const edits = seeded ? EMPTY_PROFILE_EDITS : {
+    birthYear: saved.birthYear || undefined,
+    height: saved.height || undefined,
+    weight: saved.weight || undefined,
+    sex: saved.sex ?? undefined,
+    experience: saved.experience ?? undefined,
+    runsPerWeek: saved.runsPerWeek === 3 ? undefined : saved.runsPerWeek ?? undefined,
+    injuries: saved.injuries?.length ? saved.injuries : undefined,
+    planning: undefined,
+  };
+  return { ...saved, ...edits, ...(reached && { reached: reached === "import" ? "storico" : reached }) };
+}
+
+export function aboutFields(edits: AthleteEdits, athlete: AthleteData | null | undefined) {
+  return {
+    birthYear: edits.birthYear ?? String(athlete?.birth_year ?? ""),
+    height: edits.height ?? String(athlete?.height_cm ?? "").replace(".", ","),
+    weight: edits.weight ?? String(athlete?.weight_kg ?? "").replace(".", ","),
+    sex: edits.sex === undefined ? athlete?.sex ?? null : edits.sex,
+  };
+}
+
+export function runningFields(edits: AthleteEdits, athlete: AthleteData | null | undefined) {
+  return {
+    experience: edits.experience === undefined ? athlete?.experience ?? null : edits.experience,
+    runsPerWeek: edits.runsPerWeek === undefined ? (athlete ? athlete.runs_per_week : 3) : edits.runsPerWeek,
+    injuries: edits.injuries ?? athlete?.injuries ?? [],
+  };
+}
+
+/** The endpoint replaces the original profile fields and merges the planning fields. */
+export function runningPayload(
+  edits: AthleteEdits & Pick<OnboardingAnswers, "planning">,
+  athlete: AthleteData | null | undefined,
+  today: string,
+) {
+  if (athlete === undefined) return {};
+  const planning = edits.planning ?? {};
+  const weeklyEdited = planning.weeklyMinutes !== undefined;
+  const recentEdited = planning.recentDistance !== undefined ||
+    planning.recentDuration !== undefined || planning.recentDate !== undefined;
+  const fields = { ...planningFields(athlete), ...planning };
+  const parsed = parsePlanningFields({
+    weeklyMinutes: weeklyEdited ? fields.weeklyMinutes : "",
+    recentDistance: recentEdited ? fields.recentDistance : "",
+    recentDuration: recentEdited ? fields.recentDuration : "",
+    recentDate: recentEdited ? fields.recentDate : "",
+  }, today);
+  if (!parsed.data) return { errors: parsed.errors };
+  const { weekly_minutes, ...recent } = parsed.data;
+  const running = runningFields(edits, athlete);
+  const data: AthleteDataInput = {
+    birth_year: edits.birthYear === undefined ? athlete?.birth_year ?? null : parseNumber(edits.birthYear),
+    height_cm: edits.height === undefined ? athlete?.height_cm ?? null : parseNumber(edits.height),
+    weight_kg: edits.weight === undefined ? athlete?.weight_kg ?? null : parseNumber(edits.weight),
+    sex: aboutFields(edits, athlete).sex,
+    experience: running.experience,
+    runs_per_week: running.runsPerWeek,
+    injuries: running.injuries,
+    ...(weeklyEdited && { weekly_minutes }),
+    ...(recentEdited && recent),
+  };
+  return { data };
 }
 
 /** Field errors for "Su di te" (every field is optional; what is typed must be plausible,
@@ -151,11 +212,11 @@ export function athleteBody(a: OnboardingAnswers): AthleteDataInput {
 export function aboutErrors(a: Pick<OnboardingAnswers, "birthYear" | "height" | "weight">): { birthYear?: string; height?: string; weight?: string } {
   const out: { birthYear?: string; height?: string; weight?: string } = {};
   const maxYear = new Date().getFullYear() - 10;
-  const year = parseNumber(a.birthYear);
+  const year = parseNumber(a.birthYear ?? "");
   if (year !== null && (!Number.isInteger(year) || year < 1920 || year > maxYear)) out.birthYear = `Un anno tra 1920 e ${maxYear}`;
-  const height = parseNumber(a.height);
+  const height = parseNumber(a.height ?? "");
   if (height !== null && (Number.isNaN(height) || height < 100 || height > 250)) out.height = "Tra 100 e 250 cm";
-  const weight = parseNumber(a.weight);
+  const weight = parseNumber(a.weight ?? "");
   if (weight !== null && (Number.isNaN(weight) || weight < 25 || weight > 300)) out.weight = "Tra 25 e 300 kg";
   return out;
 }

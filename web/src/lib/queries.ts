@@ -1,10 +1,26 @@
 "use client";
 
-import { useCallback, useEffect, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { keepPreviousData, useMutation, useMutationState, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiDelete, apiGet, apiPatch, apiPost, apiPostForm, apiPut } from "./apiClient";
+import { ApiError, requireDeletedAccount } from "./apiFailure";
+import { discardLegacyPlan, legacyPlanStatus } from "./legacyPlan";
 import { usePassoStore } from "./store";
-import { clearTrackingQueue } from "./tracker";
+import { useSyncFlowStore } from "./syncFlowStore";
+import { describeError } from "./errorText";
+import { notify } from "./notice";
+import { checkMoveAfterwards } from "./moveWarnings";
+import { sessionPatch } from "./sessionPatch";
+import { markCalendarWritten, refreshCalendar } from "./calendarCache";
+import { clearTrackingQueue, suspendTracking } from "./tracker";
+import { CACHE_OWNER_KEY, preserveLegacyPlan, purgeStorage } from "./storageKeys";
+import { forgetThisDevice } from "./push";
+import { signOut } from "./auth";
+import { useGarminConfirmation } from "@/components/GarminConfirmation";
+import { confirmGarminMutation, requireGarminDeletions, requireGarminMove } from "./garminMutation";
+import { useOnboarding } from "@/components/v2/onboarding/onboardingStore";
+import { currentDayKey, useTodayKey } from "./today";
+import { doesSport, planFamily } from "./plannedActivities";
 import { shiftDateKey, toDateKey, weekBounds } from "./sessionVisuals";
 import type {
   AthleteDataInput,
@@ -19,6 +35,7 @@ import type {
   SessionVariantResponse,
   ActivityForm,
   Adaptation,
+  AdaptationResponse,
   AerobicEfficiencyData,
   CoachTrend,
   AthleteLevel,
@@ -33,6 +50,7 @@ import type {
   DayEnergy,
   DayVerdict,
   DeleteResult,
+  PassoOutcome,
   DeviceInfo,
   FitnessFatigueData,
   FoodDay,
@@ -56,6 +74,10 @@ import type {
   RacePredictionData,
   RescheduleResult,
   ScheduledWorkout,
+  ServerPlan,
+  McpScope,
+  McpTokenCreated,
+  McpTokenMeta,
   Shoe,
   StravaActivityMatch,
   StoredActivity,
@@ -66,6 +88,7 @@ import type {
   WorkoutAnalysis,
   ZoneRecalibrationData,
 } from "./types";
+import { withEditedActivity } from "./manualActivity";
 
 // ---- how long an answer stays good --------------------------------------------------------
 
@@ -88,7 +111,7 @@ const LIVE_STALE_TIME = 5 * 60_000;
 const PAST_RANGE_MARGIN_DAYS = 1;
 
 function isPastDate(dateKey: string): boolean {
-  return dateKey < shiftDateKey(toDateKey(new Date()), -PAST_RANGE_MARGIN_DAYS);
+  return dateKey < shiftDateKey(currentDayKey(), -PAST_RANGE_MARGIN_DAYS);
 }
 
 /** `Infinity` for a range that has ended, the live default otherwise. */
@@ -96,18 +119,18 @@ function rangeStaleTime(end: string): number {
   return isPastDate(end) ? Infinity : LIVE_STALE_TIME;
 }
 
-// ---- plan / sessions (server-backed, mirrored to localStorage -- see usePlanQuery below) ---
+// ---- plan / sessions (the database is the source; see usePlanQuery below) ------------------
 
 /** The plan's own cache key. Deliberately *not* `["plan", ...]`-prefixed: the diff and
  * the sync job used to share that prefix, so any `invalidateQueries({queryKey:["plan"]})`
- * would have blown away the localStorage-backed plan alongside them. */
+ * would have blown away the plan alongside them. */
 const PLAN_KEY = ["plan-state"] as const;
+const ALL_PROGRAMS_PLAN_KEY = [...PLAN_KEY, "all-programs"] as const;
 
-const PLAN_STORAGE_KEY = "passo-plan";
-/** Zustand's old `persist` key (store.ts) that used to hold `plan` alongside prefs/
- * profile/etc, wrapped as `{state: {...}, version}`. Read as a one-time migration
- * fallback so a plan imported before this move to TanStack Query isn't orphaned. */
-const LEGACY_STORAGE_KEY = "passo-device-state";
+/** Read-only mirror of the last active calendar, one per account: what an offline start
+ * shows. Nothing is ever sent back to the server from here. */
+const MIRROR_PREFIX = "passo-plan:v2:";
+export const QUERY_CACHE_KEY = "passo-query-cache";
 
 export interface PlanState {
   yamlText: string;
@@ -118,250 +141,232 @@ export interface PlanState {
   goal?: RaceGoal | null;
   planId?: string;
   planName?: string;
+  isActive?: boolean;
   sports?: string[];
-  mode?: "replace" | "merge" | "new_plan";
 }
 
-function readLegacyPlan(): PlanState | null {
+function toPlanState(plan: ServerPlan): PlanState {
+  return {
+    yamlText: plan.yaml_text ?? "",
+    sessions: plan.sessions ?? [],
+    filename: plan.filename ?? null,
+    importedAt: plan.imported_at ?? null,
+    goal: plan.goal ?? null,
+    planId: plan.id,
+    planName: plan.name,
+    isActive: plan.is_active,
+    sports: plan.sports,
+  };
+}
+
+function readJson<T>(key: string): T | null {
   try {
-    const raw = JSON.parse(localStorage.getItem(LEGACY_STORAGE_KEY) ?? "null");
-    return raw?.state?.plan ?? null;
+    return JSON.parse(localStorage.getItem(key) ?? "null") as T | null;
   } catch {
     return null;
   }
 }
 
-export function readPersistedPlan(): PlanState | null {
-  if (typeof window === "undefined") return null;
+function writeMirror(owner: string, plan: PlanState | null): void {
+  if (!mayPersist()) return;
   try {
-    const current = JSON.parse(localStorage.getItem(PLAN_STORAGE_KEY) ?? "null");
-    if (current) return current;
+    if (plan) localStorage.setItem(MIRROR_PREFIX + owner, JSON.stringify({ activeCalendar: plan }));
+    else localStorage.removeItem(MIRROR_PREFIX + owner);
   } catch {
-    // fall through to the legacy read below
+    // Storage full or blocked: the app works without the offline copy.
   }
-  return readLegacyPlan();
 }
 
-function persistPlan(plan: PlanState | null): void {
-  if (typeof window === "undefined") return;
-  if (plan) localStorage.setItem(PLAN_STORAGE_KEY, JSON.stringify(plan));
-  else localStorage.removeItem(PLAN_STORAGE_KEY);
+/** Whose data this tab is holding: `undefined` until `AuthGate` has checked, so no plan
+ * is read or shown before the previous account's caches are gone. */
+let cacheOwner: string | null | undefined;
+const cacheOwnerListeners = new Set<() => void>();
+
+function subscribeCacheOwner(onChange: () => void): () => void {
+  cacheOwnerListeners.add(onChange);
+  return () => cacheOwnerListeners.delete(onChange);
 }
 
-/** Whether the plan has been restored yet (from the server, falling back to
- * localStorage), as a tiny external store. It is a property of the browser tab, not of
- * any one component -- the first `usePlanQuery` to mount restores the plan for
- * everybody -- and keeping it outside React is also what lets `isHydrated` flip only
- * once the restore has actually landed, so nobody can ever observe `isHydrated ===
- * true` next to a plan that hasn't been restored yet. */
-let planHydrated = false;
-/** Set synchronously, before the `GET /plan` round-trip even starts -- unlike
- * `planHydrated`, which only flips once that call resolves. Without a separate,
- * synchronous guard, two `usePlanQuery` mounts in the same tick (Settimana's guard and
- * Oggi's, say) would each see `planHydrated === false` and both fire the request. */
-let planHydrationStarted = false;
-const planHydrationListeners = new Set<() => void>();
-
-function subscribePlanHydration(onChange: () => void): () => void {
-  planHydrationListeners.add(onChange);
-  return () => planHydrationListeners.delete(onChange);
+export function useCacheOwner(): string | null | undefined {
+  return useSyncExternalStore(subscribeCacheOwner, () => cacheOwner, () => undefined);
 }
 
-export function resetPlanHydration(): void {
-  planHydrated = false;
-  planHydrationStarted = false;
-  for (const listener of planHydrationListeners) listener();
+/** Whether this tab may still write account data in the browser: not once the account
+ * has left the device, here or in another tab. */
+export function mayPersist(): boolean {
+  try {
+    return !!cacheOwner && localStorage.getItem(CACHE_OWNER_KEY) === cacheOwner;
+  } catch {
+    return false;
+  }
 }
 
-function restorePersistedPlanOnce(queryClient: ReturnType<typeof useQueryClient>): void {
-  if (planHydrationStarted) return;
-  planHydrationStarted = true;
-  const local = readPersistedPlan();
-
-  apiGet<{ plan: PlanState | null }>("/plan")
-    .then(({ plan: remote }) => {
-      if (remote) {
-        // The server has a copy -- it wins over whatever this device had cached,
-        // exactly the same way a second device or a cleared browser should see it.
-        applyPlanLocally(queryClient, remote);
-      } else if (local) {
-        // Nothing server-side yet, but this device already has a plan from before the
-        // move to server-backed storage (or a stretch spent offline): push it up once,
-        // rather than let the switch silently orphan it.
-        writePlan(queryClient, local);
-      }
-    })
-    .catch(() => {
-      // Offline, or the request failed (e.g. transient auth/network error) -- allow the
-      // next mount to retry `/plan` instead of staying stuck empty for the whole session.
-      planHydrationStarted = false;
-      if (local) applyPlanLocally(queryClient, local);
-    })
-    .finally(() => {
-      planHydrated = true;
-      for (const listener of planHydrationListeners) listener();
-    });
+/** What this tab holds in memory on behalf of the account. */
+function clearAccountMemory(queryClient: ReturnType<typeof useQueryClient>): void {
+  queryClient.clear();
+  const initial = usePassoStore.getInitialState();
+  usePassoStore.setState({ ...initial, prefs: { ...initial.prefs, menoMovimento: usePassoStore.getState().prefs.menoMovimento } });
+  useOnboarding.getState().reset();
+  useSyncFlowStore.getState().clear();
+  clearTrackingQueue();
 }
 
-/** The active plan: server-backed (Postgres, one row per user -- see `training_plan/
- * db.py`'s `user_plan` table), with a localStorage mirror for an instant same-tab
- * paint and offline resilience. It lives in the TanStack Query cache like every other
- * piece of app data, but with no real `queryFn` (there is nothing to fetch through
- * `useQuery` itself -- the restore below drives the cache directly) -- `staleTime:
- * Infinity` keeps it from ever being silently refetched into nothing. All writes go
- * through `writePlan`, which updates the cache, mirrors to localStorage, and pushes to
- * the server in the same call.
+/** Drops everything the browser holds on behalf of an account: only the device's own
+ * choices stay (see storageKeys.ts). Needs no network. */
+function clearAccountCaches(queryClient: ReturnType<typeof useQueryClient>, { keepAuth }: { keepAuth: boolean }): void {
+  preserveLegacyPlan(localStorage);
+  clearAccountMemory(queryClient); // the stores can now safely write their defaults back
+  try {
+    purgeStorage(localStorage, { keepAuth });
+    purgeStorage(sessionStorage, { keepAuth });
+  } catch {
+    // Storage blocked: there is nothing stored to remove.
+  }
+}
+
+/** Called by `AuthGate` once the signed-in account is known (`null`: signed out).
  *
- * The restore itself happens in an effect, not in `initialData`: Next.js server-renders
- * this ("use client") page too, where neither `localStorage` nor a real session exist,
- * so seeding synchronously would make the client's first render disagree with the
- * server-rendered HTML and trigger a React hydration-mismatch (a full, jank-y
- * client-side re-render of the tree). Deferring it to `useEffect` keeps the first
- * client render identical to the server's (both start from `null`), then hydrates once
- * the restore lands -- `isHydrated` lets callers that redirect on a missing plan (see
- * guards.ts) hold off until then, so an existing plan doesn't cause a spurious bounce
- * to /import.
- */
+ * - another account than the one this device or this tab held: all of it goes first;
+ * - signed out on purpose (the owner mark is gone, here or in another tab): the same;
+ * - session expired (the mark is still there): the server answers go, what was being typed
+ *   waits for the same account to sign in again. */
+export function claimCacheOwner(queryClient: ReturnType<typeof useQueryClient>, owner: string | null): void {
+  if (typeof window !== "undefined") {
+    preserveLegacyPlan(localStorage);
+    const stored = localStorage.getItem(CACHE_OWNER_KEY);
+    const tab = sessionStorage.getItem(CACHE_OWNER_KEY);
+    if (owner) {
+      if ((stored && stored !== owner) || (!stored && tab && tab !== owner)) clearAccountCaches(queryClient, { keepAuth: true });
+      else if (tab && tab !== owner) {
+        // Another tab already made the device this account's: only this tab is behind.
+        clearAccountMemory(queryClient);
+        purgeStorage(sessionStorage, { keepAuth: true });
+      }
+      localStorage.setItem(CACHE_OWNER_KEY, owner);
+      sessionStorage.setItem(CACHE_OWNER_KEY, owner);
+      suspendTracking(false);
+    } else if (!stored && (tab || cacheOwner)) {
+      clearAccountCaches(queryClient, { keepAuth: false });
+    } else if (cacheOwner) {
+      queryClient.clear();
+      localStorage.removeItem(QUERY_CACHE_KEY);
+    }
+  }
+  if (cacheOwner !== owner) {
+    cacheOwner = owner;
+    for (const listener of cacheOwnerListeners) listener();
+  }
+}
+
+let leavingAccount: Promise<void> | null = null;
+let deletedDuringLeave = false;
+
+/** Logout and account deletion clear the session and the browser's account data. */
+export function useLeaveAccount() {
+  const queryClient = useQueryClient();
+  return useCallback(({ accountDeleted = false }: { accountDeleted?: boolean } = {}): Promise<void> => {
+    deletedDuringLeave ||= accountDeleted;
+    if (leavingAccount) return leavingAccount;
+    const owner = localStorage.getItem(CACHE_OWNER_KEY);
+    leavingAccount = (async () => {
+      preserveLegacyPlan(localStorage);
+      if (!deletedDuringLeave) await forgetThisDevice();
+      // Remove the marker and caches before signing out so other tabs also clear their data.
+      localStorage.removeItem(CACHE_OWNER_KEY);
+      clearAccountCaches(queryClient, { keepAuth: true });
+      suspendTracking(true);
+      await Promise.all([
+        signOut({ local: deletedDuringLeave }),
+        deletedDuringLeave ? forgetThisDevice({ accountDeleted: true }) : undefined,
+      ]);
+      const newOwner = localStorage.getItem(CACHE_OWNER_KEY);
+      if (!newOwner || newOwner === owner) purgeStorage(localStorage, { keepAuth: false });
+      purgeStorage(sessionStorage, { keepAuth: false });
+      window.location.replace(deletedDuringLeave ? "/login?account=eliminato" : "/login");
+    })().catch((error: unknown) => {
+      leavingAccount = null;
+      deletedDuringLeave = false;
+      throw error;
+    });
+    return leavingAccount;
+  }, [queryClient]);
+}
+
+/** The active calendar, read from `GET /plan?only_active=true`. It lives in the TanStack Query cache like
+ * every other piece of app data; the per-account mirror paints it at once on the next
+ * start and is all there is offline.
+ *
+ * `isHydrated` means "we know whether there is a plan": the server answered, or the
+ * mirror holds one. A failed or offline read leaves it false (with `isError` set), so an
+ * account is never mistaken for a new one. */
 export function usePlanQuery(enabled = true) {
   const queryClient = useQueryClient();
-  const isHydrated = useSyncExternalStore(
-    subscribePlanHydration,
-    () => {
-      if (planHydrated) return true;
-      // If localStorage already holds a plan on this client, treat as hydrated immediately
-      if (typeof window !== "undefined" && readPersistedPlan() != null) return true;
-      return false;
-    },
-    () => false
-  );
+  const owner = useCacheOwner();
 
+  // In an effect, not `initialData`: the server render has no localStorage, and seeding
+  // synchronously would make the hydration render disagree with it.
   useEffect(() => {
-    if (!enabled) return;
-    // Seed local plan immediately into query cache so first render has real data synchronously
-    const local = readPersistedPlan();
-    if (local && !queryClient.getQueryData(PLAN_KEY)) {
-      queryClient.setQueryData<PlanState | null>(PLAN_KEY, local);
-    }
-    restorePersistedPlanOnce(queryClient);
-  }, [queryClient, enabled]);
+    if (!enabled || !owner || queryClient.getQueryData(PLAN_KEY) !== undefined) return;
+    // Older mirrors include paused sessions, so only restore a snapshot of the active calendar.
+    const mirrored = readJson<{ activeCalendar: PlanState }>(MIRROR_PREFIX + owner)?.activeCalendar;
+    if (mirrored) queryClient.setQueryData<PlanState | null>(PLAN_KEY, mirrored, { updatedAt: 0 });
+  }, [queryClient, enabled, owner]);
 
   const query = useQuery({
-    enabled,
+    enabled: enabled && !!owner,
     queryKey: PLAN_KEY,
-    queryFn: (): PlanState | null => null,
-    initialData: () => (typeof window !== "undefined" ? readPersistedPlan() : null),
-    staleTime: Infinity,
+    queryFn: async ({ signal }): Promise<PlanState | null> => {
+      const { plan } = await apiGet<{ plan: ServerPlan | null }>("/plan", { only_active: "true" }, signal);
+      const next = plan ? toPlanState(plan) : null;
+      if (owner && owner === cacheOwner) writeMirror(owner, next);
+      return next;
+    },
+    staleTime: 30_000,
     gcTime: Infinity,
+    // The calendar also changes outside this window (an assistant over MCP, the phone):
+    // coming back to the app reads it again.
+    refetchOnWindowFocus: "always",
   });
 
-  return { ...query, isHydrated };
+  return { ...query, isHydrated: query.data !== undefined };
+}
+
+/** Program management and duplicate checks for recovery also need paused sessions. */
+export function useAllProgramsPlan(enabled = true, requireFresh = false) {
+  const owner = useCacheOwner();
+  return useQuery({
+    queryKey: ALL_PROGRAMS_PLAN_KEY,
+    enabled: enabled && !!owner,
+    queryFn: async ({ signal }): Promise<PlanState | null> => {
+      const { plan } = await apiGet<{ plan: ServerPlan | null }>("/plan", undefined, signal);
+      return plan ? toPlanState(plan) : null;
+    },
+    staleTime: 30_000,
+    refetchOnMount: requireFresh ? "always" : true,
+  });
+}
+
+/** Read the plan again after the server confirmed a write. Also refetches it when no
+ * screen is showing it, so the next one does not start from the old answer. */
+export function refreshPlan(queryClient: ReturnType<typeof useQueryClient>): Promise<void> {
+  // Which activity ticks which session off depends on the plan.
+  void queryClient.invalidateQueries({ queryKey: ["activities"] });
+  return queryClient.invalidateQueries({ queryKey: PLAN_KEY, refetchType: "all" });
 }
 
 function applyPlanLocally(queryClient: ReturnType<typeof useQueryClient>, next: PlanState | null): void {
   queryClient.setQueryData<PlanState | null>(PLAN_KEY, next);
-  persistPlan(next);
 }
 
-/** Best-effort: the query cache + localStorage mirror (updated synchronously, just
- * before this call) stay this tab's source of truth regardless of whether the request
- * succeeds -- a save made offline reaches the server on the next `writePlan` call, or
- * gets pushed by `restorePersistedPlanOnce`'s own migration path on the next load. */
-function persistPlanToServer(queryClient: ReturnType<typeof useQueryClient>, plan: PlanState | null): void {
-  const request = plan
-    ? apiPut<{ goal: RaceGoal | null; sessions?: TrainingSession[] }>("/plan", {
-        goal: plan.goal
-          ? {
-              // Only the stated facts travel: `phase` and `days_to_race` are derived
-              // from the date, and the server recomputes them on every read.
-              race_date: plan.goal.race_date,
-              distance_km: plan.goal.distance_km,
-              name: plan.goal.name,
-              target_time_seconds: plan.goal.target_time_seconds,
-            }
-          : null,
-        yaml_text: plan.yamlText,
-        sessions: plan.sessions,
-        filename: plan.filename,
-        imported_at: plan.importedAt ?? new Date().toISOString(),
-        // The whole-plan write is an import now (see `schemas.PlanIn`): without this
-        // marker the server ignores the sessions.
-        import: true,
-        mode: plan.mode ?? "replace",
-        plan_id: plan.planId ?? undefined,
-        plan_name: plan.planName ?? plan.filename ?? undefined,
-        sports: plan.sports ?? undefined,
-      })
-    : apiDelete<{ ok: boolean }>("/plan");
-
-  request
-    .then((saved) => {
-      queryClient.invalidateQueries({ queryKey: PLANS_LIST_KEY });
-      nudgeGarminPush(queryClient);
-      // The imported sessions come back with the ids the server gave them; without
-      // adopting those, the next edit would have nothing to address.
-      if (plan && "sessions" in saved && saved.sessions) {
-        const current = queryClient.getQueryData<PlanState | null>(PLAN_KEY);
-        if (current && current.sessions.length === saved.sessions.length) {
-          applyPlanLocally(queryClient, { ...current, sessions: saved.sessions });
-        }
-      }
-      // The goal comes back carrying its derived `phase` and `days_to_race`, computed
-      // in the one place that owns that rule (`models.race_phase`) -- worth adopting
-      // whenever it's an answer to what's still on screen. Two shapes of that: the goal
-      // we sent came back with its derived fields (guard on the race date, so a reply
-      // that arrives after the user has already changed the goal again isn't applied to
-      // a stale race), or we sent no goal at all and this is this plan's first save --
-      // `save_plan` then adopts whatever race was set before any plan existed (see
-      // `training_plan/db.py`), which this client never stated and so must still pick up.
-      if (!plan || !("goal" in saved) || !saved.goal) return;
-      const current = queryClient.getQueryData<PlanState | null>(PLAN_KEY);
-      if (!current) return;
-      if (plan.goal && current.goal?.race_date !== saved.goal.race_date) return;
-      if (!plan.goal && current.goal) return; // a goal was set locally since this request went out
-      applyPlanLocally(queryClient, { ...current, goal: saved.goal });
-    })
-    // Said out loud rather than swallowed: a refused write looked saved until the next
-    // load quietly brought the old plan back.
-    .catch(() => reportSaveFailed());
-}
-
-function writePlan(queryClient: ReturnType<typeof useQueryClient>, next: PlanState | null): void {
-  applyPlanLocally(queryClient, next);
-  persistPlanToServer(queryClient, next);
-}
-
-export function useSetPlan() {
-  const queryClient = useQueryClient();
-  return (plan: PlanState) => writePlan(queryClient, plan);
-}
-
-export function useClearPlan() {
-  const queryClient = useQueryClient();
-  return () => writePlan(queryClient, null);
-}
-
-/** Clear account data held by this browser. Server data and connections remain available
- * to the signed-in account and will be fetched again after a reload. Keep the auth
- * session and the user's device-level tracking choice intact. */
-export function clearLocalAccountData(queryClient: ReturnType<typeof useQueryClient>): void {
-  queryClient.clear();
-  usePassoStore.setState(usePassoStore.getInitialState());
-  usePassoStore.persist.clearStorage();
-  clearTrackingQueue();
-  if (typeof window === "undefined") return;
-  for (const key of [PLAN_STORAGE_KEY, LEGACY_STORAGE_KEY, "passo-query-cache", ADAPTATION_CHECKED_KEY]) {
-    localStorage.removeItem(key);
-  }
-  for (const key of Object.keys(sessionStorage)) {
-    if (key === "passo.return-history" || key.startsWith("passo-program-wizard:") || key.startsWith("passo-editor:")) {
-      sessionStorage.removeItem(key);
-    }
-  }
-}
-
+/** «Ripristina questo dispositivo»: clears what this browser holds for the account. Server
+ * data and connections stay, and so do the sign-in and the device's own choices. */
 export function useResetAllLocalData() {
   const queryClient = useQueryClient();
-  return () => clearLocalAccountData(queryClient);
+  return () => {
+    const owner = cacheOwner;
+    clearAccountCaches(queryClient, { keepAuth: true });
+    if (owner) localStorage.setItem(CACHE_OWNER_KEY, owner);
+  };
 }
 
 /** "Ask again, now": the user-facing refresh.
@@ -376,10 +381,7 @@ export function useRefreshServerData() {
   return useMutation({
     mutationFn: () => apiPost<{ cleared: boolean }>("/cache/clear"),
     onSettled: () => {
-      // Everything except the local plan, which has no server side to refresh.
-      queryClient.invalidateQueries({
-        predicate: (query) => query.queryKey[0] !== PLAN_KEY[0],
-      });
+      queryClient.invalidateQueries();
     },
   });
 }
@@ -416,48 +418,19 @@ function useStandaloneGoalQuery(enabled: boolean) {
  * -- fetching standalone before that would show "no goal" and then a goal blinking in. */
 export function useRaceGoal(plan: PlanState | null, enabled = true): { goal: RaceGoal | null; isLoading: boolean } {
   const standalone = useStandaloneGoalQuery(enabled && !plan);
-  if (plan) return { goal: plan.goal ?? null, isLoading: false };
+  if (plan) return { goal: plan.isActive === false ? null : plan.goal ?? null, isLoading: false };
   return { goal: standalone.data?.goal ?? null, isLoading: enabled && standalone.isLoading };
-}
-
-/** Set or clear the race this account is training for.
- *
- * With a plan this is an edit like any other: it goes through `writePlan`, so it lands
- * in the cache, the localStorage mirror and the server in one call, and a plan
- * downloaded afterwards carries the goal (see `serializePlanToYaml`). Without one --
- * live Garmin-calendar mode -- there is no plan to edit, so it goes to the standalone
- * table instead; the moment a plan does get imported, `save_plan` folds it in there and
- * this table stops being read.
- */
-export function useSetRaceGoal() {
-  const queryClient = useQueryClient();
-  return (goal: RaceGoal | null) => {
-    const current = queryClient.getQueryData<PlanState | null>(PLAN_KEY);
-    if (current) {
-      writePlan(queryClient, { ...current, goal });
-      return;
-    }
-    queryClient.setQueryData<{ goal: RaceGoal | null }>(STANDALONE_GOAL_KEY, { goal });
-    const goalPayload = goal
-      ? { race_date: goal.race_date, distance_km: goal.distance_km, name: goal.name, target_time_seconds: goal.target_time_seconds }
-      : null;
-    apiPut<{ goal: RaceGoal | null }>("/goal", { goal: goalPayload })
-      .then((saved) => queryClient.setQueryData(STANDALONE_GOAL_KEY, saved))
-      .catch(() => reportSaveFailed());
-  };
 }
 
 // ---- one session at a time (see training_plan/plan_store.py) ------------------------------
 //
 // The server owns the plan: each session has an id and its own endpoint, so an edit here
 // never rewrites sessions this tab did not touch -- the AI writing next week while this
-// tab edits today can no longer undo each other. Every write is optimistic: the cache and
-// the localStorage mirror change at once, the request follows, and a failed request puts
-// back exactly the session it was about.
+// tab edits today can no longer undo each other. The quick actions are optimistic: the
+// cache changes at once, a failed request puts back exactly the session it was about, and
+// a confirmed one is followed by a fresh read of the plan.
 
-type SessionPatchBody = Pick<TrainingSession, "date" | "sport" | "title" | "description" | "steps">;
-
-function contentOf(session: TrainingSession): SessionPatchBody {
+function contentOf(session: TrainingSession) {
   return {
     date: session.date,
     sport: session.sport,
@@ -470,11 +443,13 @@ function contentOf(session: TrainingSession): SessionPatchBody {
 function replaceSessionLocally(
   queryClient: ReturnType<typeof useQueryClient>,
   id: string,
-  replace: (session: TrainingSession | undefined) => TrainingSession | null
+  replace: (session: TrainingSession | undefined) => TrainingSession | null,
+  insert = false,
 ): void {
   const current = queryClient.getQueryData<PlanState | null>(PLAN_KEY);
   if (!current) return;
   const exists = current.sessions.some((s) => s.id === id);
+  if (!exists && !insert) return;
   const sessions = exists
     ? current.sessions.flatMap((s) => {
         if (s.id !== id) return [s];
@@ -499,78 +474,116 @@ export function useUpdateSession() {
     const after: TrainingSession = { ...updater(before), id, origin: before.origin, locked: true };
     replaceSessionLocally(queryClient, id, () => after);
 
-    return apiPatch<TrainingSession>(`/plan/sessions/${id}`, contentOf(after))
+    return apiPatch<TrainingSession>(`/plan/sessions/${id}`, sessionPatch(before, after))
       .then((saved) => {
         replaceSessionLocally(queryClient, id, () => saved);
+        void refreshPlan(queryClient);
         nudgeGarminPush(queryClient);
         return true;
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         replaceSessionLocally(queryClient, id, () => before);
-        reportSaveFailed();
+        reportSaveFailed(error);
         return false;
       });
   };
 }
 
-/** Adds a session (screen 10b create mode, `/coach/plan` prescriptions) and returns its
+/** Adds a session (the undo of a removal, `/coach/plan` prescriptions) and returns its
  * id at once -- chosen here, so the caller can navigate before the request returns. */
 export function useAddSession() {
   const queryClient = useQueryClient();
   return (session: TrainingSession): string => {
     const id = crypto.randomUUID();
-    const current = queryClient.getQueryData<PlanState | null>(PLAN_KEY);
-    if (!current) {
+    if (!queryClient.getQueryData<PlanState | null>(PLAN_KEY)) {
       applyPlanLocally(queryClient, { yamlText: "", sessions: [], filename: null, importedAt: new Date().toISOString() });
     }
     const created: TrainingSession = { ...session, id, origin: "manual", locked: true };
-    replaceSessionLocally(queryClient, id, () => created);
+    replaceSessionLocally(queryClient, id, () => created, true);
 
-    apiPost<TrainingSession>("/plan/sessions", { ...contentOf(created), id })
+    apiPost<TrainingSession>("/plan/sessions", { ...createBody(created), plan_id: session.plan_id, id })
       .then((saved) => {
         replaceSessionLocally(queryClient, id, () => saved);
+        void refreshPlan(queryClient);
         nudgeGarminPush(queryClient);
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         replaceSessionLocally(queryClient, id, () => null);
-        reportSaveFailed();
+        reportSaveFailed(error);
       });
     return id;
   };
 }
 
-/** Awaited save for editors: navigation follows server acknowledgement. Publication is separate. */
+/** Everything `POST /plan/sessions` keeps (`PATCH` takes only `contentOf`). The server
+ * knows two priorities: anything else is left to its default. */
+function createBody(session: TrainingSession) {
+  return {
+    ...contentOf(session),
+    priority: session.priority === "key" ? "key" : "flexible",
+    min_duration_minutes: session.min_duration_minutes ?? null,
+    pool_length_m: session.pool_length_m ?? null,
+    short_variant: session.short_variant ?? null,
+    is_short_active: session.is_short_active ?? false,
+  };
+}
+
+/** Awaited save for editors: success only once the server has answered. A retry of the
+ * same new session reuses its id, so it can't be saved twice. */
 export function useSavePlanSession() {
   const queryClient = useQueryClient();
+  const attempt = useRef<{ key: string; id: string } | null>(null);
   return useMutation({
-    mutationFn: ({ id, session }: { id?: string; session: TrainingSession }) => id
-      ? apiPatch<TrainingSession>(`/plan/sessions/${id}`, contentOf(session))
-      : apiPost<TrainingSession>("/plan/sessions", { ...contentOf(session), id: crypto.randomUUID() }),
-    onSuccess: (saved) => {
-      if (!queryClient.getQueryData(PLAN_KEY)) applyPlanLocally(queryClient, { yamlText: "", sessions: [], filename: null, importedAt: new Date().toISOString() });
-      replaceSessionLocally(queryClient, saved.id!, () => saved);
-      queryClient.invalidateQueries({ queryKey: ["plan-list"] });
+    // Without network the save fails and says so, instead of waiting in silence. A new
+    // session keeps the same id on the next try, so trying again cannot duplicate it.
+    networkMode: "always",
+    mutationFn: async ({ id, session, planId, acknowledge }: { id?: string; session: TrainingSession; planId?: string; acknowledge?: boolean }) => {
+      if (id) {
+        const before = queryClient.getQueryData<PlanState | null>(PLAN_KEY)?.sessions.find((s) => s.id === id);
+        return apiPatch<TrainingSession>(`/plan/sessions/${id}`, sessionPatch(before, session));
+      }
+      let target = planId ?? session.plan_id;
+      if (!target) {
+        // Without a target the server files it under "default", a second program next to
+        // the one the user is following: aim at an active one instead.
+        const { plans } = await queryClient.fetchQuery({ queryKey: PLANS_LIST_KEY, queryFn: () => apiGet<PlanListResponse>("/plan/list"), staleTime: 30_000 });
+        const active = plans.filter((p) => p.is_active);
+        target = (active.find((p) => p.id === "default") ?? active[0])?.id;
+      }
+      const body = { ...createBody(session), plan_id: target };
+      const key = JSON.stringify(body);
+      if (attempt.current?.key !== key) attempt.current = { key, id: crypto.randomUUID() };
+      return apiPost<TrainingSession>("/plan/sessions", { ...body, id: attempt.current.id, acknowledge_insufficient_data: acknowledge });
+    },
+    onSuccess: async () => {
+      attempt.current = null;
+      queryClient.invalidateQueries({ queryKey: PLANS_LIST_KEY });
       queryClient.invalidateQueries({ queryKey: ["plan-diff"] });
       nudgeGarminPush(queryClient);
+      await refreshPlan(queryClient);
     },
   });
 }
 
 export function useRemoveSession() {
   const queryClient = useQueryClient();
-  return (id: string) => {
-    const current = queryClient.getQueryData<PlanState | null>(PLAN_KEY);
-    const before = current?.sessions.find((s) => s.id === id);
-    if (!before) return;
-    replaceSessionLocally(queryClient, id, () => null);
-
-    apiDelete<{ ok: boolean }>(`/plan/sessions/${id}`)
-      .then(() => nudgeGarminPush(queryClient))
-      .catch(() => {
-        replaceSessionLocally(queryClient, id, () => before);
-        reportSaveFailed();
-      });
-  };
+  return useMutation({
+    mutationFn: async (id: string) => {
+      const result = await apiDelete<{ ok: boolean; warning?: string | null }>(`/plan/sessions/${id}`);
+      if (!result.ok) throw new Error("Non sono riuscito a cancellare la seduta.");
+      return result;
+    },
+    onSuccess: ({ warning }, id) => {
+      replaceSessionLocally(queryClient, id, () => null);
+      const garmin = queryClient.getQueryData<GarminStatus>(["garmin", "status"]);
+      if (warning && (garmin?.connected || garmin?.needs_reconnect)) {
+        notify({ message: warning, action: { label: "Vedi l’orologio", href: "/profile/orologio" }, tone: "warn" });
+      }
+      void refreshPlan(queryClient);
+      void queryClient.invalidateQueries({ queryKey: PLANS_LIST_KEY });
+      nudgeGarminPush(queryClient);
+    },
+  });
 }
 
 export function useToggleSessionShort() {
@@ -588,11 +601,12 @@ export function useToggleSessionShort() {
     apiPost<TrainingSession>(`/plan/sessions/${id}/toggle-short`, {})
       .then((saved) => {
         replaceSessionLocally(queryClient, id, () => saved);
+        void refreshPlan(queryClient);
         nudgeGarminPush(queryClient);
       })
-      .catch(() => {
+      .catch((error: unknown) => {
         replaceSessionLocally(queryClient, id, () => before);
-        reportSaveFailed();
+        reportSaveFailed(error);
       });
   };
 }
@@ -626,11 +640,15 @@ export function findPlanSession(plan: PlanState | null | undefined, param: strin
 
 // ---- garmin connection -----------------------------------------------------------------
 
-export function useGarminStatus() {
+export function useGarminStatus(requireFresh = false) {
   return useQuery({
     queryKey: ["garmin", "status"],
     queryFn: ({ signal }) => apiGet<GarminStatus>("/garmin/status", undefined, signal),
-    refetchInterval: (query) => (query.state.data?.cooldown_active ? 10_000 : 30_000),
+    // Only a cooldown changes by itself; everything else invalidates this query.
+    refetchInterval: (query) => (query.state.data?.cooldown_active ? 10_000 : false),
+    // A background job can change it too: look again on the way back to the app.
+    refetchOnWindowFocus: true,
+    refetchOnMount: requireFresh ? "always" : true,
   });
 }
 
@@ -748,7 +766,8 @@ function planFingerprint(sessions: TrainingSession[]): string {
   return `${sessions.length}:${(hash >>> 0).toString(36)}`;
 }
 
-/** The plan-vs-calendar diff, content comparison included.
+/** The plan-vs-calendar diff, content comparison included. The server compares the
+ * database with Garmin: `sessions` only keys the cache, it is never sent.
  *
  * `check_content` makes the backend read every matched workout back from Garmin to
  * compare step contents -- that's what detects a session edited in place, which both Oggi
@@ -763,8 +782,8 @@ function planFingerprint(sessions: TrainingSession[]): string {
 export function usePlanDiff(sessions: TrainingSession[] | null) {
   return useQuery({
     queryKey: ["plan-diff", sessions ? planFingerprint(sessions) : null],
-    queryFn: ({ signal }) => apiPost<PlanDiff>("/plan/diff", { sessions, check_content: true }, signal),
-    enabled: !!sessions && sessions.length > 0,
+    queryFn: ({ signal }) => apiPost<PlanDiff>("/plan/diff", { check_content: true }, signal),
+    enabled: !!sessions,
     // Keep showing the previous answer while a plan edit recomputes the new one,
     // instead of dropping back to "no data" (and an empty screen) in between.
     placeholderData: keepPreviousData,
@@ -851,25 +870,15 @@ export function useGoalPredictionNarrative(sessions: TrainingSession[], goal: Ra
 export function useInvalidateCalendarData() {
   const queryClient = useQueryClient();
   return useCallback(() => {
-    queryClient.invalidateQueries({ queryKey: ["garmin", "workouts"] });
-    queryClient.invalidateQueries({ queryKey: ["garmin", "workout-session"] });
-    queryClient.invalidateQueries({ queryKey: ["plan-diff"] });
+    void refreshCalendar(queryClient);
+    void refreshGarminStatus(queryClient);
   }, [queryClient]);
 }
 
+/** Send what the database holds to Garmin Connect. No sessions travel in the request. */
 export function useStartSync() {
   return useMutation({
-    mutationFn: (payload: {
-      to_create: TrainingSession[];
-      changed: Array<{
-        session: TrainingSession;
-        scheduled_workout_id: number;
-        workout_id: number;
-        workout_date: string;
-        workout_sport: string;
-        workout_title: string;
-      }>;
-    }) => apiPost<{ job_id: string }>("/plan/sync", payload),
+    mutationFn: () => apiPost<{ job_id: string }>("/plan/sync", {}),
   });
 }
 
@@ -935,6 +944,25 @@ export function useWorkoutsForDate(date: string, enabled = true) {
   const query = useWeekWorkouts(date, enabled && !!date);
   const workouts = query.data?.workouts.filter((w) => w.date === date);
   return { ...query, workouts: workouts ?? [] };
+}
+
+/** One workout of the calendar, for the screens opened on it. A cached week that does not
+ * hold it may predate a move, so it is only missing once the week has been read again since
+ * this screen opened: until then `looking`, and `unreadable` when that read cannot be made. */
+export function useCalendarWorkout(date: string, find: (workout: ScheduledWorkout) => boolean, enabled = true) {
+  const query = useWorkoutsForDate(date, enabled);
+  const workout = query.workouts.find(find) ?? null;
+  const [openedAt] = useState(() => Date.now());
+  const wanted = enabled && !!date && !workout;
+  const { refetch, isPending, isFetching, isError, isPaused, dataUpdatedAt } = query;
+  const outdated = dataUpdatedAt < openedAt;
+  const needsRead = wanted && outdated && !isPending && !isFetching && !isError && !isPaused;
+  useEffect(() => {
+    if (needsRead) void refetch();
+  }, [needsRead, refetch]);
+  const unreadable = wanted && !isFetching && (isError || isPaused);
+  const looking = wanted && !unreadable && (isPending || outdated);
+  return { ...query, workout, looking, unreadable };
 }
 
 /** The full step structure behind a live Garmin-calendar workout (no local plan) --
@@ -1039,57 +1067,66 @@ export function useDeletionPreview() {
   });
 }
 
+/** A Garmin calendar action that hit a Passo session changed the database first: read the
+ * plan again, and say so when Garmin has yet to follow. */
+function followPassoChange(queryClient: ReturnType<typeof useQueryClient>, outcomes: PassoOutcome[]): Promise<void> {
+  const changed = outcomes.filter((outcome) => outcome.passo_session_id);
+  if (!changed.length) return Promise.resolve();
+  const warning = changed.find((outcome) => outcome.warning)?.warning;
+  if (warning) notify({ message: warning, action: { label: "Vedi l’orologio", href: "/profile/orologio" }, tone: "warn" });
+  void queryClient.invalidateQueries({ queryKey: GARMIN_PUSH_KEY });
+  void queryClient.invalidateQueries({ queryKey: PLANS_LIST_KEY });
+  return refreshPlan(queryClient);
+}
+
 export function useApplyDeletion() {
   const queryClient = useQueryClient();
+  const confirm = useGarminConfirmation("delete");
   return useMutation({
-    mutationFn: (workouts: ScheduledWorkout[]) =>
-      apiPost<{ results: DeleteResult[] }>("/garmin/deletions/apply", { workouts }),
-    onMutate: async (workouts) => {
-      const deletedIds = new Set(workouts.map((w) => w.scheduled_workout_id));
-      await queryClient.cancelQueries({ queryKey: ["garmin", "workouts"] });
-      const previous = queryClient.getQueriesData<{ workouts: ScheduledWorkout[] }>({ queryKey: ["garmin", "workouts"] });
-      queryClient.setQueriesData<{ workouts: ScheduledWorkout[] } | undefined>({ queryKey: ["garmin", "workouts"] }, (old) =>
-        old ? { workouts: old.workouts.filter((w) => !deletedIds.has(w.scheduled_workout_id)) } : old
+    /** `toldSessionIds`: the Passo sessions the screen already said would leave the plan. */
+    mutationFn: async ({ workouts, toldSessionIds }: { workouts: ScheduledWorkout[]; toldSessionIds?: string[] }) => {
+      markCalendarWritten();
+      const result = await confirmGarminMutation(
+        ({ external, sessions }) => apiPost<{ results: DeleteResult[] }>("/garmin/deletions/apply", { workouts, confirm_external_ids: external, confirm_passo_session_ids: sessions }),
+        confirm,
+        toldSessionIds,
       );
-      return { previous };
+      if (!result) return result;
+      // Before the per-entry check: what left Passo has left it, whatever Garmin said about the rest.
+      for (const { passo_session_id: id } of result.results) {
+        if (id) replaceSessionLocally(queryClient, id, () => null);
+      }
+      void followPassoChange(queryClient, result.results);
+      return requireGarminDeletions(workouts, result.results);
     },
-    onError: (_err, _vars, context) => {
-      context?.previous.forEach(([key, data]) => queryClient.setQueryData(key, data));
-    },
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ["garmin", "workouts"] });
+    onSettled: (result, error) => {
+      if (result || error) void refreshCalendar(queryClient);
     },
   });
 }
 
-/** Drags a live Garmin calendar entry onto a different day (Settimana). Optimistic,
- * same shape as `useApplyDeletion` above: the card has to jump to its new day
- * immediately, not wait a round-trip for Garmin to confirm the move. */
 export function useRescheduleWorkout() {
   const queryClient = useQueryClient();
+  const confirm = useGarminConfirmation("move");
   return useMutation({
-    mutationFn: ({ workout, newDate }: { workout: ScheduledWorkout; newDate: string }) =>
-      apiPost<RescheduleResult>("/garmin/workouts/reschedule", { workout, new_date: newDate }),
-    onMutate: async ({ workout, newDate }) => {
-      await queryClient.cancelQueries({ queryKey: ["garmin", "workouts"] });
-      const previous = queryClient.getQueriesData<{ workouts: ScheduledWorkout[] }>({ queryKey: ["garmin", "workouts"] });
-      queryClient.setQueriesData<{ workouts: ScheduledWorkout[] } | undefined>({ queryKey: ["garmin", "workouts"] }, (old) =>
-        old
-          ? {
-              workouts: old.workouts.map((w) =>
-                w.scheduled_workout_id === workout.scheduled_workout_id ? { ...w, date: newDate } : w
-              ),
-            }
-          : old
+    mutationFn: async ({ workout, newDate }: { workout: ScheduledWorkout; newDate: string }) => {
+      markCalendarWritten();
+      const result = await confirmGarminMutation(
+        ({ external, sessions }) => apiPost<RescheduleResult>("/garmin/workouts/reschedule", { workout, new_date: newDate, confirm_external_ids: external, confirm_passo_session_ids: sessions }),
+        confirm,
       );
-      return { previous };
+      return result && requireGarminMove(result);
     },
-    onError: (_err, _vars, context) => {
-      context?.previous.forEach(([key, data]) => queryClient.setQueryData(key, data));
+    onSuccess: (result, { workout, newDate }) => {
+      const id = result?.passo_session_id;
+      if (!result || !id) return;
+      const from = queryClient.getQueryData<PlanState | null>(PLAN_KEY)?.sessions.find((s) => s.id === id)?.date;
+      // The warning sheet answers through the plan: it opens once the moved session is in it.
+      void followPassoChange(queryClient, [result]).then(() => checkMoveAfterwards(id, from ?? workout.date, newDate));
     },
-    onSettled: () => {
-      queryClient.invalidateQueries({ queryKey: ["garmin", "workouts"] });
-      queryClient.invalidateQueries({ queryKey: ["garmin", "workout-session"] });
+    // Also after a failure: Garmin may have done part of the move.
+    onSettled: (result, error) => {
+      if (result || error) void refreshCalendar(queryClient);
     },
   });
 }
@@ -1097,8 +1134,10 @@ export function useRescheduleWorkout() {
 // ---- body insights (read-only) -------------------------------------------------------------
 
 export function useBodyToday() {
+  // The day is in the key: after midnight yesterday's readiness is not today's.
+  const today = useTodayKey();
   return useQuery({
-    queryKey: ["body", "today"],
+    queryKey: ["body", "today", today],
     queryFn: ({ signal }) => apiGet<BodySnapshot>("/body/today", undefined, signal),
     staleTime: 5 * 60_000,
   });
@@ -1338,8 +1377,7 @@ const ADAPTATION_CHECKED_KEY = "passo-adaptation-checked";
 
 /** The server changed some sessions: adopt its plan. */
 async function adoptServerPlan(queryClient: ReturnType<typeof useQueryClient>) {
-  const { plan } = await apiGet<{ plan: PlanState | null }>("/plan");
-  if (plan) applyPlanLocally(queryClient, plan);
+  await refreshPlan(queryClient);
   queryClient.invalidateQueries({ queryKey: ["plan-diff"] });
   queryClient.invalidateQueries({ queryKey: ["progress"] });
 }
@@ -1348,7 +1386,7 @@ async function adoptServerPlan(queryClient: ReturnType<typeof useQueryClient>) {
 export function useAdaptation(enabled = true) {
   return useQuery({
     queryKey: ADAPTATION_KEY,
-    queryFn: ({ signal }) => apiGet<{ adaptation: Adaptation | null }>("/plan/adaptation", undefined, signal),
+    queryFn: ({ signal }) => apiGet<AdaptationResponse>("/plan/adaptation", undefined, signal),
     enabled,
     staleTime: LIVE_STALE_TIME,
   });
@@ -1361,17 +1399,19 @@ export function useCheckAdaptation() {
   const mutation = useMutation({
     mutationKey: ADAPTATION_CHECK_KEY,
     mutationFn: () =>
-      apiPost<{ adaptation: Adaptation | null }>("/plan/adaptation/check", undefined, undefined, ADAPTATION_TIMEOUT_MS),
+      apiPost<AdaptationResponse>("/plan/adaptation/check", undefined, undefined, ADAPTATION_TIMEOUT_MS),
     onSuccess: async (result) => {
       if (result.adaptation) {
         queryClient.setQueryData(ADAPTATION_KEY, result);
         if (result.adaptation.status === "applied") await adoptServerPlan(queryClient);
+      } else if (result.notice) {
+        queryClient.invalidateQueries({ queryKey: ADAPTATION_KEY });
       }
     },
   });
   return useCallback(
     (force = false) => {
-      const today = toDateKey(new Date());
+      const today = currentDayKey();
       try {
         if (!force && localStorage.getItem(ADAPTATION_CHECKED_KEY) === today) return;
         localStorage.setItem(ADAPTATION_CHECKED_KEY, today);
@@ -1419,12 +1459,12 @@ export function useSetAdaptationMode() {
 
 /** Every workout in the range from the stored history: all sports, Garmin and
  * Strava-only, copies counted once, with calories and their source. */
-export function useStoredActivities(start: string, end: string, enabled = true) {
+export function useStoredActivities(start: string, end: string, enabled = true, requireFresh = false) {
   return useQuery({
     queryKey: ["activities", start, end],
     queryFn: ({ signal }) => apiGet<{ activities: StoredActivity[] }>("/activities", { start, end }, signal),
     enabled,
-    staleTime: rangeStaleTime(end),
+    staleTime: requireFresh ? 0 : rangeStaleTime(end),
   });
 }
 
@@ -1438,16 +1478,45 @@ export function useDayEnergy(date: string, enabled = true) {
   });
 }
 
+/** Everything worked out from the recorded workouts: which session is done, the day's
+ * energy, history, records, statistics, load and fuelling. */
+function refreshAfterActivity(queryClient: ReturnType<typeof useQueryClient>): void {
+  void refreshPlan(queryClient);
+  for (const queryKey of [
+    ["energy"], ["coach"], ["plan"], ["progress"], ["summary"], ["nutrition"],
+    ["profile", "level"], ["profile", "records"], ["profile", "stats"],
+    ["body", "fitness-fatigue"], ["body", "correlations"], ["body", "readiness"],
+  ]) void queryClient.invalidateQueries({ queryKey });
+}
+
+/** Show an edit at once in every list already read, also if the refresh cannot get through. */
+function moveCachedActivity(queryClient: ReturnType<typeof useQueryClient>, saved: StoredActivity): void {
+  for (const [queryKey, data] of queryClient.getQueriesData<{ activities: StoredActivity[] }>({ queryKey: ["activities"] })) {
+    if (!data) continue;
+    const [, start, end] = queryKey as [string, string, string];
+    queryClient.setQueryData(queryKey, { ...data, activities: withEditedActivity(data.activities, start, end, saved) });
+  }
+}
+
 export function useCreateManualActivity() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (payload: ManualActivityIn) =>
       apiPost<{ activity: StoredActivity }>("/activities/manual", payload),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["activities"] });
-      queryClient.invalidateQueries({ queryKey: ["energy"] });
-      queryClient.invalidateQueries({ queryKey: ["coach"] });
-      queryClient.invalidateQueries({ queryKey: ["plan"] });
+    onSuccess: () => refreshAfterActivity(queryClient),
+  });
+}
+
+export function useUpdateManualActivity() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: ({ activityId, payload }: { activityId: number; payload: ManualActivityIn }) =>
+      apiPut<{ activity: StoredActivity }>(`/activities/manual/${activityId}`, payload),
+    onSuccess: async ({ activity }) => {
+      // A read still in flight may carry the old version.
+      await queryClient.cancelQueries({ queryKey: ["activities"] });
+      moveCachedActivity(queryClient, activity);
+      refreshAfterActivity(queryClient);
     },
   });
 }
@@ -1456,12 +1525,13 @@ export function useDeleteManualActivity() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: (activityId: number) =>
-      apiDelete<{ deleted: boolean }>(`/activities/manual/${activityId}`),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ["activities"] });
-      queryClient.invalidateQueries({ queryKey: ["energy"] });
-      queryClient.invalidateQueries({ queryKey: ["coach"] });
-      queryClient.invalidateQueries({ queryKey: ["plan"] });
+      apiDelete<{ ok: boolean }>(`/activities/manual/${activityId}`),
+    onSuccess: () => refreshAfterActivity(queryClient),
+    onError: (error) => {
+      // Already gone (another device, another tab): say so and drop it from the screens.
+      if (!(error instanceof ApiError) || error.status !== 404) return;
+      notify({ message: error.message, action: null, tone: "warn" });
+      refreshAfterActivity(queryClient);
     },
   });
 }
@@ -1504,64 +1574,12 @@ export function useWeekSummaryNarrative(monday: string | null, enabled = true) {
 
 const GENERATE_PLAN_KEY = ["plan-generate"] as const;
 
-/** Generation waits on a model and may retry it: well past the default request timeout. */
-const GENERATE_TIMEOUT_MS = 4 * 60_000;
-
 export interface GeneratePlanOptions {
   regenerateSkeleton?: boolean;
   mode?: "rebuild" | "augment" | "adapt_current";
   sports?: string[];
   userPrompt?: string | null;
   planId?: string | null;
-}
-
-/** Write the next weeks of the plan server-side (see `training_plan/plan_generator.py`),
- * then adopt the server's plan, so the new sessions show without a reload. Sessions the
- * user edited by hand are untouched by the server, so nothing local is lost. */
-export function useGeneratePlan() {
-  const queryClient = useQueryClient();
-  return useMutation({
-    mutationKey: GENERATE_PLAN_KEY,
-    mutationFn: (optionsOrRegenerate: boolean | GeneratePlanOptions = false) => {
-      const opts: GeneratePlanOptions =
-        typeof optionsOrRegenerate === "boolean"
-          ? { regenerateSkeleton: optionsOrRegenerate }
-          : optionsOrRegenerate;
-      return apiPost<GeneratePlanResult>(
-        "/plan/generate",
-        {
-          regenerate_skeleton: opts.regenerateSkeleton ?? false,
-          mode: opts.mode ?? "rebuild",
-          sports: opts.sports ?? ["running"],
-          user_prompt: opts.userPrompt ?? null,
-          plan_id: opts.planId ?? null,
-        },
-        undefined,
-        GENERATE_TIMEOUT_MS
-      );
-    },
-    onSuccess: async (result) => {
-      // Only the generated window is taken from the server: an edit elsewhere in the plan
-      // may still be on its way there, and adopting the whole plan would hide it.
-      const { plan } = await apiGet<{ plan: PlanState | null }>("/plan");
-      if (!plan) return;
-      const current = queryClient.getQueryData<PlanState | null>(PLAN_KEY);
-      const inWindow = (s: TrainingSession) => s.date >= result.start && s.date <= result.end;
-      applyPlanLocally(
-        queryClient,
-        current
-          ? {
-              ...current,
-              sessions: [...current.sessions.filter((s) => !inWindow(s)), ...plan.sessions.filter(inWindow)].sort((a, b) =>
-                a.date.localeCompare(b.date)
-              ),
-            }
-          : plan
-      );
-      queryClient.invalidateQueries({ queryKey: ["plan-diff"] });
-      queryClient.invalidateQueries({ queryKey: PLANS_LIST_KEY });
-    },
-  });
 }
 
 // ---- multi-plan management -----------------------------------------------------------------
@@ -1580,12 +1598,36 @@ export function useTogglePlanActive() {
   const queryClient = useQueryClient();
   return useMutation({
     mutationFn: ({ planId, isActive, validationToken, acknowledgeInsufficientData }: { planId: string; isActive: boolean; validationToken?: string; acknowledgeInsufficientData?: boolean }) =>
-      apiPost<{ plan_id: string; is_active: boolean }>(`/plan/${planId}/toggle-active`, { is_active: isActive, validation_token: validationToken, acknowledge_insufficient_data: acknowledgeInsufficientData }),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: PLANS_LIST_KEY });
-      const { plan } = await apiGet<{ plan: PlanState | null }>("/plan");
-      applyPlanLocally(queryClient, plan);
-      queryClient.invalidateQueries({ queryKey: ["plan-diff"] });
+      apiPost<{ plan: ServerPlan }>(`/plan/${planId}/toggle-active`, { is_active: isActive, validation_token: validationToken, acknowledge_insufficient_data: acknowledgeInsufficientData }),
+    onMutate: () => ({ owner: cacheOwner }),
+    onSuccess: async (_result, { planId, isActive }, context) => {
+      if (context?.owner !== cacheOwner) return;
+      await queryClient.cancelQueries({ queryKey: PLAN_KEY });
+      if (context?.owner !== cacheOwner) return;
+      if (!isActive) {
+        const current = queryClient.getQueryData<PlanState | null>(PLAN_KEY);
+        const plans = queryClient.getQueryData<PlanListResponse>(PLANS_LIST_KEY);
+        if (current) {
+          const allPaused = plans && plans.active_plan_ids.every((id) => id === planId);
+          const next = {
+            ...current,
+            isActive: allPaused ? false : current.isActive,
+            sessions: current.sessions.filter((session) => (session.plan_id ?? "default") !== planId),
+          };
+          applyPlanLocally(queryClient, next);
+          if (cacheOwner) writeMirror(cacheOwner, next);
+        }
+      }
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey: PLANS_LIST_KEY }),
+        refreshPlan(queryClient),
+        queryClient.invalidateQueries({ queryKey: ["plan-diff"] }),
+        queryClient.invalidateQueries({ queryKey: ["summary", "week"] }),
+        queryClient.invalidateQueries({ queryKey: ["progress"] }),
+        queryClient.invalidateQueries({ queryKey: ADAPTATION_KEY }),
+      ]);
+      // Pausing or reactivating a program changes what the watch should hold.
+      nudgeGarminPush(queryClient);
     },
   });
 }
@@ -1613,11 +1655,8 @@ export function useDeletePlanById() {
     onSuccess: async () => {
       queryClient.invalidateQueries({ queryKey: PLANS_LIST_KEY });
       queryClient.invalidateQueries({ queryKey: ["plan-diff"] });
-      queryClient.invalidateQueries({ queryKey: ["plan-state"] });
       queryClient.invalidateQueries({ queryKey: ["training-goals"] });
-      apiGet<{ plan: PlanState | null }>("/plan")
-        .then(({ plan }) => applyPlanLocally(queryClient, plan))
-        .catch(() => {});
+      void refreshPlan(queryClient);
       nudgeGarminPush(queryClient);
     },
   });
@@ -1628,7 +1667,7 @@ export function useDeletePlanById() {
  * dates attached, and used to hold those days still while they are rewritten; the result
  * then states the real window, cut at the race if there is one. */
 export function generationWindow(): { start: string; end: string } {
-  const start = shiftDateKey(toDateKey(new Date()), 1);
+  const start = shiftDateKey(currentDayKey(), 1);
   const weekday = (new Date(`${start}T00:00:00`).getDay() + 6) % 7; // Monday 0
   return { start, end: shiftDateKey(start, 20 - weekday) };
 }
@@ -1696,7 +1735,8 @@ export function useStravaAuthorize() {
 export function useConnectStrava() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (code: string) => apiPost<{ connected: boolean }>("/strava/connect", { code }),
+    mutationFn: ({ code, state }: { code: string; state: string }) =>
+      apiPost<{ connected: boolean }>("/strava/connect", { code, state }),
     onMutate: async () => {
       await queryClient.cancelQueries({ queryKey: ["strava", "status"] });
       const previous = queryClient.getQueryData<StravaStatus>(["strava", "status"]);
@@ -1735,18 +1775,16 @@ export function useDisconnectStrava() {
   });
 }
 
-/** One cache slot per calendar day, shared by the single and batch hooks below.
- *
- * A match *is* per-day: the batch endpoint keys its results by date too, and a plan has
- * one session per day. Keying it this way is what lets a detail screen reuse the match
- * Settimana already fetched instead of asking Strava again for the same activity. */
-function stravaMatchKey(dateKey: string | null) {
-  return ["strava", "match", dateKey] as const;
+/** One cache slot per calendar day and sport family, shared by the single and batch hooks
+ * below: a detail screen reuses the match Settimana already fetched, and two sports of one
+ * day never read each other's. */
+function stravaMatchKey(dateKey: string | null, family: string | null) {
+  return ["strava", "match", dateKey, family] as const;
 }
 
 export function useStravaActivityMatch(session: TrainingSession | null, enabled: boolean) {
   return useQuery({
-    queryKey: stravaMatchKey(session?.date ?? null),
+    queryKey: stravaMatchKey(session?.date ?? null, session ? planFamily(session.sport) : null),
     queryFn: ({ signal }) => apiPost<StravaActivityMatch>("/strava/activity-match", { session }, signal),
     enabled: enabled && !!session,
     staleTime: session ? rangeStaleTime(session.date) : LIVE_STALE_TIME,
@@ -1776,9 +1814,16 @@ export function useStravaActivityMatches(sessions: TrainingSession[], enabled: b
   const matches = query.data?.matches;
   useEffect(() => {
     if (!matches) return;
-    for (const [dateKey, match] of Object.entries(matches)) {
-      queryClient.setQueryData(stravaMatchKey(dateKey), match);
+    for (const session of sessions) {
+      const match = matches[session.date];
+      const family = planFamily(session.sport);
+      // The batch answers one match per day: another sport's says nothing about this one.
+      if (match && (!match.matched || !match.family || doesSport(match.family, session.sport))) {
+        queryClient.setQueryData(stravaMatchKey(session.date, family), match);
+      }
     }
+    // Only a new answer is written: `sessions` is the list it was asked with, or newer.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [matches, queryClient]);
 
   return query;
@@ -1803,6 +1848,20 @@ export function useBodyMetrics() {
     queryFn: ({ signal }) => apiGet<BodyMetrics>("/body/metrics", undefined, signal),
     staleTime: 5 * 60_000,
   });
+}
+
+/** The weight behind the food targets, in order: typed in «Peso», the watch, «Dati
+ * personali». `sentKg` is what the nutrition calls need to be told: the server already
+ * reads the watch by itself, and knows nothing about the other two. */
+export function useFuelWeight() {
+  const typed = usePassoStore((s) => s.manualWeight)?.weightKg ?? null;
+  const metrics = useBodyMetrics();
+  const athlete = useAthleteProfile();
+  const watch = metrics.data?.weight_kg ?? null;
+  const profile = athlete.data?.athlete?.weight_kg ?? null;
+  const sentKg = typed ?? (metrics.isSuccess && watch == null ? profile : null) ?? undefined;
+  const source = typed != null ? ("typed" as const) : watch != null ? ("watch" as const) : profile != null ? ("profile" as const) : null;
+  return { kg: typed ?? watch ?? profile, source, typed, sentKg, metrics };
 }
 
 /** Today's and tomorrow's carb/protein targets. `weightKg` is the manual override
@@ -2091,17 +2150,35 @@ export interface GarminPushStatus {
 
 export const GARMIN_PUSH_KEY = ["garmin-push"] as const;
 
+async function refreshGarminStatus(queryClient: ReturnType<typeof useQueryClient>) {
+  const queryKey = ["garmin", "status"];
+  await queryClient.cancelQueries({ queryKey });
+  await queryClient.invalidateQueries({ queryKey });
+}
+
+function isPushing(status: GarminPushStatus | undefined): boolean {
+  return !!status && (status.running || status.counts.pending > 0);
+}
+
 /** Which plan sessions reached Garmin Connect. The watch syncs separately. */
-export function useGarminPushStatus(enabled = true) {
+export function useGarminPushStatus(enabled = true, requireFresh = false) {
+  const queryClient = useQueryClient();
   return useQuery({
     queryKey: GARMIN_PUSH_KEY,
-    queryFn: ({ signal }) => apiGet<GarminPushStatus>("/garmin/push/status", undefined, signal),
+    queryFn: async ({ signal }) => {
+      const before = queryClient.getQueryData<GarminPushStatus>(GARMIN_PUSH_KEY);
+      const next = await apiGet<GarminPushStatus>("/garmin/push/status", undefined, signal);
+      // The push has just finished writing: the calendar read while it ran is out of date.
+      if (isPushing(before) && !isPushing(next)) void refreshCalendar(queryClient);
+      if ((before?.running && !next.running) || before?.counts.ok !== next.counts.ok) {
+        void refreshGarminStatus(queryClient);
+      }
+      return next;
+    },
     enabled,
     staleTime: 30_000,
-    refetchInterval: (query) => {
-      const data = query.state.data;
-      return data && (data.running || data.counts.pending > 0) ? 4_000 : false;
-    },
+    refetchOnMount: requireFresh ? "always" : true,
+    refetchInterval: (query) => (isPushing(query.state.data) ? 4_000 : false),
   });
 }
 
@@ -2116,13 +2193,15 @@ export function useRetryGarminPush() {
 /** After a plan write: the server is already pushing, so show it and start polling. */
 function nudgeGarminPush(queryClient: ReturnType<typeof useQueryClient>): void {
   queryClient.invalidateQueries({ queryKey: GARMIN_PUSH_KEY });
+  void refreshCalendar(queryClient);
+  void refreshGarminStatus(queryClient);
 }
 
 /** A save that failed used to revert silently, which reads as "my change vanished".
  * Screens listen for this and say so (see GarminPushBar). */
-export const SAVE_FAILED_EVENT = "passo:save-failed";
-function reportSaveFailed(): void {
-  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(SAVE_FAILED_EVENT));
+function reportSaveFailed(error: unknown): void {
+  const { message, action } = describeError(error, "Controlla la connessione e riprova.");
+  notify({ message: `Modifica non salvata. ${message}`, action, tone: "danger" });
 }
 
 // ---- v2 profile: athlete data, settings, records, stats, credits, account (D9) --------------
@@ -2219,9 +2298,47 @@ export function useCredits() {
  * (so it can show the confirmation first). A 409 `ApiError` means the caller is the last
  * admin; a 422 means the phrase was wrong. */
 export function useDeleteAccount() {
+  const leave = useLeaveAccount();
+  return useMutation({
+    mutationFn: async (confirm: "ELIMINA") => {
+      const owner = cacheOwner;
+      const result = requireDeletedAccount(await apiDelete<DeleteAccountResult>("/account", undefined, { confirm }));
+      if (localStorage.getItem(CACHE_OWNER_KEY) === owner) preserveLegacyPlan(localStorage);
+      if (legacyPlanStatus(localStorage, owner) === "owned") discardLegacyPlan(localStorage);
+      return result;
+    },
+    onSuccess: () => leave({ accountDeleted: true }),
+  });
+}
+
+// ---- MCP personal tokens (Claude, Codex, Gemini), shared with Impostazioni -----------------
+
+const MCP_TOKENS_KEY = ["mcp-tokens"] as const;
+
+export function useMcpTokens(enabled = true) {
+  return useQuery({
+    queryKey: MCP_TOKENS_KEY,
+    queryFn: ({ signal }) => apiGet<{ tokens: McpTokenMeta[] }>("/settings/mcp-tokens", undefined, signal),
+    enabled,
+  });
+}
+
+/** The answer carries the plaintext token: `gcTime: 0` drops it with the screen, and
+ * mutations are never persisted. Keep it in component state only. */
+export function useCreateMcpToken() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (confirm: "ELIMINA") => apiDelete<DeleteAccountResult>("/account", undefined, { confirm }),
-    onSuccess: () => clearLocalAccountData(queryClient),
+    gcTime: 0,
+    mutationFn: (body: { label: string; scopes: McpScope[]; expires_at?: string | null }) =>
+      apiPost<McpTokenCreated>("/settings/mcp-tokens", body),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: MCP_TOKENS_KEY }),
+  });
+}
+
+export function useRevokeMcpToken() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => apiDelete<{ revoked: boolean; id: string }>(`/settings/mcp-tokens/${id}`),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: MCP_TOKENS_KEY }),
   });
 }

@@ -4,10 +4,10 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, ChipGroup, Field } from "@/components/v2";
 import { parseGoalTargetTime } from "@/lib/goalTargetTime";
-import { toDateKey } from "@/lib/sessionVisuals";
 import { OnboardingFrame, stepLabel } from "./OnboardingFrame";
 import { GOAL_KINDS, useOnboarding } from "./onboardingStore";
 import s from "./onboarding.module.css";
+import { useTodayKey } from "@/lib/today";
 
 /** Mock-up `obiettivo` (Passo 4 di 5): race, date, optional target time; skippable.
  * Nothing is sent here: the goal is created (POST /goals, the same body as
@@ -21,7 +21,7 @@ export function GoalStep() {
   useEffect(() => reach("obiettivo"), [reach]);
 
   const race = a.goalKind !== null && a.goalKind !== "forma";
-  const today = toDateKey(new Date());
+  const today = useTodayKey();
   const errors = {
     date: race && touched && (!a.raceDate ? "Serve la data della gara" : a.raceDate <= today ? "La gara deve essere nel futuro" : undefined),
     time: race && touched && a.targetTime.trim() && parseGoalTargetTime(a.targetTime) == null ? "Scrivi il tempo come 1:38:00 o 45:00" : undefined,

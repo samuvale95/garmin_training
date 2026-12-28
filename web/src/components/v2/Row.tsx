@@ -7,7 +7,7 @@ export interface RowProps {
   label: ReactNode;
   /** Secondary line under the label. */
   sub?: ReactNode;
-  /** Right-aligned value (ellipsised, never wraps). */
+  /** Right-aligned value; may wrap on narrow screens. */
   value?: ReactNode;
   /** Leading 36px icon tile. */
   icon?: IconName;

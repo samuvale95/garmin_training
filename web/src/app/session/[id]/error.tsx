@@ -1,70 +1,26 @@
 "use client";
 
 import { useEffect } from "react";
-import { useRouter } from "next/navigation";
+import { DetailScaffold } from "@/components/DetailScaffold";
+import { AppErrorState } from "@/components/v2/global-states";
+import { trackUiError } from "@/lib/tracker";
+import { useScreenReady } from "@/lib/useScreenReady";
 
-export default function SessionError({ error, reset }: { error: Error & { digest?: string }; reset: () => void }) {
-  const router = useRouter();
+export default function SessionError({ error, reset, unstable_retry }: {
+  error: Error & { digest?: string };
+  reset: () => void;
+  unstable_retry?: () => void;
+}) {
+  useScreenReady(true);
 
   useEffect(() => {
     console.error(error);
+    trackUiError(error);
   }, [error]);
 
   return (
-    <div
-      style={{
-        minHeight: "100dvh",
-        background: "var(--ink)",
-        color: "var(--bg)",
-        padding: "24px 22px",
-        display: "flex",
-        flexDirection: "column",
-        alignItems: "center",
-        justifyContent: "center",
-        gap: 16,
-        textAlign: "center",
-      }}
-    >
-      <p style={{ font: "600 20px/1.2 var(--font-sans)", margin: 0 }}>Non riesco ad aprire questa sessione.</p>
-      <p className="font-serif-italic" style={{ fontSize: 14, opacity: 0.75, margin: 0, maxWidth: 320 }}>
-        {error.message || "Errore imprevisto."}
-      </p>
-      <div style={{ display: "flex", gap: 10 }}>
-        <button data-track="session.id.error.tsx.reset"
-          type="button"
-          onClick={() => reset()}
-          className="tap-target"
-          style={{
-            background: "var(--accent-mark)",
-            color: "var(--accent-ink)",
-            border: "none",
-            borderRadius: "var(--radius-control)",
-            padding: "10px 20px",
-            fontSize: 14,
-            fontWeight: 600,
-            cursor: "pointer",
-          }}
-        >
-          Riprova
-        </button>
-        <button data-track="session.id.error.tsx.router-push"
-          type="button"
-          onClick={() => router.push("/week")}
-          className="tap-target"
-          style={{
-            background: "none",
-            color: "var(--bg)",
-            border: "1px solid rgba(246,238,218,.3)",
-            borderRadius: "var(--radius-control)",
-            padding: "10px 20px",
-            fontSize: 14,
-            fontWeight: 600,
-            cursor: "pointer",
-          }}
-        >
-          Torna alla settimana
-        </button>
-      </div>
-    </div>
+    <DetailScaffold backHref="/week">
+      <AppErrorState title="Seduta non disponibile" error={error} onRetry={unstable_retry ?? reset} />
+    </DetailScaffold>
   );
 }

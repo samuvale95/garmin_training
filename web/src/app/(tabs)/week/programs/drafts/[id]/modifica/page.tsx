@@ -1,100 +1,272 @@
 "use client";
-import { CheckIcon as ActionCheck, PencilIcon as ActionEdit, SyncIcon as ActionSync } from "@/components/Icons";
 
-import { CalendarIcon, CheckIcon, PencilIcon, TrashIcon } from "@/components/Icons";
-import { WorkoutEditor } from "@/components/WorkoutEditor";
-import { useState } from "react";
-import Link from "next/link";
+import { Suspense, useEffect, useState } from "react";
 import { useParams, useRouter } from "next/navigation";
-import { PageHeader } from "@/components/PageHeader";
-import { PlanNavigation } from "@/components/Workspace";
-import { Skeleton } from "@/components/motion/primitives";
-import { useProgramDraft, useDraftMutation, useDeleteProgramDraft, useTrainingGoals, draftMessage, type ProgramDraft } from "@/lib/programDrafts";
-import { usePlanListQuery } from "@/lib/queries";
-import { useScreenReady } from "@/lib/useScreenReady";
-import { dis } from "@/lib/disabled";
+import { Button, ChipGroup, ErrorState, Field, Row, RowGroup, ScreenHeader, Sheet, Skeleton } from "@/components/v2";
+import { useAddEntry } from "@/components/v2/piano/AddChoices";
+import { sportLabel } from "@/components/v2/piano/sessionInfo";
+import s from "@/components/v2/piano/piano.module.css";
+import { WorkoutEditor } from "@/components/WorkoutEditor";
 import { ApiError } from "@/lib/apiClient";
-import { formatFullDate } from "@/lib/format";
-import { sessionDurationMinutes, toDateKey } from "@/lib/sessionVisuals";
-const SPORTS: Record<string,string> = { running:"Corsa", cycling:"Bici", swimming:"Nuoto", strength_training:"Forza", calisthenics:"Calisthenics", other:"Altro" };
-const STATUS = { draft:"Bozza da completare", generating:"Generazione in corso", ready:"Bozza pronta per la revisione", failed:"Elaborazione non riuscita", active:"Programma attivato" };
-export default function ProgramDraftPage() {
-  const params=useParams<{id:string}>(); const query=useProgramDraft(params.id); useScreenReady(!query.isPending);
-  return <div className="page stack" data-width="reading">
-    <PageHeader backHref={`/week/programs/drafts/${params.id}`} />
-    <div className="page-head" style={{ marginTop: 4, marginBottom: 6 }}>
-      <div>
-        <h1 className="page-title">{query.data ? query.data.name : "Revisione bozza"}</h1>
-        <p className="page-sub">Controlla le sedute proposte prima di aggiungerle al calendario.</p>
-      </div>
-    </div>
-    <PlanNavigation />
-    {query.isPending ? <Skeleton height={220} /> : query.isError ? <div className="notice" data-tone="danger" role="alert"><p>La bozza non è disponibile. Riprova senza creare un secondo programma.</p><button className="btn" data-size="sm" data-track="draft.retry-read" {...dis(query.isFetching, "in_caricamento")} onClick={() => query.refetch()}><ActionSync className="action-symbol" aria-hidden="true" />Riprova</button></div> : query.data ? <DraftReview draft={query.data} refresh={() => query.refetch()} /> : <div className="notice" data-tone="info"><p>Bozza non trovata.</p></div>}
-  </div>;
-}
-function DraftReview({draft,refresh}:{draft:ProgramDraft;refresh:()=>unknown}) {
- const router=useRouter();
- const goals=useTrainingGoals(); const programs=usePlanListQuery(); const edit=useDraftMutation("edit"), generate=useDraftMutation("generate"), validate=useDraftMutation("validate"), activate=useDraftMutation("activate"), delDraft=useDeleteProgramDraft();
- const [editing,setEditing]=useState<number|null>(null), [editingMeta,setEditingMeta]=useState(false), [acknowledgedToken,setAcknowledgedToken]=useState<string|null>(null), [confirmActivate,setConfirmActivate]=useState(false), [confirmDelete,setConfirmDelete]=useState(false), [activated,setActivated]=useState(false), [error,setError]=useState<string|null>(null), [stale,setStale]=useState(false), [saved,setSaved]=useState(false);
- const busy=edit.isPending||generate.isPending||validate.isPending||activate.isPending||delDraft.isPending;
- const immutable=draft.status==="generating"||draft.status==="active"||activated;
- const sessions=draft.sessions??[], dates=sessions.map(s=>s.date).sort(); const validation=draft.validation;
- const goal=goals.data?.goals.find(g=>g.id===draft.goal_id), target=programs.data?.plans.find(p=>p.id===draft.target_plan_id);
- const acknowledge=!!validation?.token&&acknowledgedToken===validation.token;
- const eligible=!!sessions.length&&!!validation?.token&&validation.status!=="conflict"&&!stale&&(validation.status!=="insufficient_data"||acknowledge);
- const weeks=new Map<string,{count:number;minutes:number;sports:Set<string>}>();
- for(const session of sessions){const day=new Date(`${session.date}T12:00:00`);day.setDate(day.getDate()-((day.getDay()+6)%7));const key=toDateKey(day),w=weeks.get(key)??{count:0,minutes:0,sports:new Set<string>()};w.count++;w.minutes+=sessionDurationMinutes(session);w.sports.add(SPORTS[session.sport]??session.sport);weeks.set(key,w);}
- async function act(action:"generate"|"validate"|"activate",body:unknown){if(busy)return;setError(null);setSaved(false);try{await({generate,validate,activate})[action].mutateAsync({id:draft.id,body});if(action==="activate")setActivated(true);setStale(false);setConfirmActivate(false);await refresh();}catch(err){setError(err instanceof Error?err.message:"Operazione non riuscita. La bozza è conservata.");if(err instanceof ApiError&&err.status===409){setStale(true);setConfirmActivate(false);await refresh();}}}
- async function patch(fields:Record<string,unknown>){if(busy)return;setError(null);setSaved(false);try{await edit.mutateAsync({id:draft.id,body:{expected_revision:draft.revision,...fields}});setEditing(null);setEditingMeta(false);setAcknowledgedToken(null);setConfirmActivate(false);setSaved(true);setStale(false);return true;}catch(err){setError(err instanceof Error?err.message:"Non è stato possibile salvare la modifica.");if(err instanceof ApiError&&err.status===409){setStale(true);await refresh();}return false;}}
- if(draft.status==="active"||activated)return <section className="ux-empty" role="status"><span className="program-status" data-active="true">Attivo</span><h2>Programma aggiunto al calendario</h2><p>Le sedute sono salvate in Passo. L’invio a Garmin Connect è automatico per le date da ieri ai prossimi 28 giorni; controlla lo stato in Programmi. L’orologio si sincronizza separatamente.</p><div className="ux-actions"><Link href={`/week${dates[0]?`?date=${dates[0]}`:""}`} className="ux-button" data-track="draft.open-calendar">Apri prima settimana</Link><Link href="/week/programs#programs-garmin" className="ux-button ux-button-primary" data-track="draft.garmin-status">Controlla invio Garmin</Link><Link href="/week/programs" className="ux-button" data-track="draft.later">Più tardi</Link></div></section>;
- return <><div className="program-topline"><h2 className="ux-section-title">{draft.name}</h2><span className="program-status">Bozza</span></div><p className="program-details">{draft.source==="ai"?"Creata con AI":"Importata da file"} · {STATUS[draft.status]} · revisione {draft.revision}</p><p className="ux-muted">{goal?`Contribuisce a: ${goal.name}.`:"Programma libero, senza obiettivo specifico."} {draft.mode==="new"?"Sarà aggiunto come nuovo programma.":`${draft.mode==="merge"?"Aggiunge sedute a":"Sostituisce"} ${target?.name??"il programma selezionato"}.`}</p>
- {dates.length>0&&<p className="draft-period"><strong>{formatFullDate(dates[0])} – {formatFullDate(dates.at(-1)!)}</strong><span>{sessions.length} sedute dettagliate</span></p>}
- {saved&&<p className="ux-notice" role="status">Bozza salvata. Ripeti la verifica dopo ogni modifica.</p>}
- {draft.status==="generating"&&<div className="ux-notice" role="status"><Skeleton height={8}/><h3>Creo le prossime sedute</h3><p>La richiesta è salvata. Puoi uscire e ritrovare il risultato in Programmi → Bozze.</p></div>}
- {(error||draft.error)&&<div className="ux-error" role="alert"><p>{error ?? (typeof draft.error === "string" ? draft.error : draft.error?.message)}</p>{stale&&<p>Il contesto o la revisione sono cambiati. Controlla le differenze aggiornate ed esegui una nuova verifica prima di attivare.</p>}</div>}
- <div className="ux-actions"><button className="ux-button" data-track="draft.edit-details" {...dis(busy||immutable,"in_caricamento")} onClick={()=>setEditingMeta(!editingMeta)}><ActionEdit className="action-symbol" aria-hidden="true" />Modifica bozza e vincoli</button>{draft.source==="ai"&&<button className="ux-button ux-button-primary" data-track="draft.generate" {...dis(busy||immutable,"in_caricamento")} onClick={()=>act("generate",{expected_revision:draft.revision})}>{generate.isPending?"Avvio generazione…":sessions.length?"Rigenera una proposta":"Genera una bozza"}</button>}</div>
- {editingMeta&&<DraftMetadata key={draft.revision} draft={draft} goals={goals.data?.goals.map(g=>({id:g.id,name:g.name}))??[]} busy={busy} onSave={patch} onCancel={()=>setEditingMeta(false)}/>}
- {draft.source==="ai"&&<details className="ux-disclosure"><summary>Contesto e indicazioni usati</summary><p className="ux-muted">Tutti i programmi attivi sono letti dal servizio. I vincoli obbligatori sono controllati anche senza AI.</p>{Object.entries(draft.inputs).filter(([,v])=>v!=null&&v!=="").map(([key,value])=><p className="program-details" key={key}>{({user_prompt:"Preferenze",start_date:"Inizio richiesto",sports:"Sport",available_days:"Giorni disponibili",max_daily_minutes:"Minuti al giorno",max_sessions_per_day:"Sedute al giorno"}as Record<string,string>)[key]??key}: {Array.isArray(value)?value.join(", "):String(value)}</p>)}<p className="ux-muted">Solo le date mostrate nell’anteprima hanno sedute dettagliate e verranno aggiunte al calendario.</p></details>}
- <h3 className="ux-section-title icon-heading"><CalendarIcon aria-hidden="true" />Sedute proposte</h3>{!sessions.length?<div className="ux-empty"><h3>{draft.source==="ai"?"Pronta per la generazione":"Controlla il contenuto importato"}</h3><p>{draft.source==="ai"?"Genera le sedute da rivedere. Il calendario attivo resta invariato.":"Correggi il file dalla modifica bozza, poi verifica il contenuto."}</p></div>:<><div className="draft-week-summaries">{[...weeks.entries()].sort(([a],[b])=>a.localeCompare(b)).map(([date,w])=><div key={date}><strong>Dal {formatFullDate(date)}</strong><span>{w.count} sedute · {Math.round(w.minutes)} min previsti</span><small>{[...w.sports].join(", ")}</small></div>)}</div><ol className="draft-session-list">{sessions.map((session,index)=><li key={`${index}-${session.id??session.date}`}><div><p className="program-details">{formatFullDate(session.date)} · {SPORTS[session.sport]??session.sport}{session.date<toDateKey(new Date())?" · Data passata":""}</p><strong>{session.title}</strong><p className="program-details">{Math.round(sessionDurationMinutes(session))} min previsti</p></div><button className="ux-button" data-track="draft.edit-session" {...dis(busy||immutable,"in_caricamento")} onClick={()=>setEditing(index)}><PencilIcon aria-hidden="true" /> Modifica</button>{editing===index&&<WorkoutEditor key={`${draft.revision}-${index}`} mode="draft" draftKey={`${draft.id}-${index}`} session={session} busy={busy} onCancel={()=>setEditing(null)} onSave={async updated=>(await patch({sessions:sessions.map((s,i)=>i===index?updated:s)})) ?? false}/>}</li>)}</ol></>}
- <section className="draft-validation" aria-label="Compatibilità e impatto"><h3 className="ux-section-title icon-heading"><CheckIcon aria-hidden="true" />Compatibilità con il calendario</h3><p className="ux-muted">La verifica considera tutti i programmi attivi e la disponibilità dichiarata. I filtri del calendario non disattivano un programma.</p>{validation?<><h4>{validation.status==="compatible"?"Compatibile con i vincoli verificati":validation.status==="conflict"?"Conflitto da risolvere":"Dati insufficienti per una verifica completa"}</h4>{validation.reviewed_on&&<p className="program-details">Verificato il {new Date(validation.reviewed_on).toLocaleString("it-IT")}</p>}<div className="draft-impact"><span><strong>{validation.impact.added.length}</strong>Aggiunte</span><span><strong>{validation.impact.removed.length}</strong>Rimozioni</span><span><strong>{validation.impact.preserved.length}</strong>Mantenute</span></div>{!!validation.conflicts?.length&&<div className="ux-error" role="alert"><strong>Prima di attivare</strong><ul>{validation.conflicts.map((c,i)=><li key={i}>{draftMessage(c)}</li>)}</ul></div>}{!!validation.warnings?.length&&<div className="ux-notice"><strong>Da controllare</strong><ul>{validation.warnings.map((w,i)=><li key={i}>{draftMessage(w)}</li>)}</ul></div>}{!!validation.missing_data?.length&&<div className="ux-notice"><strong>Informazioni mancanti</strong><ul>{validation.missing_data.map((m,i)=><li key={i}>{m}</li>)}</ul></div>}{validation.status==="insufficient_data"&&<label className="ux-check"><input type="checkbox" checked={acknowledge} onChange={e=>setAcknowledgedToken(e.target.checked?validation.token:null)} data-track="draft.acknowledge-limits"/>Ho letto quali dati mancano e quali controlli non sono stati completati.</label>}</>:<p className="ux-notice">Bozza non ancora verificata. Ripeti la verifica dopo ogni modifica.</p>}
- <div className="ux-actions"><button className="ux-button" data-track="draft.validate" {...dis(busy||immutable||!sessions.length,"in_caricamento")} onClick={()=>act("validate",{expected_revision:draft.revision})}>{validate.isPending?"Verifico…":"Verifica compatibilità"}</button><button className="ux-button ux-button-primary" data-track="draft.activate-preview" {...dis(busy||!eligible||immutable,busy?"in_caricamento":"revisione_necessaria")} onClick={()=>setConfirmActivate(true)}>{draft.mode==="new"?"Attiva programma":"Applica modifiche"}</button></div>
- {confirmActivate&&<div className="ux-notice" role="dialog" aria-modal="false" aria-labelledby="activate-title"><h4 id="activate-title">{draft.mode==="replace"?`Sostituire “${target?.name??"il programma selezionato"}”?`:draft.mode==="merge"?`Aggiungere a “${target?.name??"il programma selezionato"}”?`:`Attivare “${draft.name}”?`}</h4><p>{validation?.impact.added.length} sedute aggiunte, {validation?.impact.removed.length} rimosse, {validation?.impact.preserved.length} mantenute. Le attività svolte e le sedute protette vengono preservate. Dopo l’attivazione, l’invio a Garmin Connect parte automaticamente per le date da ieri ai prossimi 28 giorni.</p><div className="ux-actions"><button className="ux-button ux-button-primary" data-track="draft.activate-confirm" {...dis(busy||!eligible,"in_caricamento")} onClick={()=>act("activate",{expected_revision:draft.revision,validation_token:validation?.token,acknowledge_insufficient_data:acknowledge})}>{activate.isPending?"Attivo…":"Conferma attivazione"}</button><button className="ux-button" data-track="draft.activate-cancel" {...dis(busy,"in_caricamento")} onClick={()=>setConfirmActivate(false)}>Annulla</button></div></div>}</section>  <div className="ux-actions" style={{ marginTop: 24 }}>
-    <Link className="ux-button" href="/week/programs" data-track="draft.save-exit">Torna ai programmi</Link>
-    <button
-      className="ux-button"
-      style={{ color: "var(--danger)" }}
-      data-track="draft.delete"
-      {...dis(busy, "in_caricamento")}
-      onClick={() => setConfirmDelete(true)}
-    >
-      <TrashIcon aria-hidden="true" />
-      Elimina bozza
-    </button>
-  </div>
+import { capitalize, formatShortDate } from "@/lib/format";
+import { describeYamlProblems } from "@/lib/planYaml";
+import { draftFailure, useDraftMutation, useProgramDraft, useTrainingGoals } from "@/lib/programDrafts";
+import { useStoredForm } from "@/lib/storedForm";
+import type { ProgramDraft } from "@/lib/types";
+import { useScreenReady } from "@/lib/useScreenReady";
 
-  {confirmDelete && (
-    <div className="ux-notice" role="dialog" aria-modal="false" aria-labelledby="delete-draft-title" style={{ marginTop: 14 }}>
-      <h4 id="delete-draft-title">Eliminare la bozza “{draft.name}”?</h4>
-      <p>Questa bozza e le sue sedute proposte verranno eliminate definitivamente. Il calendario non verrà modificato.</p>
-      <div className="ux-actions">
-        <button
-          className="ux-button"
-          style={{ background: "var(--danger)", color: "var(--ink-inverse)" }}
-          {...dis(busy, "in_caricamento")}
-          onClick={async () => {
-            await delDraft.mutateAsync(draft.id);
-            router.push("/week/programs");
-          }}
-        >
-          {delDraft.isPending ? "Elimino…" : "Conferma eliminazione"}
-        </button>
-        <button className="ux-button" onClick={() => setConfirmDelete(false)}>Annulla</button>
-      </div>
-    </div>
-  )}
-</>;
+/** Editing a draft: name, goal, the file or the request, and each session. Activation
+ * happens in the preview, after a fresh check. */
+export default function EditDraftPage() {
+  return (
+    <Suspense fallback={null}>
+      <EditDraft />
+    </Suspense>
+  );
 }
-function DraftMetadata({draft,goals,busy,onSave,onCancel}:{draft:ProgramDraft;goals:Array<{id:string;name:string}>;busy:boolean;onSave:(f:Record<string,unknown>)=>void;onCancel:()=>void}){
- const[name,setName]=useState(draft.name),[goal,setGoal]=useState(draft.goal_id??""),[yaml,setYaml]=useState(draft.original_yaml??""),[prompt,setPrompt]=useState(String(draft.inputs.user_prompt??""));
- return <form className="program-card program-form" onSubmit={e=>{e.preventDefault();onSave({name:name.trim(),goal_id:goal||null,inputs:{...draft.inputs,user_prompt:prompt},...(draft.source==="import" && yaml !== (draft.original_yaml ?? "") ? {original_yaml:yaml}:{})});}}><label className="ux-field">Nome<input value={name} required onChange={e=>setName(e.target.value)}/></label><label className="ux-field">Obiettivo<select value={goal} onChange={e=>setGoal(e.target.value)}><option value="">Programma libero</option>{goals.map(g=><option key={g.id} value={g.id}>{g.name}</option>)}</select></label>{draft.source==="import"?<label className="ux-field">Contenuto YAML<textarea value={yaml} onChange={e=>setYaml(e.target.value)} rows={12}/></label>:<label className="ux-field">Preferenze<textarea value={prompt} onChange={e=>setPrompt(e.target.value)} rows={4}/></label>}<p className="ux-muted">Dopo una modifica alla disponibilità o alla bozza, esegui una nuova verifica.</p><Link className="ux-button" href="/week/programs?availability=1" data-track="draft.availability">Rivedi disponibilità</Link><div className="ux-actions"><button className="ux-button ux-button-primary" data-track="draft.save-metadata" {...dis(busy,"in_caricamento")}><ActionCheck className="action-symbol" aria-hidden="true" />Salva bozza</button><button type="button" className="ux-button" data-track="draft.cancel-metadata" onClick={onCancel} {...dis(busy,"in_caricamento")}>Annulla</button></div></form>;
+
+function EditDraft() {
+  const { id } = useParams<{ id: string }>();
+  const query = useProgramDraft(id);
+  useScreenReady(!query.isPending);
+  // The way in (onboarding, a goal) goes back with the draft to its preview.
+  const { search } = useAddEntry();
+  const preview = `/week/programs/drafts/${id}${search}`;
+  const draft = query.data;
+  if (query.isPending) {
+    return (
+      <div style={{ padding: 16, display: "grid", gap: 12 }} aria-busy="true">
+        <Skeleton height={44} />
+        <Skeleton height={220} radius={26} />
+      </div>
+    );
+  }
+  if (!draft || draft.status === "active" || draft.status === "generating") {
+    return (
+      <>
+        <ScreenHeader title="Modifica" back={preview} />
+        <ErrorState
+          title={draft ? "Ora non si può modificare" : "Non trovo la bozza"}
+          body={draft ? "La bozza è già attiva o la proposta è in preparazione." : "Controlla la connessione e riprova."}
+          actions={
+            <Button href={draft ? preview : "/week/programs"} data-track="draft-edit.leave">
+              {draft ? "Torna alla bozza" : "Programmi"}
+            </Button>
+          }
+        />
+      </>
+    );
+  }
+  return <DraftForm key={draft.id} draft={draft} preview={preview} reload={() => void query.refetch()} />;
+}
+
+function DraftForm({ draft, preview, reload }: { draft: ProgramDraft; preview: string; reload: () => void }) {
+  const router = useRouter();
+  const goals = useTrainingGoals();
+  const edit = useDraftMutation("edit");
+  const prompt0 = String(draft.inputs.user_prompt ?? "");
+  // A draft changed elsewhere brings new values only into the fields not touched here.
+  const form = useStoredForm(`bozza:${draft.id}`, { name: draft.name, goal: draft.goal_id ?? "", yaml: draft.original_yaml ?? "", prompt: prompt0 });
+  const { name, goal, yaml, prompt } = form.value;
+  const setName = (next: string) => form.set("name", next);
+  const setGoal = (next: string) => form.set("goal", next);
+  const setYaml = (next: string) => form.set("yaml", next);
+  const setPrompt = (next: string) => form.set("prompt", next);
+  const [overwriting, setOverwriting] = useState(false);
+  const [editing, setEditing] = useState<number | null>(null);
+  const [removing, setRemoving] = useState<number | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [leaving, setLeaving] = useState(false);
+
+  // Drafts written as a list of sessions (MCP) have no file to edit.
+  const hasYaml = draft.source === "import" && draft.original_yaml != null;
+  const yamlChanged = hasYaml && yaml !== draft.original_yaml;
+  const promptChanged = draft.source === "ai" && prompt !== prompt0;
+  const dirty = yamlChanged || promptChanged || name !== draft.name || goal !== (draft.goal_id ?? "");
+  const sessions = draft.sessions ?? [];
+  const failure = draftFailure(draft);
+  const problems = failure ? describeYamlProblems(failure.details, draft.original_yaml ?? "") : [];
+  const nameError = !name.trim() ? "Dai un nome alla bozza." : null;
+
+  useEffect(() => {
+    if (!dirty) return;
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault();
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [dirty]);
+
+  async function patch(fields: Record<string, unknown>): Promise<boolean> {
+    if (edit.isPending) return false;
+    setError(null);
+    setSaved(false);
+    try {
+      await edit.mutateAsync({ id: draft.id, body: { expected_revision: draft.revision, ...fields } });
+      setSaved(true);
+      setEditing(null);
+      return true;
+    } catch (e) {
+      if (e instanceof ApiError && e.status === 409) {
+        reload();
+        setError("La bozza è cambiata altrove: l'ho ricaricata tenendo ciò che hai scritto. Controlla e salva di nuovo.");
+      } else {
+        setError(e instanceof ApiError ? [e.message, ...e.details].join(" ") : "Non sono riuscito a salvare. Riprova.");
+      }
+      return false;
+    }
+  }
+
+  function save(confirmed = false) {
+    if (nameError) return;
+    // A new text replaces the sessions, including the ones retouched one by one.
+    if (yamlChanged && sessions.length > 0 && !confirmed) {
+      setOverwriting(true);
+      return;
+    }
+    setOverwriting(false);
+    void patch({
+      name: name.trim(),
+      goal_id: goal || null,
+      ...(promptChanged ? { inputs: { ...draft.inputs, user_prompt: prompt.trim() } } : {}),
+      ...(yamlChanged ? { original_yaml: yaml } : {}),
+    }).then((ok) => {
+      if (ok) form.reset(); // the server's spelling of what was just saved
+    });
+  }
+
+  return (
+    <div className={s.screen}>
+      <ScreenHeader title="Modifica la bozza" back onBack={() => (dirty ? setLeaving(true) : router.push(preview))} />
+      <div className={s.pad}>
+        <Field label="Nome" maxLength={200} value={name} onChange={(e) => setName(e.target.value)} error={nameError} />
+        {(goals.data?.goals.length ?? 0) > 0 && (
+          <>
+            <h2 className={s.lbl}>Obiettivo (facoltativo)</h2>
+            <ChipGroup label="Obiettivo, facoltativo" options={[{ value: "", label: "Nessuno" }, ...goals.data!.goals.map((g) => ({ value: g.id, label: g.name }))]} value={goal} onChange={setGoal} />
+          </>
+        )}
+        {hasYaml ? (
+          <div className="ui-fld">
+            <label className="ui-fld-label" htmlFor="draft-yaml">
+              Testo del file
+            </label>
+            <textarea id="draft-yaml" rows={12} spellCheck={false} autoCapitalize="off" autoCorrect="off" value={yaml} onChange={(e) => setYaml(e.target.value)} data-track="draft-edit.yaml" />
+            <span className="ui-fld-hint">Salvando un testo cambiato, le sedute vengono rilette da qui.</span>
+          </div>
+        ) : draft.source === "ai" ? (
+          <div className="ui-fld">
+            <label className="ui-fld-label" htmlFor="draft-prompt">
+              La tua richiesta
+            </label>
+            <textarea id="draft-prompt" rows={4} maxLength={4000} value={prompt} onChange={(e) => setPrompt(e.target.value)} data-track="draft-edit.prompt" />
+            {promptChanged && sessions.length > 0 && <span className="ui-fld-hint">Cambiando la richiesta, la proposta attuale viene tolta e va rigenerata.</span>}
+          </div>
+        ) : null}
+      </div>
+
+      {problems.length > 0 && (
+        <div className={s.alert} role="alert">
+          <ul className={s.problems}>
+            {problems.map((p, i) => (
+              <li key={i}>
+                {p.line && !p.text.includes("alla riga") ? <b>Riga {p.line}. </b> : null}
+                {p.text}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {error && (
+        <p className={s.alert} role="alert">
+          {error}
+        </p>
+      )}
+      {saved && !dirty && (
+        <p className={s.note} role="status">
+          Salvato.
+        </p>
+      )}
+      <div className="ui-cta">
+        <Button onClick={() => save()} busy={edit.isPending} busyLabel="Salvo…" disabled={!dirty || !!nameError} disabledReason="nessuna_modifica" data-track="draft-edit.save">
+          Salva
+        </Button>
+        <Button variant="secondary" onClick={() => (dirty ? setLeaving(true) : router.push(preview))} data-track="draft-edit.preview">
+          Torna all&apos;anteprima
+        </Button>
+      </div>
+
+      {sessions.length > 0 && (
+        <RowGroup label="Sedute">
+          {sessions.map((session, i) => (
+            <Row
+              key={`${session.date}-${i}`}
+              label={session.title}
+              sub={`${capitalize(formatShortDate(session.date))} · ${sportLabel(session.sport)}`}
+              onClick={() => setEditing(i)}
+              data-track="draft-edit.session"
+            />
+          ))}
+        </RowGroup>
+      )}
+      {editing !== null && sessions[editing] && (
+        <div className={s.pad}>
+          <WorkoutEditor
+            key={`${draft.revision}-${editing}`}
+            mode="draft"
+            draftKey={`${draft.id}-${editing}`}
+            session={sessions[editing]}
+            busy={edit.isPending}
+            onCancel={() => setEditing(null)}
+            onSave={(updated) => patch({ sessions: sessions.map((x, i) => (i === editing ? updated : x)) })}
+          />
+          {sessions.length > 1 && (
+            <Button variant="ghost" onClick={() => setRemoving(editing)} data-track="draft-edit.remove">
+              Togli questa seduta
+            </Button>
+          )}
+        </div>
+      )}
+
+      <Sheet open={removing !== null} onClose={() => setRemoving(null)} title="Togliere la seduta?" track="draft-remove">
+        <div className={s.col8}>
+          <p className={s.tiny}>Sparisce dalla bozza. Il calendario non cambia.</p>
+          <Button
+            busy={edit.isPending}
+            onClick={async () => {
+              const index = removing;
+              if (await patch({ sessions: sessions.filter((_, i) => i !== index) })) setRemoving(null);
+            }}
+            data-track="draft-remove.confirm"
+          >
+            Togli dalla bozza
+          </Button>
+          <Button variant="ghost" onClick={() => setRemoving(null)} data-track="draft-remove.cancel">
+            Annulla
+          </Button>
+        </div>
+      </Sheet>
+      <Sheet open={overwriting} onClose={() => setOverwriting(false)} title="Rileggere le sedute dal testo?" track="draft-overwrite">
+        <div className={s.col8}>
+          <p className={s.tiny}>Le sedute vengono rifatte dal testo: le modifiche fatte alle singole sedute vanno perse.</p>
+          <Button onClick={() => save(true)} data-track="draft-overwrite.confirm">
+            Salva e rileggi le sedute
+          </Button>
+          <Button variant="ghost" onClick={() => setOverwriting(false)} data-track="draft-overwrite.cancel">
+            Annulla
+          </Button>
+        </div>
+      </Sheet>
+      <Sheet open={leaving} onClose={() => setLeaving(false)} title="Uscire senza salvare?" track="draft-leave">
+        <div className={s.col8}>
+          <p className={s.tiny}>Le modifiche non salvate vanno perse.</p>
+          <Button onClick={() => router.push(preview)} data-track="draft-leave.confirm">
+            Esci senza salvare
+          </Button>
+          <Button variant="ghost" onClick={() => setLeaving(false)} data-track="draft-leave.stay">
+            Continua a modificare
+          </Button>
+        </div>
+      </Sheet>
+    </div>
+  );
 }

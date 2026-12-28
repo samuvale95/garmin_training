@@ -1,5 +1,7 @@
 "use client";
 
+import { formatDistanceNumber } from "@/lib/format";
+import { useDisplayUnits } from "@/lib/settings";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { motion, useDragControls } from "framer-motion";
@@ -62,7 +64,9 @@ const STATUS_TEXT: Partial<Record<DayStatus, string>> = { fatta: "Fatta", saltat
 export function PianoView(props: PianoViewProps) {
   const { sub, range, kmDone, kmPlanned, sessionsDone, sessionsTotal, days, direction, pageKey, onPrev, onNext, onToday, onMove, canDrop, hint, error, empty, footer } = props;
   const pct = kmPlanned > 0 ? Math.round((kmDone / kmPlanned) * 100) : 0;
-  const fmt = (n: number) => Math.round(n).toLocaleString("it-IT");
+  // Totals come in kilometres; they are shown in the chosen unit.
+  const units = useDisplayUnits();
+  const fmt = (n: number) => formatDistanceNumber(n, units, 0);
 
   // Drag: each day group registers its element; the carried row's pointer is tested
   // against them (a plain "move to this day" gesture, no reordering within a day).
@@ -161,13 +165,13 @@ export function PianoView(props: PianoViewProps) {
             <div className={s.weekCard}>
               <div className={s.weekMain}>
                 <div className={s.km}>
-                  {fmt(kmDone)} <small>/ {fmt(kmPlanned)} km</small>
+                  {fmt(kmDone)} <small>/ {fmt(kmPlanned)} {units}</small>
                 </div>
                 <div className={s.tiny}>
                   {sessionsDone} di {sessionsTotal} {sessionsTotal === 1 ? "seduta fatta" : "sedute fatte"}
                 </div>
               </div>
-              <Ring pct={pct} sub="% km" label={`${pct}% dei km della settimana`} />
+              <Ring pct={pct} sub={`% ${units}`} label={`${pct}% della distanza della settimana`} />
             </div>
             {onToday && (
               <button type="button" className="ui-btn" data-variant="ghost" onClick={onToday} data-track="week.today">

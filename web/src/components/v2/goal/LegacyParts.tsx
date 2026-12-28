@@ -1,8 +1,10 @@
 "use client";
 
 import { Button, Card, Chip, Field, Tag } from "@/components/v2";
-import { countdownLabel, distanceLabel, formatPaceSecPerKm, formatTargetTime, targetPaceSecPerKm } from "@/lib/raceGoal";
-import { formatFullDate } from "@/lib/format";
+import { countdownLabel, distanceLabel, formatTargetTime, targetPaceSecPerKm } from "@/lib/raceGoal";
+import { formatFullDate, formatPaceValue } from "@/lib/format";
+import { useDisplayUnits } from "@/lib/settings";
+import { useTodayKey } from "@/lib/today";
 import type { RaceGoal } from "@/lib/types";
 import s from "./goal.module.css";
 
@@ -16,6 +18,8 @@ export const PRESET_DISTANCES: { label: string; km: number }[] = [
 
 export function GoalSummary({ goal, onEdit }: { goal: RaceGoal; onEdit: () => void }) {
   const pace = targetPaceSecPerKm(goal);
+  const units = useDisplayUnits();
+  useTodayKey(); // the countdown follows midnight
   return (
     <>
       <Card>
@@ -23,15 +27,15 @@ export function GoalSummary({ goal, onEdit }: { goal: RaceGoal; onEdit: () => vo
           <span className="t-lbl">{goal.phase === "gara passata" ? "gara corsa" : "obiettivo"}</span>
           {goal.phase && goal.phase !== "gara passata" && <Tag tone="brand">{goal.phase}</Tag>}
         </div>
-        <h2 className={s.title} style={{ marginTop: 8 }}>{goal.name?.trim() || distanceLabel(goal.distance_km)}</h2>
+        <h2 className={s.title} style={{ marginTop: 8 }}>{goal.name?.trim() || distanceLabel(goal.distance_km, units)}</h2>
         <p className={s.small}>{formatFullDate(goal.race_date)}</p>
         <p className={s.countdown}>{countdownLabel(goal)}</p>
         <div className={s.chips}>
-          <Tag>{distanceLabel(goal.distance_km)}</Tag>
+          <Tag>{distanceLabel(goal.distance_km, units)}</Tag>
           {goal.target_time_seconds != null ? (
             <>
               <Tag>obiettivo {formatTargetTime(goal.target_time_seconds)}</Tag>
-              {pace != null && <Tag>{formatPaceSecPerKm(pace)}/km</Tag>}
+              {pace != null && <Tag>{formatPaceValue(pace, units)}</Tag>}
             </>
           ) : (
             <Tag>senza tempo obiettivo</Tag>

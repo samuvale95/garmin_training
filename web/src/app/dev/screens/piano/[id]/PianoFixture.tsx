@@ -4,12 +4,13 @@ import { useState } from "react";
 import { PianoView, type WeekDay } from "@/components/v2/piano/WeekScreen";
 import { DayDetailView, MissedView, MoveSheet } from "@/components/v2/piano/DayScreens";
 import { ImportView, NewProgramView, ProgramsView, SingleView } from "@/components/v2/piano/ProgramScreens";
-import { DraftView, GenerationStage, GoalStep, PrefStep, SummaryStep, TimeStep } from "@/components/v2/piano/CreateScreens";
+import { DraftPreviewView } from "@/components/v2/piano/DraftPreview";
+import { GenerationStage, GoalStep, PrefStep, SummaryStep, TimeStep } from "@/components/v2/piano/CreateScreens";
 import { DeletionsView, DiffView, PushOkView, PushStage, RateLimitView } from "@/components/v2/piano/WatchScreens";
 import { defaultCreateState, racePhases, type CreateState } from "@/components/v2/piano/createPlan";
 import { finalPace, sessionSegments } from "@/components/v2/piano/sessionInfo";
 import { useScreenReady } from "@/lib/useScreenReady";
-import type { TrainingSession, ZoneBoundary } from "@/lib/types";
+import type { ProgramDraft, TrainingSession, ZoneBoundary } from "@/lib/types";
 
 const noop = () => {};
 
@@ -48,6 +49,18 @@ const DAYS: WeekDay[] = [
 
 const STATE: CreateState = { ...defaultCreateState(new Date("2026-12-11T12:00:00")), date: "2027-06-14", target: "preciso", time: "44:59", likes: ["Ripetute", "Progressivi", "Lunghi lenti"], extra: ["Forza 1 volta"], avoid: ["Doppie sedute"] };
 const CREDIT = { left: 1, limit: 1, when: "a dicembre", exhaustedLabel: null };
+
+const DRAFT: ProgramDraft = {
+  id: "bozza",
+  name: "10 km in 44:59",
+  source: "ai",
+  mode: "new",
+  status: "draft",
+  revision: 1,
+  inputs: {},
+  sessions: [PROG, { ...PROG, date: "2026-05-22" }],
+  validation: null,
+} as ProgramDraft;
 
 function Fixture({ id }: { id: string }) {
   const [state, setState] = useState(STATE);
@@ -95,11 +108,11 @@ function Fixture({ id }: { id: string }) {
         />
       );
     case "nuovo":
-      return <NewProgramView credit={CREDIT} />;
-    case "nuovo_finito":
-      return <NewProgramView credit={{ left: 0, limit: 1, when: "torna il 1° gennaio", exhaustedLabel: "Torna disponibile il 1° gennaio" }} />;
+      return <NewProgramView />;
     case "importa":
-      return <ImportView file={{ name: "piano_primavera.yaml", summary: "12 settimane trovate, 46 sedute" }} parsing={false} saving={false} error={null} onFile={noop} onCreate={noop} />;
+      return <ImportView back="#" file={{ name: "piano_primavera.yaml", yaml: "sessions: []" }} parsing={false} saving={false} sessions={[PROG]} problems={[]} error={null} onFile={noop} onText={noop} onSample={noop} onCreate={noop} />;
+    case "importa_errori":
+      return <ImportView back="#" file={{ name: "piano.yaml", yaml: "sessions:\n  - date: ieri" }} parsing={false} saving={false} sessions={null} problems={[{ line: 2, text: "La data non è valida." }]} error={null} onFile={noop} onText={noop} onSample={noop} onCreate={noop} />;
     case "singolo":
       return <SingleView whenOptions={[{ value: "2026-12-11", label: "Oggi" }, { value: "2026-12-12", label: "Domani" }, { value: "2026-12-13", label: "Domenica" }]} zones={ZONES} saving={false} error={null} onSend={noop} />;
     case "crea_obiettivo":
@@ -120,20 +133,19 @@ function Fixture({ id }: { id: string }) {
       return <GenerationStage step={1} done={false} onLeave={noop} />;
     case "bozza":
       return (
-        <DraftView
-          name="10 km in 44:59"
-          volume={{ values: [120, 135, 150, 115, 160, 175, 150, 185, 160, 110], axis: ["S1", "S5", "S10"], label: "Minuti a settimana fino all'obiettivo" }}
-          conflicts={["Settimana 3: due sedute dure in giorni di fila (martedì e mercoledì)."]}
-          warnings={[]}
-          weeks={[
-            { label: "Settimana 1", value: "4 sedute, 24 km" },
-            { label: "Settimana 2", value: "4 sedute, 28 km" },
-            { label: "Settimana 3", value: "4 sedute, 31 km" },
-          ]}
+        <DraftPreviewView
+          draft={DRAFT}
+          back="#"
+          targetName={null}
+          checking={false}
+          review={{ token: "x", status: "conflict", conflicts: ["Due sedute dure in giorni di fila (martedì e mercoledì)."], warnings: [], missing_data: [], impact: { added: [PROG], removed: [], preserved: [], programs: [] } }}
+          acknowledged={false}
+          onAcknowledge={noop}
           error={null}
-          busy={false}
-          canActivate
+          notice={null}
+          activating={false}
           editHref="#"
+          onCheck={noop}
           onActivate={noop}
           onDelete={noop}
         />

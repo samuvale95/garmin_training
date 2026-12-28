@@ -74,10 +74,9 @@ export interface RaceGoal {
   elevation_gain_m?: number | null;
   name: string | null;
   target_time_seconds: number | null;
-  // Both derived from `race_date` server-side, so they are absent for the moment
-  // between setting a goal in the app and the server answering (see `useSetRaceGoal`).
-  // The countdown is recomputed locally anyway (`raceGoal.ts`); the phase label is the
-  // one thing that waits, and every screen renders without it.
+  // Both derived from `race_date` server-side, so a goal built in the client has
+  // neither. The countdown is recomputed locally anyway (`raceGoal.ts`), and every
+  // screen renders without the phase label.
   phase?: "base" | "costruzione" | "picco" | "scarico" | "gara passata";
   days_to_race?: number;
 }
@@ -88,6 +87,8 @@ export interface TrainingSession {
   title: string;
   description?: string | null;
   steps: SessionStep[];
+  /** The stored steps could not be read: `steps` is empty and this says so. */
+  warning?: string | null;
   /** Set on sessions stored in the plan; absent on a session parsed from a file or
    * proposed by `/coach/plan` before it is added. */
   id?: string;
@@ -126,6 +127,16 @@ export interface ScheduledWorkout {
   date: string;
   sport: string;
   title: string;
+  /** Set on the calendar entry Passo holds for one of the user's sessions. */
+  passo_session_id?: string | null;
+}
+
+/** What a Garmin calendar action did to a Passo session: the database changed first;
+ * `garmin_pending` says Garmin has yet to confirm, and `warning` what to say about it. */
+export interface PassoOutcome {
+  passo_session_id?: string | null;
+  garmin_pending?: boolean;
+  warning?: string | null;
 }
 
 export interface CompletedActivity {
@@ -150,13 +161,15 @@ export interface PlanDiff {
   extra_on_garmin: ScheduledWorkout[];
   changed: ChangedSession[];
   content_checked: boolean;
+  /** Workouts Passo sent to the watch whose session is gone from the database. */
+  to_remove: ScheduledWorkout[];
 }
 
 export interface SyncItemResult {
   date: string;
   sport: string;
   title: string;
-  kind: "create" | "replace";
+  kind: "create" | "replace" | "remove";
   status: "pending" | "ok" | "failed";
   error?: string | null;
 }
@@ -169,7 +182,7 @@ export interface SyncJobStatus {
   cancel_requested: boolean;
   items: SyncItemResult[];
   failure?: string | null;
-  failure_category?: "auth_failed" | "rate_limited" | null;
+  failure_category?: "auth_failed" | "rate_limited" | "integration_unavailable" | "read_only" | "sync_running" | "server_error" | null;
 }
 
 export interface GarminStatus {
@@ -178,6 +191,8 @@ export interface GarminStatus {
   retry_after_seconds: number;
   reason?: string | null;
   session_expires_in_days: number | null;
+  needs_reconnect?: boolean;
+  last_push_at?: string | null;
 }
 
 export interface DeviceInfo {
@@ -185,13 +200,13 @@ export interface DeviceInfo {
   last_synced_at: string | null;
 }
 
-export interface DeleteResult {
+export interface DeleteResult extends PassoOutcome {
   workout: ScheduledWorkout;
   success: boolean;
   error?: string | null;
 }
 
-export interface RescheduleResult {
+export interface RescheduleResult extends PassoOutcome {
   workout: ScheduledWorkout;
   success: boolean;
   error?: string | null;
@@ -234,6 +249,7 @@ export interface BiometricNorm {
 
 export interface BodySnapshot {
   date: string;
+  garmin_connected?: boolean;
   has_overnight_data: boolean;
   readiness_score: number | null;
   /** Already decoded into Italian by `garmin_labels.py` -- Garmin sends a lookup key
@@ -559,6 +575,7 @@ export interface DayAlternative {
  * a blank, not a verdict. */
 export interface DayVerdict {
   date: string;
+  garmin_connected?: boolean;
   state: "pronto" | "cauto" | "scarico" | "sconosciuto";
   headline: string;
   signals: DaySignal[];
@@ -584,6 +601,10 @@ export interface ConflictAssessment {
 
 export interface StravaStatus {
   connected: boolean;
+  needs_reconnect?: boolean;
+  /** Strava only: last successful read, ISO 8601 UTC. */
+  last_sync_at?: string | null;
+  last_push_at?: string | null;
 }
 
 /** Name + avatar of a connected account, from /strava/athlete or /garmin/profile.
@@ -596,6 +617,8 @@ export interface AthleteProfile {
 export interface StravaActivityMatch {
   matched: boolean;
   activity_id?: number | null;
+  /** Sport family of the session it was looked up for. */
+  family?: string | null;
   title?: string | null;
   distance_km?: number | null;
   duration_min?: number | null;
@@ -964,8 +987,20 @@ export interface NutritionConfig {
   photo_upload_enabled: boolean;
 }
 
+export interface ExternalWorkout {
+  workout_id: number;
+  title: string;
+  date: string;
+  /** The entry is also a Passo session: confirming changes the plan too. */
+  passo_session_id?: string;
+  /** False for a workout Passo created; absent when every entry listed is the user's own. */
+  external?: boolean;
+}
+
 export interface ApiErrorBody {
-  category: "validation_failed" | "auth_failed" | "rate_limited" | "mfa_required" | "server_error";
+  code?: string;
+  workouts?: ExternalWorkout[];
+  category: "validation_failed" | "auth_failed" | "rate_limited" | "mfa_required" | "server_error" | "integration_unavailable" | "strava_not_connected" | "read_only" | "sync_running" | "external_workout" | "passo_session";
   message: string;
   details: string[];
   retry_after_seconds?: number | null;
@@ -1073,6 +1108,7 @@ export interface WeekSummary {
   /** null without a plan for the week: "no plan" is not "zero of zero". */
   planned_days_trained: number | null;
   planned_days: number;
+  planned_sessions_done: number;
   done_sessions: number;
   done_minutes: number;
   days_trained: number;
@@ -1134,6 +1170,12 @@ export interface Adaptation {
   source: string | null;
 }
 
+export interface AdaptationResponse {
+  adaptation: Adaptation | null;
+  /** The calendar is about to run out and the next weeks are not written. */
+  notice?: string | null;
+}
+
 // ---- nutrition compliance -----------------------------------------------------------------
 
 export interface ComplianceLine {
@@ -1167,6 +1209,10 @@ export interface StoredActivity {
   distance_km: number | null;
   kcal: number;
   source: "garmin" | "strava" | "stima" | "manual";
+  rpe?: number | null;
+  notes?: string | null;
+  /** The planned session this activity ticks off, as the server decided it. */
+  plan_session_id?: string | null;
 }
 
 export interface ManualActivityIn {
@@ -1406,6 +1452,10 @@ export interface AthleteDataInput {
   experience?: AthleteExperience | null;
   runs_per_week?: number | null;
   injuries?: AthleteInjury[];
+  weekly_minutes?: number | null;
+  recent_distance_km?: number | null;
+  recent_seconds?: number | null;
+  recent_date?: string | null;
 }
 
 export interface AthleteData {
@@ -1416,6 +1466,10 @@ export interface AthleteData {
   experience: AthleteExperience | null;
   runs_per_week: number | null;
   injuries: AthleteInjury[];
+  weekly_minutes: number | null;
+  recent_distance_km: number | null;
+  recent_seconds: number | null;
+  recent_date: string | null;
   updated_at: string | null;
 }
 
@@ -1443,6 +1497,8 @@ export interface UserSettings {
   language: "it";
   haptics: boolean;
   notifications: NotificationSettings;
+  /** The name typed by the user; null falls back to the connected account's one. */
+  display_name?: string | null;
 }
 
 /** `PATCH /settings` body: only what changes; `notifications` merges per key. */
@@ -1452,6 +1508,7 @@ export interface UserSettingsPatch {
   language?: "it";
   haptics?: boolean;
   notifications?: Partial<NotificationSettings>;
+  display_name?: string | null;
 }
 
 export type RecordDistance = "5k" | "10k" | "half" | "marathon";
@@ -1509,4 +1566,148 @@ export interface DeleteAccountResult {
   deleted: boolean;
   rows_deleted: number;
   tables: string[];
+}
+
+// ---- database-first: plan, drafts, review, availability, MCP tokens, zones, export ------
+// Mirrors docs/DB_FIRST_SPEC.md. Shared by onboarding/Piano (package D) and settings (E).
+
+/** `GET /plan` → `{plan: ServerPlan | null}`. The database is the only source. */
+export interface ServerPlan {
+  id?: string;
+  name?: string;
+  sports?: string[];
+  is_active?: boolean;
+  yaml_text?: string | null;
+  sessions: TrainingSession[];
+  filename?: string | null;
+  imported_at?: string | null;
+  goal?: RaceGoal | null;
+}
+
+export type DraftStatus = "draft" | "generating" | "ready" | "failed" | "active";
+export type DraftSource = "ai" | "import";
+export type DraftKind = "session" | "program";
+/** Where the draft came from: a file in the app, an assistant over MCP, the in-app AI. */
+export type DraftChannel = "yaml" | "mcp" | "ai";
+export type DraftMode = "new" | "merge" | "replace";
+
+export type ReviewIssue = { code: string; message: string; date?: string };
+
+/** The `Review` of a draft (`POST /plan/drafts/{id}/validate`) or of a program activation. */
+export interface DraftValidation {
+  token: string;
+  status: "compatible" | "conflict" | "insufficient_data";
+  reviewed_on?: string;
+  context_revision?: number;
+  conflicts: Array<string | ReviewIssue>;
+  warnings: Array<string | ReviewIssue>;
+  missing_data: string[];
+  /** Limits of the check itself: informational, nothing to accept. */
+  notes?: string[];
+  /** What `acknowledge_insufficient_data` accepts; empty when there is nothing to confirm. */
+  confirmations?: ReviewIssue[];
+  impact: {
+    added: TrainingSession[];
+    removed: TrainingSession[];
+    preserved: TrainingSession[];
+    programs: Array<{ id: string; name: string; is_active: boolean }>;
+  };
+}
+
+export interface ProgramDraft {
+  id: string;
+  revision: number;
+  status: DraftStatus;
+  name: string;
+  source: DraftSource;
+  kind?: DraftKind;
+  channel?: DraftChannel;
+  mode: DraftMode;
+  target_plan_id?: string | null;
+  goal_id?: string | null;
+  inputs: Record<string, unknown>;
+  original_yaml?: string | null;
+  sessions: TrainingSession[];
+  skeleton?: unknown;
+  validation?: DraftValidation | null;
+  result?: { plan_id: string } | null;
+  error?: string | { message: string; details?: unknown[] } | null;
+  generation_result?: { source: string; start: string; end: string; fallback_reason: string | null } | null;
+  created_at?: string;
+  updated_at?: string;
+}
+
+/** `POST /plan/drafts`. An import carries `original_yaml` or `sessions`, never both. */
+export interface DraftInput {
+  name: string;
+  source: DraftSource;
+  kind?: DraftKind;
+  mode?: DraftMode;
+  target_plan_id?: string | null;
+  goal_id?: string | null;
+  inputs?: Record<string, unknown>;
+  original_yaml?: string | null;
+  sessions?: TrainingSession[];
+  /** Makes a retried request return the draft already created. */
+  request_id?: string;
+}
+
+export interface ActivationReceipt {
+  draft_id: string;
+  plan_id: string;
+  sessions_count: number;
+  status: "active";
+}
+
+/** `GET/PUT /plan/constraints`. Days are 0 = Monday. */
+export interface Availability {
+  revision: number;
+  available_days: number[] | null;
+  max_daily_minutes: number | null;
+  max_sessions_per_day: number | null;
+  /** Minutes on weekdays and weekends, and the day of the long run (0 = Monday). */
+  weekday_minutes?: number | null;
+  weekend_minutes?: number | null;
+  long_run_day?: number | null;
+}
+
+export type McpScope = "read" | "write" | "activate";
+
+export interface McpTokenMeta {
+  id: string;
+  label: string;
+  scopes: McpScope[];
+  created_at: string;
+  expires_at: string | null;
+  last_used_at: string | null;
+  revoked_at: string | null;
+}
+
+/** The only answer that ever carries the plaintext token: keep it in component state. */
+export interface McpTokenCreated extends McpTokenMeta {
+  token: string;
+  mcp_url: string;
+}
+
+export interface ZoneSetting {
+  mode: "manual" | "auto";
+  bounds: number[] | null;
+}
+
+export interface ZoneSettings {
+  hr: ZoneSetting;
+  pace: ZoneSetting;
+}
+
+/** `null` puts that family back to automatic; an omitted key is left alone. */
+export interface ZoneSettingsPatch {
+  hr_upper_bpm?: number[] | null;
+  pace_upper_sec_per_km?: number[] | null;
+}
+
+export interface AccountExport {
+  schema_version: 1;
+  exported_at: string;
+  profile: { user_id: string; email: string | null };
+  data: Record<string, unknown>;
 }

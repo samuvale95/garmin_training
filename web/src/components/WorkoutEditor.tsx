@@ -1,4 +1,6 @@
 "use client";
+import { ConfirmStrip } from "@/components/ConfirmStrip";
+import { ModalDialog } from "@/components/ModalDialog";
 import { ProgramIcon, PlusIcon, LightningIcon } from "@/components/Icons";
 import { PencilIcon as ScreenSymbol } from "@/components/Icons";
 
@@ -7,16 +9,22 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Reorder } from "framer-motion";
 import { PrimaryButton } from "@/components/motion/primitives";
+import { ChipGroup } from "@/components/v2";
 import { useMountOnce } from "@/lib/motion";
 import { evaluateSessionSchedule } from "@/lib/moveWarnings";
-import { findPlanSession, useSavePlanSession, useIsRewritten, useApplyDeletion, useInvalidateCalendarData, usePlanQuery, useRemoveSession, useStartSync, useSyncJobStatus, useWorkoutsForDate } from "@/lib/queries";
+import { findPlanSession, useSavePlanSession, useIsRewritten, usePlanListQuery, usePlanQuery, useRemoveSession } from "@/lib/queries";
+import { useOnboarding } from "@/components/v2/onboarding/onboardingStore";
 import { safeReturnHref, withReturnTo } from "@/lib/navigation";
 import { ApiError } from "@/lib/apiClient";
-import { normalizeTitle, sessionDurationMinutes, parseDateKey, shiftDateKey, toDateKey } from "@/lib/sessionVisuals";
-import { capitalize, formatFullDate, formatPaceMinSec, formatShortDate, formatPaceRange, parsePaceMinSec, stepTypeHint, stepTypeLabel } from "@/lib/format";
+import { isPlanLimitsConfirmation, describeError, type ErrorAdvice } from "@/lib/errorText";
+import { ErrorNotice } from "@/components/ErrorNotice";
+import { sessionDurationMinutes, parseDateKey, shiftDateKey } from "@/lib/sessionVisuals";
+import { capitalize, formatFullDate, formatPaceMinSec, formatShortDate, formatPaceRange, formatDistanceInput, formatDistanceValue, toKilometers, parsePaceMinSec, stepTypeHint, stepTypeLabel } from "@/lib/format";
 import { isRepeatBlock } from "@/lib/types";
+import { useDisplayUnits, type DisplayUnits } from "@/lib/settings";
 import { parseTargetRange, stripEditableSteps, validPoolLength } from "@/lib/workoutEditorSteps";
-import type { MoveWarning, ScheduledWorkout, SessionStep, Sport, Step, StepType, TrainingSession } from "@/lib/types";
+import type { MoveWarning, SessionStep, Sport, Step, StepType, TrainingSession } from "@/lib/types";
+import { currentDayKey } from "@/lib/today";
 
 const SPORT_CHIPS: { value: Sport; label: string }[] = [
   { value: "running", label: "Corsa" },
@@ -135,9 +143,9 @@ function toEditable(items: SessionStep[]): EditableItem[] {
   );
 }
 
-function stepSummary(step: Step): string {
-  const duration = step.duration_type === "distance" ? `${step.duration_value} km` : step.duration_type === "reps" ? `${step.duration_value} rip` : `${step.duration_value} min`;
-  const pace = step.target_pace ? ` · ${formatPaceRange(step.target_pace)}/km` : "";
+function stepSummary(step: Step, units: DisplayUnits): string {
+  const duration = step.duration_type === "distance" ? formatDistanceValue(step.duration_value, units) : step.duration_type === "reps" ? `${step.duration_value} rip` : `${step.duration_value} min`;
+  const pace = step.target_pace ? ` · ${formatPaceRange(step.target_pace, units)}/${units}` : "";
   const note = step.note ? ` · ${step.note}` : "";
   return `${duration}${pace}${note}`;
 }
@@ -164,67 +172,49 @@ function blankStep(type: StepType): EditableStep {
   return { _id: newStepId(), type, duration_type: "distance", duration_value: 1 };
 }
 
-/** The three things this form can be editing.
- *
- * `edit` is a session of the *local plan*, which may or may not also exist on the Garmin
- * calendar (found by (date, title) below). `garmin` is the opposite case: a workout that
- * only ever existed on the calendar -- opened from `/workout/[id]`, with no plan behind
- * it -- whose identity is already known, and whose contents Garmin itself supplied. The
- * local plan is left untouched in that mode: this workout is not part of it. */
+/** What this form can be editing: a new session, one of the plan, or one inside a draft.
+ * A workout that exists only on the watch calendar is first copied into Passo (see
+ * `workout/[id]`), then edited like any other session. */
 type WorkoutEditorProps =
   | { mode: "create" }
   | { mode: "edit"; sessionId: string }
-  | { mode: "garmin"; workout: ScheduledWorkout; session: TrainingSession }
   | { mode: "draft"; session: TrainingSession; draftKey: string; busy: boolean; onSave: (session: TrainingSession) => Promise<boolean>; onCancel: () => void };
+
+/** What answers «Salva» (a confirmation, a warning, an error) sits above the sticky save
+ * bar, often below the fold: bring it into view and give it the focus when it appears. */
+function revealNotice(node: HTMLDivElement | null): void {
+  node?.scrollIntoView({ block: "center" });
+  node?.focus({ preventScroll: true });
+}
 
 export function WorkoutEditor(props: WorkoutEditorProps) {
   const { mode } = props;
   const sessionParam = props.mode === "edit" ? props.sessionId : null;
-  const garminWorkout = props.mode === "garmin" ? props.workout : null;
-  const garminSession = props.mode === "garmin" ? props.session : null;
 
   const router = useRouter();
   const searchParams = useSearchParams();
   const returnTo = safeReturnHref(searchParams.get("from"), "/week");
-  useMountOnce(
-    mode === "edit"
-      ? `session-edit-${sessionParam}`
-      : mode === "garmin"
-        ? `workout-edit-${garminWorkout!.scheduled_workout_id}`
-        : "session-new"
-  );
+  const fromOnboarding = mode === "create" && searchParams.get("from") === "onboarding";
+  useMountOnce(mode === "edit" ? `session-edit-${sessionParam}` : "session-new");
   // No `useRequirePlan()` here, deliberately: create mode must work with no plan at
   // all (the whole point of "+" from Settimana is to start one from scratch) --
   // `addSession` below lazily creates an empty plan the first time it's called.
   const { data: plan } = usePlanQuery(mode !== "draft");
   const savePlanSession = useSavePlanSession();
   const removeSession = useRemoveSession();
-  const invalidateCalendar = useInvalidateCalendarData();
+  const planList = usePlanListQuery();
+  const activePrograms = mode === "create" ? (planList.data?.plans ?? []).filter((p) => p.is_active) : [];
   const { isRewritten, until: rewriteUntil } = useIsRewritten();
 
   const existing =
-    mode === "edit" ? (sessionParam != null ? findPlanSession(plan, sessionParam) : null) : props.mode === "draft" ? props.session : garminSession;
+    mode === "edit" ? (sessionParam != null ? findPlanSession(plan, sessionParam) : null) : props.mode === "draft" ? props.session : null;
   // The id to write to; an old numeric URL resolves to the session's real id here.
   const sessionId = existing?.id ?? sessionParam;
-  // Captured once, at mount: the (date, title) Garmin actually knows this session by,
-  // so editing the title/date in this form doesn't break the calendar lookup below.
-  // Only needed in `edit` mode -- in `garmin` mode the calendar entry is handed in.
-  const [originalKey] = useState(() =>
-    mode === "edit" && existing ? { date: existing.date, title: existing.title } : null
-  );
-  /** The day this workout is scheduled on *now*, before anything typed in this form --
-   * null in create mode, where there is nothing to move.
-   *
-   * Editing the day is a move, not a content edit: Garmin schedules a workout on a date,
-   * so saving a different one has to delete the old calendar entry and re-schedule it
-   * (`GarminSync.replace_session`), which is exactly what the `changed` branch of
-   * `handleSave` already asks for. Nothing extra is needed on the wire -- only that the
-   * identity below keeps pointing at the *old* day while the form holds the new one. */
-  const originalDate = mode === "garmin" ? garminWorkout!.date : originalKey?.date ?? null;
+  const [originalDate] = useState(() => mode === "edit" ? existing?.date ?? null : null);
 
-  const editorStorageKey = `passo-editor:${mode}:${sessionParam ?? garminWorkout?.scheduled_workout_id ?? (props.mode === "draft" ? props.draftKey : "new")}`;
+  const editorStorageKey = `passo-editor:${mode}:${sessionParam ?? (props.mode === "draft" ? props.draftKey : "new")}`;
   const [restored] = useState(() => { try { return typeof window !== "undefined" ? JSON.parse(sessionStorage.getItem(editorStorageKey) ?? "null") as { date: string; sport: Sport; priority: "key"|"normal"|"optional"; title: string; description: string; steps: EditableItem[]; poolLength?: string } | null : null; } catch { return null; } });
-  const [date, setDate] = useState(restored?.date ?? existing?.date ?? (parseDateKey(searchParams.get("date") ?? "") ? searchParams.get("date")! : toDateKey(new Date())));
+  const [date, setDate] = useState(restored?.date ?? existing?.date ?? (parseDateKey(searchParams.get("date") ?? "") ? searchParams.get("date")! : currentDayKey()));
   const [sport, setSport] = useState<Sport>(restored?.sport ?? (existing?.sport as Sport) ?? "running");
   const [priority, setPriority] = useState<"key" | "normal" | "optional">(() => restored?.priority ?? (existing?.priority === "key" ? "key" : existing?.priority === "optional" ? "optional" : "normal"));
   const [title, setTitle] = useState(restored?.title ?? existing?.title ?? "");
@@ -235,76 +225,16 @@ export function WorkoutEditor(props: WorkoutEditorProps) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [confirmLeave, setConfirmLeave] = useState(false);
   const [pendingLeaveHref, setPendingLeaveHref] = useState<string | null>(null);
-  const [saveError, setSaveError] = useState<string | null>(null);
+  const [saveError, setSaveError] = useState<ErrorAdvice | string | null>(null);
   const [scheduleWarning, setScheduleWarning] = useState<MoveWarning | null>(null);
   const [isCheckingSchedule, setIsCheckingSchedule] = useState(false);
-  const [jobId, setJobId] = useState<string | null>(null);
+  const [planId, setPlanId] = useState<string | null>(null);
+  const [needsAck, setNeedsAck] = useState<string[] | null>(null);
+  const [attempted, setAttempted] = useState(false);
+  const submitting = useRef(false);
 
   /** Where "×"/"Annulla" go back to: the screen this editor was opened from. */
-  const originHref =
-    mode === "edit"
-      ? withReturnTo(`/session/${sessionId}`, returnTo)
-      : mode === "garmin"
-        ? withReturnTo(`/workout/${garminWorkout!.scheduled_workout_id}?date=${garminWorkout!.date}`, returnTo)
-        : returnTo;
-  /** Where a *successful* save lands. Not `originHref` in `garmin` mode: a replace on
-   * Garmin is a delete plus a create (see `GarminSync.replace_session`), so the id in
-   * that route no longer exists once the job is done.
-   *
-   * The day travels along, because it may not be the day we came from: a workout moved
-   * to another week would otherwise land on *this* week, where it is now correctly
-   * absent -- indistinguishable, on screen, from having deleted it. */
-  const successHref = mode === "edit" ? originHref : `/week?date=${date}`;
-
-  // Read out of the cached week the editor was opened from, so this lookup is normally
-  // already answered by the time the form appears.
-  const workoutsQuery = useWorkoutsForDate(originalKey?.date ?? "", mode === "edit" && !!originalKey);
-  const originalWorkout: ScheduledWorkout | undefined =
-    garminWorkout ??
-    (originalKey
-      ? workoutsQuery.workouts.find((w) => normalizeTitle(w.title) === normalizeTitle(originalKey.title))
-      : undefined);
-  /** Whether we yet know if this session already exists on the Garmin calendar.
-   *
-   * This gates saving, and it must: `handleSave` picks "replace the existing workout" vs
-   * "create a new one" from `originalWorkout`, so saving before the lookup resolved took
-   * the create branch and left a *duplicate* workout on the calendar. Never in doubt in
-   * `garmin` mode, where the calendar entry is what the editor was opened on. */
-  // Not on placeholder data either: that is the *previous* week's answer, kept on screen
-  // while this one loads, and a session looked up in it would never be found.
-  const calendarIdentityKnown =
-    mode !== "garmin" || !!garminWorkout;
-  // The lookup failed (timeout, Garmin down): without this the button sat on "Leggo il
-  // calendario…" for good -- queries don't retry on their own -- and saving was impossible.
-  const calendarLookupFailed = !calendarIdentityKnown && workoutsQuery.isError && !workoutsQuery.isFetching;
-
-  const startSync = useStartSync();
-  const syncStatus = useSyncJobStatus(jobId);
-  const applyDeletion = useApplyDeletion();
-
-  // Job outcome is derived at render time, not written into state from an effect --
-  // the query's own polling (`useSyncJobStatus`) is already the single source of
-  // truth for job progress, so there is nothing here to synchronize into local state.
-  const jobItem = syncStatus.data?.items[0];
-  const jobFailedMessage =
-    syncStatus.data?.status === "failed"
-      ? syncStatus.data.failure ?? "Scrittura su Garmin non riuscita. Riprova."
-      : syncStatus.data?.status === "done" && jobItem?.status === "failed"
-        ? jobItem.error ?? "Scrittura su Garmin non riuscita. Riprova."
-        : null;
-  const jobSucceeded = syncStatus.data?.status === "done" && jobItem?.status !== "failed";
-
-  // Navigation is the one genuine side effect here (not React state), so it stays in
-  // an effect: once the job settles successfully, leave for the origin screen. The
-  // calendar it just wrote to is dropped from the client cache on the way out --
-  // otherwise the week we land on would keep showing the pre-edit workout for the rest
-  // of its stale time (the backend has already dropped its own copy, see `jobs.py`).
-  useEffect(() => {
-    if (jobId && jobSucceeded) {
-      invalidateCalendar();
-      router.push(successHref);
-    }
-  }, [jobId, jobSucceeded, successHref, router, invalidateCalendar]);
+  const originHref = mode === "edit" ? withReturnTo(`/session/${sessionId}`, returnTo) : fromOnboarding ? "/onboarding" : returnTo;
 
   const formSnapshot = useMemo(
     () => JSON.stringify({ date, sport, priority, title, description, steps, poolLength }),
@@ -360,8 +290,9 @@ export function WorkoutEditor(props: WorkoutEditorProps) {
     );
   }
 
-  const displayError = saveError ?? jobFailedMessage;
-  const isSaving = (props.mode === "draft" && props.busy) || savePlanSession.isPending || startSync.isPending || (!!jobId && !jobFailedMessage && !jobSucceeded);
+  const displayError = saveError;
+  const isSaving = (props.mode === "draft" && props.busy) || savePlanSession.isPending;
+  const titleError = attempted && !title.trim() ? "Dai un titolo all'allenamento." : null;
   // A date field can be cleared, and an empty (or half-typed) day would reach the API as
   // an unparseable date and come back a 422 -- so it gates the save instead.
   const dayIsValid = parseDateKey(date) !== null;
@@ -374,90 +305,79 @@ export function WorkoutEditor(props: WorkoutEditorProps) {
 
   /** A plan write that would race the generation running now (see `useIsRewritten`). */
   function blockedByGeneration(day: string): boolean {
-    if (mode === "garmin" || mode === "draft" || !(isRewritten(day) || (existing?.date != null && isRewritten(existing.date)))) return false;
+    if (mode === "draft" || !(isRewritten(day) || (existing?.date != null && isRewritten(existing.date)))) return false;
     setSaveError(`Sto riscrivendo il piano fino a ${formatShortDate(rewriteUntil)}: salva appena ho finito.`);
     return true;
   }
 
-  async function handleSave(skipCheck = false) {
-    if (!dayIsValid || !poolIsValid) return;
+  async function handleSave(skipCheck = false, acknowledge = false) {
+    setAttempted(true);
+    if (!dayIsValid || !poolIsValid || !title.trim() || submitting.current) return;
     setSaveError(null);
+    setNeedsAck(null);
     if (blockedByGeneration(date)) return;
+    const priorityBefore = existing?.priority === "key" ? "key" : "normal";
+    // The pool and the short version belong to the sport they were written for.
+    const sportChanged = !!existing && existing.sport !== sport;
     const session: TrainingSession = {
       ...existing,
       date,
       sport,
-      title: title.trim() || "Allenamento",
+      title: title.trim(),
       description: description.trim() || null,
       steps: plainSteps(),
-      priority: priority === (existing?.priority === "key" ? "key" : existing?.priority === "optional" ? "optional" : "normal") ? existing?.priority : priority === "normal" ? "flexible" : priority,
+      priority: priority === priorityBefore && existing?.priority ? existing.priority : priority === "key" ? "key" : "flexible",
       min_duration_minutes: existing?.min_duration_minutes ?? null,
-      pool_length_m: sport === "swimming" && poolLength !== (existing?.pool_length_m == null ? "" : String(existing.pool_length_m)) ? (poolLength.trim() ? Number(poolLength) : null) : existing?.pool_length_m,
-      short_variant: existing?.short_variant ?? null,
-      is_short_active: existing?.is_short_active ?? false,
+      pool_length_m: sport === "swimming" && poolLength.trim() ? Number(poolLength) : null,
+      short_variant: sportChanged ? null : existing?.short_variant ?? null,
+      is_short_active: sportChanged ? false : existing?.is_short_active ?? false,
       plan_id: existing?.plan_id,
     };
 
-    if (!skipCheck && mode !== "draft") {
-      setIsCheckingSchedule(true);
-      try {
-        const check = await evaluateSessionSchedule({
-          session_id: mode === "edit" ? sessionId : undefined,
-          date,
-          sport,
-          title: session.title,
-          steps: session.steps,
-          priority: session.priority,
-        });
-        setIsCheckingSchedule(false);
-        if (check.warnings && check.warnings.length > 0) {
-          setScheduleWarning(check.warnings[0]);
-          return;
-        }
-      } catch {
-        setIsCheckingSchedule(false);
-      }
-    }
-
-    if (props.mode === "draft") {
-      if (await props.onSave(session)) { clearEditorDraft(); leavingAfterSave.current = true; }
-      return;
-    }
-
-    if (mode !== "garmin") {
-      try {
-        const saved = await savePlanSession.mutateAsync({ id: mode === "edit" ? sessionId! : undefined, session });
-        clearEditorDraft();
-        leavingAfterSave.current = true;
-        router.push(mode === "edit" ? `${originHref}&saved=1` : withReturnTo(`/session/${saved.id}?saved=1`, returnTo));
-      } catch (err) { setSaveError(err instanceof Error ? err.message : "Salvataggio non riuscito. Le modifiche restano nel modulo."); }
-      return;
-    }
-
+    submitting.current = true;
     try {
-      const payload = originalWorkout
-        ? {
-            to_create: [],
-            changed: [
-              {
-                session,
-                scheduled_workout_id: originalWorkout.scheduled_workout_id,
-                workout_id: originalWorkout.workout_id,
-                workout_date: originalWorkout.date,
-                workout_sport: originalWorkout.sport,
-                workout_title: originalWorkout.title,
-              },
-            ],
+      if (!skipCheck && mode !== "draft") {
+        setIsCheckingSchedule(true);
+        try {
+          const check = await evaluateSessionSchedule({
+            session_id: mode === "edit" ? sessionId : undefined,
+            date,
+            sport,
+            title: session.title,
+            steps: session.steps,
+            priority: session.priority,
+          });
+          if (check.warnings && check.warnings.length > 0) {
+            setScheduleWarning(check.warnings[0]);
+            return;
           }
-        : { to_create: [session], changed: [] };
-      const { job_id } = await startSync.mutateAsync(payload);
-      setJobId(job_id);
+        } catch {
+          /* the check is advisory: saving decides */
+        } finally {
+          setIsCheckingSchedule(false);
+        }
+      }
+
+      if (props.mode === "draft") {
+        if (await props.onSave(session)) { clearEditorDraft(); leavingAfterSave.current = true; }
+        return;
+      }
+
+      const saved = await savePlanSession.mutateAsync({ id: mode === "edit" ? sessionId! : undefined, session, planId: planId ?? undefined, acknowledge: acknowledge || undefined });
+      clearEditorDraft();
+      leavingAfterSave.current = true;
+      if (fromOnboarding) useOnboarding.getState().remember({ finished: true });
+      router.push(mode === "edit" ? `${originHref}&saved=1` : withReturnTo(`/session/${saved.id}?saved=1`, returnTo));
     } catch (err) {
-      setSaveError(err instanceof ApiError ? err.message : "Qualcosa non ha funzionato. Riprova.");
+      if (err instanceof ApiError && isPlanLimitsConfirmation(err.status, err.message)) setNeedsAck(err.details);
+      else setSaveError(describeError(err, "Salvataggio non riuscito. Le modifiche restano nel modulo."));
+    } finally {
+      submitting.current = false;
     }
   }
 
   async function handleDelete() {
+    if (removeSession.isPending) return;
     if (!confirmDelete) {
       setConfirmDelete(true);
       return;
@@ -465,13 +385,12 @@ export function WorkoutEditor(props: WorkoutEditorProps) {
     setSaveError(null);
     if (existing?.date != null && blockedByGeneration(existing.date)) return;
     try {
-      if (originalWorkout) {
-        await applyDeletion.mutateAsync([originalWorkout]);
-      }
-      if (mode === "edit") removeSession(sessionId!);
+      if (mode === "edit") await removeSession.mutateAsync(sessionId!);
+      leavingAfterSave.current = true;
+      clearEditorDraft();
       router.push("/week");
     } catch (err) {
-      setSaveError(err instanceof ApiError ? err.message : "Non sono riuscito a cancellare l'allenamento.");
+      setSaveError(describeError(err, "Non sono riuscito a cancellare l'allenamento."));
     }
   }
 
@@ -549,7 +468,7 @@ export function WorkoutEditor(props: WorkoutEditorProps) {
             <line x1="6" y1="6" x2="18" y2="18" />
           </svg>
         </button>
-        {mode !== "create" && mode !== "draft" ? (
+        {mode === "edit" ? (
           <button data-track="workout-editor.elimina-allenamento"
             type="button"
             onClick={handleDelete}
@@ -570,7 +489,13 @@ export function WorkoutEditor(props: WorkoutEditorProps) {
       </div>
 
       {confirmLeave && (
-        <div className="confirm-strip" role="alertdialog" aria-label="Uscire senza salvare le modifiche?">
+        <ConfirmStrip
+          label="Uscire senza salvare le modifiche?"
+          onCancel={() => {
+            setConfirmLeave(false);
+            setPendingLeaveHref(null);
+          }}
+        >
           <p>Hai modifiche non salvate. Vuoi uscire senza salvare?</p>
           <button
             type="button"
@@ -583,6 +508,8 @@ export function WorkoutEditor(props: WorkoutEditorProps) {
             Esci senza salvare
           </button>
           <button
+            data-safe
+            data-track="workout-editor.stay"
             type="button"
             className="btn"
             data-size="sm"
@@ -594,23 +521,19 @@ export function WorkoutEditor(props: WorkoutEditorProps) {
           >
             Resta
           </button>
-        </div>
+        </ConfirmStrip>
       )}
 
       {confirmDelete && (
-        <div className="confirm-strip" role="alertdialog" aria-label="Elimina allenamento">
-          <p>
-            {mode === "garmin"
-              ? "Eliminare questo allenamento dal calendario Garmin?"
-              : "Eliminare questo allenamento dal piano e dal calendario Garmin?"}
-          </p>
-          <button data-track="workout-editor.handledelete" type="button" onClick={handleDelete} className="btn" data-size="sm" data-variant="danger">
+        <ConfirmStrip label="Elimina allenamento" busy={removeSession.isPending} onCancel={() => setConfirmDelete(false)}>
+          <p>Eliminare questo allenamento? Sparisce anche dall&apos;orologio, se è stato inviato.</p>
+          <button data-track="workout-editor.handledelete" type="button" onClick={handleDelete} disabled={removeSession.isPending} className="btn" data-size="sm" data-variant="danger">
             Elimina
           </button>
-          <button data-track="workout-editor.setconfirmdelete" type="button" onClick={() => setConfirmDelete(false)} className="btn" data-size="sm" data-variant="quiet">
+          <button data-safe data-track="workout-editor.setconfirmdelete" type="button" onClick={() => setConfirmDelete(false)} disabled={removeSession.isPending} className="btn" data-size="sm" data-variant="quiet">
             Annulla
           </button>
-        </div>
+        </ConfirmStrip>
       )}
 
       {restored && <div className="notice" data-tone="info" role="status"><p>Modifiche non salvate recuperate da questo dispositivo. Controllale prima di salvare.</p></div>}
@@ -662,16 +585,17 @@ export function WorkoutEditor(props: WorkoutEditorProps) {
         </div>
       )}
 
-      <DayField
-        value={date}
-        onChange={setDate}
-        isValid={dayIsValid}
-        movedFrom={movedFrom}
-        // In `garmin` mode there is no local plan behind this workout: the calendar is
-        // the only place the move happens, and saying so is the whole point of the
-        // screen the user reached from "dal calendario Garmin".
-        onlyOnGarmin={mode === "garmin"}
-      />
+      {activePrograms.length > 1 && (
+        <ChipGroup
+          label="Programma"
+          options={activePrograms.map((p) => ({ value: p.id, label: p.name }))}
+          value={planId ?? (activePrograms.find((p) => p.id === "default") ?? activePrograms[0]).id}
+          onChange={setPlanId}
+          track="workout-editor.program"
+        />
+      )}
+
+      <DayField value={date} onChange={setDate} isValid={dayIsValid} movedFrom={movedFrom} />
 
       <div className="card stack" style={{ gap: 14 }}>
         <label className="field">
@@ -681,28 +605,32 @@ export function WorkoutEditor(props: WorkoutEditorProps) {
             onChange={(e) => setTitle(e.target.value)}
             placeholder="Nome dell'allenamento"
             style={{ fontSize: 16, fontWeight: 600 }}
+            aria-invalid={!!titleError}
+            aria-describedby={titleError ? "editor-title-error" : undefined}
+            data-track="workout-editor.title"
           />
         </label>
+        {titleError && (
+          <p id="editor-title-error" role="alert" style={{ color: "var(--danger-ink)", fontSize: 13, margin: 0 }}>
+            {titleError}
+          </p>
+        )}
 
         <div>
-          <span style={{ display: "block", fontSize: 13, fontWeight: 600, color: "var(--ink-2)", marginBottom: 8 }}>
-            Priorità sessione
-          </span>
-          <div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-            {[
-              { id: "normal", label: "Normale" },
-              { id: "key", label: "★ Chiave / Fondamentale" },
-              { id: "optional", label: "Opzionale" },
-            ].map((pr) => {
-              const active = priority === pr.id;
+          <span style={{ display: "block", fontSize: 13, fontWeight: 600, color: "var(--ink-2)", marginBottom: 8 }}>Priorità</span>
+          <div role="group" aria-label="Priorità" style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            {([{ id: "normal", label: "Normale" }, { id: "key", label: "★ Chiave" }] as const).map((pr) => {
+              const selected = (priority === "key") === (pr.id === "key");
               return (
                 <button
                   key={pr.id}
                   type="button"
-                  onClick={() => setPriority(pr.id as "key" | "normal" | "optional")}
+                  onClick={() => setPriority(pr.id)}
                   className="btn"
                   data-size="sm"
-                  data-variant={active ? "primary" : undefined}
+                  data-variant={selected ? "primary" : undefined}
+                  aria-pressed={selected}
+                  data-track={`workout-editor.priority-${pr.id}`}
                 >
                   {pr.label}
                 </button>
@@ -714,7 +642,7 @@ export function WorkoutEditor(props: WorkoutEditorProps) {
         {existing?.short_variant && (
           <div style={{ marginTop: 12, padding: "8px 10px", background: "rgba(232, 93, 78, 0.08)", borderRadius: 10, display: "flex", alignItems: "center", gap: 6 }}>
             <span style={{ fontSize: 12, color: "var(--accent-ink)", fontWeight: 600 }}>
-              <LightningIcon className="action-symbol" aria-hidden="true" />Variante salva-tempo presente ({existing.short_variant.steps?.length ?? 0} step)
+              <LightningIcon className="action-symbol" aria-hidden="true" />{existing.is_short_active ? "È in uso la versione breve: qui modifichi quella completa." : `Versione breve presente (${existing.short_variant.steps?.length ?? 0} fasi)`}
             </span>
           </div>
         )}
@@ -819,13 +747,30 @@ export function WorkoutEditor(props: WorkoutEditorProps) {
       </div>
 
       {displayError && (
-        <div className="notice" data-tone="danger" role="alert">
-          <p>{displayError}</p>
+        <div ref={revealNotice} tabIndex={-1}>
+          <ErrorNotice advice={displayError} />
+        </div>
+      )}
+
+      {needsAck && (
+        <div ref={revealNotice} tabIndex={-1} className="notice" data-tone="warn" role="status">
+          <div className="stack" style={{ width: "100%", gap: 10 }}>
+            <strong>Prima di salvare</strong>
+            <ul style={{ margin: 0, paddingLeft: 18 }}>{needsAck.map((item) => <li key={item}>{item}</li>)}</ul>
+            <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+              <button type="button" className="btn" data-size="sm" data-variant="primary" onClick={() => void handleSave(true, true)} data-track="workout-editor.acknowledge">
+                Ho capito, salva
+              </button>
+              <button type="button" className="btn" data-size="sm" onClick={() => setNeedsAck(null)} data-track="workout-editor.acknowledge-cancel">
+                Torna al modulo
+              </button>
+            </div>
+          </div>
         </div>
       )}
 
       {scheduleWarning && (
-        <div className="notice" data-tone="warn" role="alert">
+        <div ref={revealNotice} tabIndex={-1} className="notice" data-tone="warn" role="alert">
           <div className="stack" style={{ width: "100%", gap: 10 }}>
             <strong>⚠️ Attenzione programmazione e recupero</strong>
             <p style={{ margin: 0 }}>{scheduleWarning.message}</p>
@@ -855,22 +800,16 @@ export function WorkoutEditor(props: WorkoutEditorProps) {
         </div>
       )}
 
-      <div className="editor-save-bar"><p className="ux-muted">{sessionDurationMinutes({ date, sport, title, description, steps: plainSteps() }) != null ? `${Math.round(sessionDurationMinutes({ date, sport, title, description, steps: plainSteps() })!)} min previsti` : "Durata non determinabile"} · {mode === "draft" ? "Salva solo nella bozza; esegui una nuova verifica prima di attivarla." : mode === "garmin" ? "Il salvataggio modifica il calendario Garmin Connect. L’orologio si sincronizza separatamente." : "Salva in Passo; l’invio a Garmin Connect parte automaticamente. L’orologio si sincronizza separatamente."}</p>
+      <div className="editor-save-bar"><p className="ux-muted">{sessionDurationMinutes({ date, sport, title, description, steps: plainSteps() }) != null ? `${Math.round(sessionDurationMinutes({ date, sport, title, description, steps: plainSteps() })!)} min previsti` : "Durata non determinabile"} · {mode === "draft" ? "Cambia solo la bozza. Controllala prima di attivarla." : "Salva nel calendario di Passo. Con Garmin collegato arriva anche lì."}</p>
       <div className="stack" style={{ marginTop: 14, gap: 10 }}>
         <PrimaryButton data-track="workout-editor.handlesave"
-          state={
-            !dayIsValid || !poolIsValid ? "disabled" : calendarLookupFailed ? "idle" : isSaving || isCheckingSchedule || !calendarIdentityKnown ? "loading" : "idle"
-          }
-          onClick={calendarLookupFailed ? () => void workoutsQuery.refetch() : () => handleSave(false)}
+          state={!dayIsValid || !poolIsValid ? "disabled" : isSaving || isCheckingSchedule ? "loading" : "idle"}
+          onClick={() => void handleSave(false)}
         >
           {!dayIsValid
             ? "Scegli un giorno"
             : !poolIsValid ? "Correggi la lunghezza vasca"
-            : calendarLookupFailed
-              ? "Calendario non raggiungibile · Riprova"
-              : !calendarIdentityKnown
-              ? "Leggo il calendario…"
-              : mode === "draft" ? "Salva nella bozza" : mode === "garmin" ? "Salva e invia a Garmin" : "Salva allenamento"}
+            : mode === "draft" ? "Salva nella bozza" : "Salva allenamento"}
         </PrimaryButton>
         <button data-track="workout-editor.router-push"
           type="button"
@@ -918,13 +857,11 @@ function DayField({
   onChange,
   isValid,
   movedFrom,
-  onlyOnGarmin,
 }: {
   value: string;
   onChange: (value: string) => void;
   isValid: boolean;
   movedFrom: string | null;
-  onlyOnGarmin: boolean;
 }) {
   const nudge = (delta: number, label: string) => (
     <button data-track="workout-editor.onchange"
@@ -967,7 +904,7 @@ function DayField({
       </span>
       <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
         {nudge(-1, "Un giorno prima")}
-        <label style={{ position: "relative", flex: 1, display: "block", textAlign: "center", cursor: "pointer" }}>
+        <label style={{ position: "relative", flex: 1, display: "flex", alignItems: "center", justifyContent: "center", minHeight: 44, textAlign: "center", cursor: "pointer" }}>
           <span style={{ fontSize: 17, fontWeight: 600, color: isValid ? "var(--ink)" : "var(--ink-3)" }}>
             {isValid ? capitalize(formatFullDate(value)) : "Scegli un giorno"}
           </span>
@@ -997,8 +934,7 @@ function DayField({
       </div>
       {movedFrom && (
         <p className="font-serif-italic" style={{ fontSize: 12.5, color: "var(--ink-3)", margin: "10px 0 0", textAlign: "center" }}>
-          Era {formatFullDate(movedFrom)}. Salvando, l&apos;allenamento si sposta
-          {onlyOnGarmin ? " sul calendario Garmin." : " anche sul calendario Garmin."}
+          Era {formatFullDate(movedFrom)}. Salvando, l&apos;allenamento si sposta.
         </p>
       )}
     </div>
@@ -1018,12 +954,13 @@ function StepRow({
   onEdit: () => void;
   onRemove: () => void;
 }) {
+  const units = useDisplayUnits();
   const isKey = step.type === "interval";
   return (
     <div
       style={{
         background: isKey ? "var(--accent-mark)" : "var(--surface)",
-        color: isKey ? "var(--accent-ink)" : "var(--ink)",
+        color: "var(--text)",
         borderRadius: "var(--radius-control)",
         padding: "12px 14px",
         display: "flex",
@@ -1034,7 +971,7 @@ function StepRow({
       {draggable && <span aria-hidden="true" style={{ opacity: 0.5, fontSize: 14 }}>⠿</span>}
       <span style={{ flex: 1 }}>
         <span style={{ display: "block", fontSize: 13.5, fontWeight: 600 }}>{stepTypeLabel(step.type)}</span>
-        <span className="font-mono" style={{ display: "block", fontSize: 12.5, opacity: 0.8, marginTop: 2 }}>{stepSummary(step)}</span>
+        <span className="font-mono" style={{ display: "block", fontSize: 12.5, opacity: isKey ? 1 : 0.85, marginTop: 2 }}>{stepSummary(step, units)}</span>
       </span>
       <button data-track="workout-editor.onedit"
         type="button"
@@ -1137,7 +1074,13 @@ function StepEditorModal({
   const isStrength = sport === "calisthenics" || sport === "strength_training";
   const [type, setType] = useState<StepType>(step.type);
   const [durationType, setDurationType] = useState<Step["duration_type"]>(step.duration_type || (isStrength ? "time" : "distance"));
-  const [durationValue, setDurationValue] = useState(step.duration_value);
+  const units = useDisplayUnits();
+  // Null until typed: a distance then shows in the chosen unit and, left alone, keeps the
+  // stored kilometres exactly.
+  const [typedValue, setDurationValue] = useState<number | null>(null);
+  const shownValue = typedValue ?? (durationType === "distance" ? Number(formatDistanceInput(step.duration_value, units)) : step.duration_value);
+  const durationValue =
+    typedValue == null ? step.duration_value : durationType === "distance" ? Math.round(toKilometers(typedValue, units) * 100000) / 100000 : typedValue;
   const [note, setNote] = useState(step.note ?? "");
   const keys = ["target_power", "target_hr", "target_cadence"] as const;
   type RangeKey = typeof keys[number];
@@ -1150,12 +1093,13 @@ function StepEditorModal({
   const invalidRanges = visibleRanges.filter((key) => parseTargetRange(ranges[key].low, ranges[key].high) === undefined);
 
   const [hasPace, setHasPace] = useState(!!step.target_pace);
-  // Pace is typed -- and only ever typed -- as minutes per km ("4:40"), the same unit
-  // the plan file and every other screen use. It lives in state as the raw text so a
-  // half-typed "4:" isn't rounded into something else under the cursor; the seconds/km
-  // the API wants are derived below, once, at save time.
-  const [slowerText, setSlowerText] = useState(formatPaceMinSec(step.target_pace?.slower_sec_per_km ?? 300));
-  const [fasterText, setFasterText] = useState(formatPaceMinSec(step.target_pace?.faster_sec_per_km ?? 280));
+  // Keep the typed pace in the displayed unit. Workout targets use whole seconds/km.
+  const storedSlower = step.target_pace?.slower_sec_per_km ?? 300;
+  const storedFaster = step.target_pace?.faster_sec_per_km ?? 280;
+  const [typedSlower, setSlowerText] = useState<string | null>(null);
+  const [typedFaster, setFasterText] = useState<string | null>(null);
+  const slowerText = typedSlower ?? formatPaceMinSec(storedSlower, units);
+  const fasterText = typedFaster ?? formatPaceMinSec(storedFaster, units);
 
   /** Changing the type moves the pace target with it, because the two are not really
    * independent: a recovery without a target is the "two minutes of standing still"
@@ -1163,25 +1107,31 @@ function StepEditorModal({
   function changeType(next: StepType) {
     setType(next);
     if (!isStrength && next === "recovery" && !hasPace) {
-      setSlowerText(formatPaceMinSec(420));
-      setFasterText(formatPaceMinSec(360));
+      setSlowerText(formatPaceMinSec(420, units));
+      setFasterText(formatPaceMinSec(360, units));
       setHasPace(true);
     }
     if (next === "rest") setHasPace(false);
   }
 
-  const slowerSec = parsePaceMinSec(slowerText);
-  const fasterSec = parsePaceMinSec(fasterText);
+  const parseTargetPace = (value: string) => {
+    const pace = parsePaceMinSec(value, units);
+    return pace == null ? null : Math.round(pace);
+  };
+  const slowerSec = typedSlower == null ? storedSlower : parseTargetPace(typedSlower);
+  const fasterSec = typedFaster == null ? storedFaster : parseTargetPace(typedFaster);
   const paceError = isStrength || !hasPace
     ? null
     : slowerSec == null || fasterSec == null
-      ? "Passo in minuti al km, tipo 4:40."
+      ? `Passo in minuti al ${units === "mi" ? "miglio" : "km"}, tipo ${units === "mi" ? "7:30" : "4:40"}.`
       : slowerSec === fasterSec
         ? "I due estremi devono essere diversi."
         : null;
 
+  const durationError = durationValue > 0 ? null : "Inserisci una durata maggiore di zero.";
+
   function handleDone() {
-    if (paceError || invalidRanges.length) return;
+    if (paceError || durationError || invalidRanges.length) return;
     const editedRanges = Object.fromEntries(visibleRanges.filter((key) => ranges[key].low !== initialRanges[key].low || ranges[key].high !== initialRanges[key].high).map((key) => [key, parseTargetRange(ranges[key].low, ranges[key].high)]));
     onSave({
       ...step,
@@ -1203,21 +1153,8 @@ function StepEditorModal({
   }
 
   return (
-    <div
-      style={{
-        position: "fixed",
-        inset: 0,
-        background: "rgba(28,26,22,.45)",
-        backdropFilter: "blur(6px)",
-        WebkitBackdropFilter: "blur(6px)",
-        display: "flex",
-        alignItems: "flex-end",
-        zIndex: 40,
-      }}
-      onClick={onCancel}
-    >
+    <ModalDialog open onClose={onCancel} ariaLabel="Modifica step" variant="sheet" zIndex={40}>
       <div
-        onClick={(e) => e.stopPropagation()}
         style={{
           width: "100%",
           maxHeight: "88dvh",
@@ -1266,35 +1203,43 @@ function StepEditorModal({
 
         <Field label="Durata">
           <div style={{ display: "flex", gap: 8 }}>
-            <select value={durationType} onChange={(e) => setDurationType(e.target.value as Step["duration_type"])} style={{ ...selectStyle, flex: 1 }}>
+            <select aria-label="Tipo di durata" value={durationType} onChange={(e) => { setDurationValue(shownValue); setDurationType(e.target.value as Step["duration_type"]); }} style={{ ...selectStyle, flex: 1 }}>
               <option value="time">tempo (min)</option>
-              {!isStrength && <option value="distance">distanza (km)</option>}
+              {!isStrength && <option value="distance">distanza ({units})</option>}
               {(isStrength || durationType === "reps") && <option value="reps">ripetizioni</option>}
             </select>
             <input
               type="number"
-              value={durationValue}
+              value={shownValue}
+              step="any"
               onChange={(e) => setDurationValue(Number(e.target.value))}
               style={{ ...selectStyle, width: 90 }}
+              aria-label="Quantità"
+              aria-invalid={!!durationError}
             />
           </div>
+          {durationError && (
+            <p role="alert" style={{ color: "var(--danger-ink)", fontSize: 12, margin: "6px 0 0" }}>
+              {durationError}
+            </p>
+          )}
         </Field>
 
         {!isStrength && (
           <>
-            <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13 }}>
+            <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, minHeight: 44 }}>
               <input type="checkbox" checked={hasPace} onChange={(e) => setHasPace(e.target.checked)} />
               Passo target
             </label>
             {hasPace && (
-              <Field label="Passo (min/km, più lento – più veloce)">
+              <Field label={`Passo (min/${units}, più lento – più veloce)`}>
                 <div style={{ display: "flex", gap: 8, alignItems: "center" }}>
                   <input
                     value={slowerText}
                     onChange={(e) => setSlowerText(e.target.value)}
                     inputMode="numeric"
-                    placeholder="5:00"
-                    aria-label="Passo più lento, minuti al km"
+                    placeholder={units === "mi" ? "8:00" : "5:00"}
+                    aria-label={`Passo più lento, minuti per ${units}`}
                     className="font-mono"
                     style={{ ...selectStyle, flex: 1 }}
                   />
@@ -1303,8 +1248,8 @@ function StepEditorModal({
                     value={fasterText}
                     onChange={(e) => setFasterText(e.target.value)}
                     inputMode="numeric"
-                    placeholder="4:40"
-                    aria-label="Passo più veloce, minuti al km"
+                    placeholder={units === "mi" ? "7:30" : "4:40"}
+                    aria-label={`Passo più veloce, minuti per ${units}`}
                     className="font-mono"
                     style={{ ...selectStyle, flex: 1 }}
                   />
@@ -1335,9 +1280,9 @@ function StepEditorModal({
           <button data-track="workout-editor.handledone"
             type="button"
             onClick={handleDone}
-            {...dis(!!paceError || invalidRanges.length > 0, "target_non_valido")}
+            {...dis(!!paceError || !!durationError || invalidRanges.length > 0, "target_non_valido")}
             className="tap-target"
-            style={{ flex: 1, background: "var(--ink)", color: "var(--bg)", border: "none", borderRadius: "var(--radius-pill)", padding: "12px 0", fontSize: 14, fontWeight: 600, cursor: paceError || invalidRanges.length ? "not-allowed" : "pointer", opacity: paceError || invalidRanges.length ? 0.45 : 1 }}
+            style={{ flex: 1, background: "var(--ink)", color: "var(--bg)", border: "none", borderRadius: "var(--radius-pill)", padding: "12px 0", fontSize: 14, fontWeight: 600, cursor: paceError || durationError || invalidRanges.length ? "not-allowed" : "pointer", opacity: paceError || durationError || invalidRanges.length ? 0.45 : 1 }}
           >
             Fatto
           </button>
@@ -1346,7 +1291,7 @@ function StepEditorModal({
           </button>
         </div>
       </div>
-    </div>
+    </ModalDialog>
   );
 }
 
@@ -1357,6 +1302,7 @@ const selectStyle: React.CSSProperties = {
   background: "var(--surface)",
   fontSize: 14,
   padding: "8px 10px",
+  minHeight: 44,
   boxSizing: "border-box",
 };
 

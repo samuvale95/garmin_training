@@ -24,7 +24,7 @@ export function MoveWarningSheet() {
   function answer(choice: "confermo" | "adatta" | "annulla") {
     if (!move) return;
     if (choice === "adatta" && adapted) {
-      updateSession(move.sessionId, (s) => ({ ...s, title: adapted.title, description: adapted.description, steps: adapted.steps, date: move.to }));
+      updateSession(move.sessionId, (s) => ({ ...s, title: adapted.title, description: adapted.description, steps: adapted.steps, date: move.to, is_short_active: false }));
     } else if (choice === "annulla") {
       updateSession(move.sessionId, (s) => ({ ...s, date: move.from }));
     }
@@ -77,7 +77,7 @@ export function MoveWarningSheet() {
                   style={{
                     display: "inline-block",
                     background: "var(--accent-mark)",
-                    color: "var(--accent-ink)",
+                    color: "var(--text)",
                     fontSize: 12,
                     fontWeight: 700,
                     padding: "2px 8px",

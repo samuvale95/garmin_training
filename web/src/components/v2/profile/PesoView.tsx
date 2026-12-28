@@ -3,7 +3,7 @@
 import { useState, type FormEvent } from "react";
 import { Button, Card, Field, ScreenHeader, Skeleton, useToast } from "@/components/v2";
 import { confirm as hapticConfirm, warn as hapticWarn } from "@/lib/haptics";
-import { useBodyMetrics } from "@/lib/queries";
+import { useFuelWeight } from "@/lib/queries";
 import { usePassoStore } from "@/lib/store";
 import { useScreenReady } from "@/lib/useScreenReady";
 import { CardLabel } from "./parts";
@@ -14,7 +14,8 @@ import s from "./profile.module.css";
  * profile) or typed here; the typed one wins until it is removed (store `manualWeight`,
  * read by every nutrition call). */
 export function PesoView() {
-  const metrics = useBodyMetrics();
+  const weight = useFuelWeight();
+  const { metrics, kg: effective, source: from } = weight;
   useScreenReady(!metrics.isPending);
   const manual = usePassoStore((st) => st.manualWeight);
   const setManual = usePassoStore((st) => st.setManualWeight);
@@ -22,15 +23,16 @@ export function PesoView() {
   const [draft, setDraft] = useState("");
   const [error, setError] = useState<string | null>(null);
 
-  const watchKg = metrics.data?.weight_kg ?? null;
-  const effective = manual?.weightKg ?? watchKg;
-  const source = manual
-    ? "Scritto da te. Ignoro quello dell'orologio finché non lo cancelli."
-    : watchKg != null
-      ? metrics.data?.source === "scale"
-        ? `Dalla bilancia collegata all'orologio${metrics.data.measured_on ? `, ${formatDay(metrics.data.measured_on)}` : ""}. Se lo scrivi tu, vince il tuo.`
-        : "Dal profilo dell'orologio. Se lo scrivi tu, ignoro quello dell'orologio finché non lo cancelli."
-      : "L'orologio non me lo passa. Senza, uso 70 kg di riferimento.";
+  const source =
+    from === "typed"
+      ? "Scritto da te. Ignoro quello dell'orologio finché non lo cancelli."
+      : from === "watch"
+        ? metrics.data?.source === "scale"
+          ? `Dalla bilancia collegata all'orologio${metrics.data.measured_on ? `, ${formatDay(metrics.data.measured_on)}` : ""}. Se lo scrivi tu, vince il tuo.`
+          : "Dal profilo dell'orologio. Se lo scrivi tu, ignoro quello dell'orologio finché non lo cancelli."
+        : from === "profile"
+          ? "Dai tuoi dati personali: l'orologio non me lo passa. Se lo scrivi qui, vince questo."
+          : "L'orologio non me lo passa. Senza, uso 70 kg di riferimento.";
 
   function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();

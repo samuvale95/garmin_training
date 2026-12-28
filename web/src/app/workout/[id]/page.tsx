@@ -5,28 +5,32 @@ import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { SessionDetailBody } from "@/components/SessionDetailBody";
 import { CorsaScreen } from "@/components/v2/forma/containers";
+import { ManualActivityDetail } from "@/components/ManualActivityDetail";
 import { DeleteConfirmStrip, DeleteIconButton, DetailScaffold } from "@/components/DetailScaffold";
 import { MoveControl } from "@/components/MoveControl";
 import { matchPlannedActivities } from "@/components/OffPlanCard";
-import { SessionVariantPanel } from "@/components/SessionVariantPanel";
+import { liveMatchSlot } from "@/lib/plannedActivities";
 import { SkeletonDetailBody } from "@/components/skeletons";
+import { Button } from "@/components/v2";
 import { useMountOnce } from "@/lib/motion";
 import {
   useApplyDeletion,
-  useInvalidateCalendarData,
+  useCalendarWorkout,
+  usePlanQuery,
   useRescheduleWorkout,
-  useStartSync,
+  useSavePlanSession,
   useStoredActivities,
   useStravaActivityMatch,
   useStravaStatus,
   useWorkoutSession,
-  useWorkoutsForDate,
 } from "@/lib/queries";
-import { apiGet, ApiError } from "@/lib/apiClient";
+import { ApiError } from "@/lib/apiClient";
+import { describeError, type ErrorAdvice } from "@/lib/errorText";
+import { ErrorNotice } from "@/components/ErrorNotice";
 import { formatFullDate } from "@/lib/format";
-import { toDateKey } from "@/lib/sessionVisuals";
+import { normalizeTitle } from "@/lib/sessionVisuals";
 import { useScreenReady } from "@/lib/useScreenReady";
-import type { SyncJobStatus, TrainingSession } from "@/lib/types";
+import { useTodayKey } from "@/lib/today";
 
 /** Detail view for a workout that comes straight from the Garmin calendar (no plan
  * imported -- see `web/src/app/(tabs)/week/page.tsx`'s `liveMode`). Unlike
@@ -45,38 +49,47 @@ function WorkoutDetailContent() {
 
   // Served from the cached week Settimana already loaded -- the workout is normally
   // already here, so this screen opens without waiting on Garmin at all.
-  const workoutsQuery = useWorkoutsForDate(date, !!date);
-  const workout = workoutsQuery.workouts.find((w) => String(w.scheduled_workout_id) === params.id) ?? null;
+  const workoutsQuery = useCalendarWorkout(date, (w) => String(w.scheduled_workout_id) === params.id, !!date);
+  const { workout, looking, unreadable, refetch } = workoutsQuery;
 
   const sessionQuery = useWorkoutSession(workout);
   const session = sessionQuery.data ?? null;
-  useScreenReady(!!session || sessionQuery.isError || (!workout && !!date && !workoutsQuery.isPending && !workoutsQuery.isFetching));
+  useScreenReady(!!session || sessionQuery.isError || (!workout && !!date && !looking));
 
   const stravaStatus = useStravaStatus();
   const matchQuery = useStravaActivityMatch(session, !!stravaStatus.data?.connected);
   const hasStravaMatch = !!stravaStatus.data?.connected && !!matchQuery.data?.matched;
-  const storedActivities = useStoredActivities(date, date, !!date);
+  const storedActivities = useStoredActivities(date, date, !!date, true);
   const sameDayWorkouts = workoutsQuery.workouts.filter((w) => w.date === date);
   const workoutIndex = workout ? sameDayWorkouts.findIndex((w) => w.scheduled_workout_id === workout.scheduled_workout_id) : -1;
-  const matchedStored = matchPlannedActivities(
-    storedActivities.data?.activities ?? [],
-    sameDayWorkouts.map((w) => w.sport)
-  );
-  const isDone = hasStravaMatch || Boolean(workoutIndex >= 0 && matchedStored.done[workoutIndex]);
-  const todayKey = toDateKey(new Date());
-  const isPast = !!workout && workout.date < todayKey;
+  const recorded = (storedActivities.data?.activities ?? []).filter((a) => a.day === date);
+  const matchedStored = matchPlannedActivities(recorded, sameDayWorkouts);
+  const liveSlot = hasStravaMatch ? liveMatchSlot(recorded, sameDayWorkouts, matchedStored.done, matchQuery.data) : -1;
+  const isDone = workoutIndex >= 0 && (Boolean(matchedStored.done[workoutIndex]) || liveSlot === workoutIndex);
+  const todayKey = useTodayKey();
 
   const applyDeletion = useApplyDeletion();
   const reschedule = useRescheduleWorkout();
-  const startSync = useStartSync();
-  const invalidateCalendar = useInvalidateCalendarData();
-  const [applyingVariant, setApplyingVariant] = useState(false);
+  const { data: plan } = usePlanQuery();
+  // A workout Passo sent is that session: the database says which day it is on.
+  const linkedId = workout?.passo_session_id;
+  const linked = linkedId ? plan?.sessions.find((s) => s.id === linkedId) : undefined;
+  const day = linked?.date ?? workout?.date ?? "";
+  const behind = !!workout && !!linked && linked.date !== workout.date;
+  const isPast = !!workout && day < todayKey;
+  const save = useSavePlanSession();
+  const [copyNeedsAck, setCopyNeedsAck] = useState<string[] | null>(null);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [isDeleting, setIsDeleting] = useState(false);
-  const [deleteError, setDeleteError] = useState<string | null>(null);
+  const [deleteError, setDeleteError] = useState<ErrorAdvice | string | null>(null);
+  // Already in Passo (linked, or same day and title): open that one instead of copying it twice.
+  const inPasso = linked ?? (workout
+    ? plan?.sessions.find((s) => s.date === workout.date && normalizeTitle(s.title) === normalizeTitle(workout.title))
+    : undefined);
+  const passoId = linkedId ?? inPasso?.id;
 
   async function handleDelete() {
-    if (!workout) return;
+    if (!workout || isDeleting) return;
     if (!confirmDelete) {
       setConfirmDelete(true);
       return;
@@ -84,67 +97,58 @@ function WorkoutDetailContent() {
     setDeleteError(null);
     setIsDeleting(true);
     try {
-      await applyDeletion.mutateAsync([workout]);
+      // The strip just confirmed says the linked session leaves the plan too.
+      if (!(await applyDeletion.mutateAsync({ workouts: [workout], toldSessionIds: linkedId ? [linkedId] : [] }))) {
+        setIsDeleting(false);
+        setConfirmDelete(false);
+        return;
+      }
       router.push("/week");
     } catch (err) {
-      setDeleteError(err instanceof ApiError ? err.message : "Non sono riuscito a cancellare l'allenamento.");
+      setDeleteError(describeError(err, "Non sono riuscito a cancellare l’allenamento."));
       setIsDeleting(false);
     }
   }
 
-  async function applyGarminVariant(variant: TrainingSession): Promise<boolean> {
-    if (!workout) return false;
-    setApplyingVariant(true);
+  // Saved exactly as the watch has it (same day, title and steps), so the automatic
+  // push recognises the workout already there instead of creating a second one.
+  async function copyToPasso(acknowledge = false) {
+    if (!workout || !session || save.isPending) return;
     setDeleteError(null);
+    setCopyNeedsAck(null);
     try {
-      const { job_id } = await startSync.mutateAsync({
-        to_create: [],
-        changed: [
-          {
-            session: variant,
-            scheduled_workout_id: workout.scheduled_workout_id,
-            workout_id: workout.workout_id,
-            workout_date: workout.date,
-            workout_sport: workout.sport,
-            workout_title: workout.title,
-          },
-        ],
-      });
-      for (let i = 0; i < 120; i++) {
-        await new Promise((resolve) => setTimeout(resolve, 500));
-        const status = await apiGet<SyncJobStatus>(`/plan/sync/${job_id}`);
-        if (status.status === "running") continue;
-        const item = status.items[0];
-        if (status.status === "done" && item?.status !== "failed") {
-          invalidateCalendar();
-          router.push(`/week?date=${workout.date}`);
-          return true;
-        }
-        setDeleteError(item?.error ?? status.failure ?? "Aggiornamento su Garmin non riuscito.");
-        return false;
-      }
-      setDeleteError("Aggiornamento su Garmin ancora in corso. Controlla il calendario fra poco.");
-      return false;
+      const saved = await save.mutateAsync({ session: { ...session, id: undefined, plan_id: undefined, date: workout.date, title: workout.title }, acknowledge: acknowledge || undefined });
+      router.push(`/session/${saved.id}?saved=1`);
     } catch (err) {
-      setDeleteError(err instanceof ApiError ? err.message : "Non sono riuscito ad aggiornare Garmin.");
-      return false;
-    } finally {
-      setApplyingVariant(false);
+      if (err instanceof ApiError && err.status === 422 && err.message.startsWith("Conferma")) setCopyNeedsAck(err.details);
+      else setDeleteError(describeError(err, "Non sono riuscito a copiarlo. Riprova."));
     }
   }
 
   // Only a genuinely finished, genuinely empty lookup means "not found" -- while the
   // week is still loading, the frame plus a loading body is the honest answer.
   if (!workout) {
-    if (!date || workoutsQuery.isPending || workoutsQuery.isFetching) {
+    if (!date || looking) {
       return (
-        <DetailScaffold backHref="/week" caption={date ? formatFullDate(date) : undefined}>
+        <DetailScaffold backHref="/week" caption={date ? formatFullDate(date) : undefined} error={<ErrorNotice advice={deleteError} />}>
           <SkeletonDetailBody />
         </DetailScaffold>
       );
     }
+    if (unreadable) {
+      return (
+        <DetailScaffold backHref="/week" caption={formatFullDate(date)} error={<ErrorNotice advice={deleteError} />}>
+          <div className="empty" style={{ marginTop: 16 }}>
+            <h2>Calendario non aggiornato</h2>
+            <p>Non riesco a leggere il calendario Garmin. Controlla la connessione e riprova.</p>
+            <div className="actions"><button type="button" className="btn" onClick={() => void refetch()} data-track="workout.id.retry">Riprova</button></div>
+          </div>
+        </DetailScaffold>
+      );
+    }
+    // A refused Garmin write can leave the calendar already changed: keep saying why.
     return (
-      <DetailScaffold backHref="/week">
+      <DetailScaffold backHref="/week" error={<ErrorNotice advice={deleteError} />}>
         <div className="empty" style={{ marginTop: 16 }}>
           <h2>Allenamento non trovato</h2>
           <p>Potrebbe essere stato spostato o eliminato dal calendario Garmin.</p>
@@ -155,7 +159,11 @@ function WorkoutDetailContent() {
   }
 
   // A done workout opens as its run analysis (mock-up `corsa`), like a run from Forma.
-  const doneActivityId = isDone ? ((workoutIndex >= 0 ? matchedStored.done[workoutIndex]?.activity_id : null) ?? matchQuery.data?.activity_id ?? null) : null;
+  const doneActivity = workoutIndex >= 0 ? matchedStored.done[workoutIndex] : null;
+  if (doneActivity?.source === "manual") {
+    return <ManualActivityDetail activity={doneActivity} back={`/week?date=${workout.date}`} />;
+  }
+  const doneActivityId = isDone ? (doneActivity?.activity_id ?? matchQuery.data?.activity_id ?? null) : null;
   if (doneActivityId) {
     return <CorsaScreen activityId={doneActivityId} back={`/week?date=${workout.date}`} title={workout.title} stravaHref={`/workout/${params.id}/strava?date=${date}`} />;
   }
@@ -163,13 +171,14 @@ function WorkoutDetailContent() {
   return (
     <DetailScaffold
       backHref="/week"
-      caption={`${formatFullDate(workout.date)} · dal calendario Garmin`}
-      error={deleteError}
+      // While Garmin lags, that is the line that must be readable on a phone; the date is on the card.
+      caption={behind ? "Garmin da aggiornare" : `${formatFullDate(day)} · dal calendario Garmin`}
+      error={<ErrorNotice advice={deleteError} />}
       actions={<DeleteIconButton onClick={handleDelete} disabled={isDeleting} />}
       confirm={
         confirmDelete && (
           <DeleteConfirmStrip
-            message="Eliminare questo allenamento dal calendario Garmin?"
+            message={linkedId ? "La seduta viene tolta dal piano di Passo e da Garmin. Eliminarla?" : "Eliminare questo allenamento dal calendario Garmin?"}
             isDeleting={isDeleting}
             onConfirm={handleDelete}
             onCancel={() => setConfirmDelete(false)}
@@ -178,32 +187,32 @@ function WorkoutDetailContent() {
       }
       stickyBottom={
         <>
-          {session && (
-            <Link
-              href={`/workout/${params.id}/edit?date=${date}`}
-              className="btn"
-              data-variant="primary"
-              style={{ flex: 1 }}
-              data-track="workout.id.edit-sticky"
-            >
-              Modifica
+          {session && passoId && (
+            <Link href={`/session/${passoId}`} className="btn" data-variant="primary" style={{ flex: 1 }} data-track="workout.id.open-passo">
+              Apri in Passo
             </Link>
+          )}
+          {session && !passoId && !inPasso && (
+            <Button inline style={{ flex: 1 }} busy={save.isPending} busyLabel="Copio…" onClick={() => void copyToPasso()} data-track="workout.id.copy">
+              Copia in Passo
+            </Button>
           )}
           {!(isPast && isDone) && (
             <MoveControl
+              // The day Garmin shows: while it lags, choosing the session's day again completes the move.
               date={workout.date}
               minDate={todayKey}
-              defaultTarget={isPast ? todayKey : workout.date}
+              defaultTarget={isPast ? todayKey : day}
               label={isPast && !isDone ? "Recupera" : "Sposta"}
               busy={reschedule.isPending}
               trackPrefix="workout"
               onMove={async (newDate) => {
                 setDeleteError(null);
                 try {
-                  await reschedule.mutateAsync({ workout, newDate });
+                  if (!(await reschedule.mutateAsync({ workout, newDate }))) return;
                   router.push(`/week?date=${newDate}`);
                 } catch (err) {
-                  setDeleteError(err instanceof ApiError ? err.message : "Non sono riuscito a spostare l'allenamento.");
+                  setDeleteError(describeError(err, "Non sono riuscito a spostare l'allenamento."));
                 }
               }}
             />
@@ -225,14 +234,15 @@ function WorkoutDetailContent() {
             matchData={matchQuery.data}
             stravaHref={`/workout/${params.id}/strava?date=${date}`}
           />
-          {!isDone && (
-            <div style={{ marginTop: 20 }}>
-              <SessionVariantPanel
-                session={session}
-                onApply={applyGarminVariant}
-                applyLabel="Applica su Garmin"
-                applying={applyingVariant}
-              />
+          {!passoId && !inPasso && <p className="ux-muted" style={{ marginTop: 20 }}>Questo allenamento è solo su Garmin. Copialo in Passo per modificarlo.</p>}
+          {copyNeedsAck && (
+            <div className="notice" data-tone="warn" role="alert">
+              <div className="stack" style={{ width: "100%", gap: 10 }}>
+                <p style={{ margin: 0 }}>Non posso controllare tutto. {copyNeedsAck.join(" ")}</p>
+                <Button variant="secondary" busy={save.isPending} onClick={() => void copyToPasso(true)} data-track="workout.id.copy-anyway">
+                  Copia comunque
+                </Button>
+              </div>
             </div>
           )}
         </>

@@ -17,4 +17,5 @@ export const OGGI_FIXTURE_IDS = [
   "pasto",
   "diario",
   "riposo",
+  "animazioni",
 ] as const;

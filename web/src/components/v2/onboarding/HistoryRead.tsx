@@ -5,18 +5,21 @@ import { useQuery } from "@tanstack/react-query";
 import { Stage } from "@/components/v2";
 import { apiGet, apiPost } from "@/lib/apiClient";
 import { useAthleteLevel, useGarminStatus } from "@/lib/queries";
-import { shiftDateKey, toDateKey } from "@/lib/sessionVisuals";
+import { shiftDateKey } from "@/lib/sessionVisuals";
 import type { StoredActivity } from "@/lib/types";
 import s from "./onboarding.module.css";
+import { useTodayKey } from "@/lib/today";
 
 const WINDOW_DAYS = 84; // 12 weeks, as the mock-up says
 const POLL_MS = 4_000;
 /** Polls with the same count before the reading is taken as settled. */
 const STABLE_POLLS = 2;
+/** No run at all also settles, but later: a first backfill may not have written any yet. */
+const STABLE_EMPTY_POLLS = 5;
 
-export const IMPORT_STEPS = ["Accesso all'orologio", "Corse delle ultime 12 settimane", "Calcolo il tuo livello"] as const;
+export const HISTORY_STEPS = ["Accesso all'orologio", "Corse delle ultime 12 settimane", "Calcolo il tuo livello"] as const;
 
-export interface ImportStageViewProps {
+export interface HistoryStageViewProps {
   step: number;
   /** Runs read so far (real count), null before the first answer. */
   runs: number | null;
@@ -25,11 +28,11 @@ export interface ImportStageViewProps {
   inline?: boolean;
 }
 
-/** Mock-up `import` ("Leggo le tue corse"): the Stage with the run rig. There is no
+/** Mock-up "Leggo le tue corse": the Stage with the run rig. There is no
  * progress endpoint for the history sync, so no percentage is shown; the step label
  * carries the real count of runs read so far. */
-export function ImportStageView({ step, runs, done, onContinue, inline }: ImportStageViewProps) {
-  const steps = IMPORT_STEPS.map((label, i) => (i === 1 && runs != null && runs > 0 ? `${label}: ${runs} ${runs === 1 ? "corsa letta" : "corse lette"}` : label));
+export function HistoryStageView({ step, runs, done, onContinue, inline }: HistoryStageViewProps) {
+  const steps = HISTORY_STEPS.map((label, i) => (i === 1 && runs != null && runs > 0 ? `${label}: ${runs} ${runs === 1 ? "corsa letta" : "corse lette"}` : label));
   return (
     <Stage
       inline={inline}
@@ -42,7 +45,7 @@ export function ImportStageView({ step, runs, done, onContinue, inline }: Import
       title={["Leggo", "le tue", "corse"]}
       tag="Continuo io anche se vai avanti."
       action={
-        <button type="button" className={s.stageLink} data-track="onboarding.import.continue" onClick={onContinue}>
+        <button type="button" className={s.stageLink} data-track="onboarding.storico.continue" onClick={onContinue}>
           {done ? "Avanti" : "Continua"}
         </button>
       }
@@ -54,9 +57,9 @@ export function ImportStageView({ step, runs, done, onContinue, inline }: Import
  * measured: the watch connection, the runs stored for the last 12 weeks (polled), then
  * the athlete level computed from them. The sync itself runs on the server and may take
  * long on a first backfill: "Continua" never waits for it. */
-export function HistoryImport({ onContinue }: { onContinue: () => void }) {
+export function HistoryRead({ onContinue }: { onContinue: () => void }) {
   const status = useGarminStatus();
-  const end = toDateKey(new Date());
+  const end = useTodayKey();
   const start = shiftDateKey(end, -WINDOW_DAYS);
   const requested = useRef(false);
   const [settled, setSettled] = useState(false);
@@ -70,7 +73,7 @@ export function HistoryImport({ onContinue }: { onContinue: () => void }) {
 
   const connected = status.data?.connected ?? false;
   const activities = useQuery({
-    queryKey: ["onboarding", "import-runs", start, end],
+    queryKey: ["onboarding", "history-runs", start, end],
     queryFn: ({ signal }) => apiGet<{ activities: StoredActivity[] }>("/activities", { start, end }, signal),
     enabled: connected,
     refetchInterval: settled ? false : POLL_MS,
@@ -80,8 +83,10 @@ export function HistoryImport({ onContinue }: { onContinue: () => void }) {
 
   useEffect(() => {
     if (runs == null || settled) return;
-    history.current = [...history.current, runs].slice(-STABLE_POLLS);
-    if (runs > 0 && history.current.length === STABLE_POLLS && history.current.every((n) => n === runs)) setSettled(true);
+    const needed = runs > 0 ? STABLE_POLLS : STABLE_EMPTY_POLLS;
+    history.current = [...history.current, runs].slice(-STABLE_EMPTY_POLLS);
+    const last = history.current.slice(-needed);
+    if (last.length === needed && last.every((n) => n === runs)) setSettled(true);
   }, [runs, activities.dataUpdatedAt, settled]);
 
   const level = useAthleteLevel();
@@ -94,5 +99,5 @@ export function HistoryImport({ onContinue }: { onContinue: () => void }) {
     return () => window.clearTimeout(t);
   }, [levelReady, onContinue]);
 
-  return <ImportStageView step={step} runs={runs} done={levelReady} onContinue={onContinue} />;
+  return <HistoryStageView step={step} runs={runs} done={levelReady} onContinue={onContinue} />;
 }

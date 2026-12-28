@@ -3,6 +3,8 @@
 import { useRouter, useSearchParams } from "next/navigation";
 import { Button, Card, EmptyState, LineArt, Row, RowGroup, ScreenHeader, Stat, StatGroup } from "@/components/v2";
 import { useStartSync, useSyncJobStatus } from "@/lib/queries";
+import { describeError } from "@/lib/errorText";
+import { ErrorNotice } from "@/components/ErrorNotice";
 import { usePassoStore } from "@/lib/store";
 import { useSyncFlowStore } from "@/lib/syncFlowStore";
 import { capitalize, formatDuration, formatShortDate, numberToItalianWords } from "@/lib/format";
@@ -22,7 +24,7 @@ export function ResultScreen() {
   const jobId = useSearchParams().get("job");
   const { data: liveStatus } = useSyncJobStatus(jobId);
   const history = usePassoStore((st) => st.writeJobHistory);
-  const flow = useSyncFlowStore();
+  const markStarted = useSyncFlowStore((st) => st.markStarted);
   const startSync = useStartSync();
 
   const status = liveStatus ?? history.find((h) => h.jobId === jobId);
@@ -37,25 +39,11 @@ export function ResultScreen() {
     );
   }
 
-  const failed = status.items.filter((i) => i.status === "failed");
-
+  // The server compares again and writes only what is still missing.
   async function retryFailed() {
-    const failedKeys = new Set(failed.map((f) => `${f.date}|${f.title}`));
-    const toCreate = flow.toCreate.filter((x) => failedKeys.has(`${x.date}|${x.title}`));
-    const changed = flow.changed.filter((c) => failedKeys.has(`${c.session.date}|${c.session.title}`));
-    flow.markStarted();
-    const { job_id } = await startSync.mutateAsync({
-      to_create: toCreate,
-      changed: changed.map((c) => ({
-        session: c.session,
-        scheduled_workout_id: c.workout.scheduled_workout_id,
-        workout_id: c.workout.workout_id,
-        workout_date: c.workout.date,
-        workout_sport: c.workout.sport,
-        workout_title: c.workout.title,
-      })),
-    });
-    router.push(`/sync?job=${job_id}`);
+    markStarted();
+    const started = await startSync.mutateAsync().catch(() => null);
+    if (started) router.push(`/sync?job=${started.job_id}`);
   }
 
   return (
@@ -67,11 +55,7 @@ export function ResultScreen() {
         retrying={startSync.isPending}
         onDone={() => router.push("/week")}
       />
-      {startSync.isError && (
-        <p className={s.alert} role="alert">
-          Non sono riuscito a riprovare. Riprova tra poco.
-        </p>
-      )}
+      {startSync.isError && <ErrorNotice advice={describeError(startSync.error, "Non sono riuscito a riprovare. Riprova tra poco.")} className={s.alert} />}
     </div>
   );
 }
@@ -82,6 +66,7 @@ export function ResultBody({ data, onRetry, retrying, onDone }: { data: ResultDa
   const failed = items.filter((i) => i.status === "failed");
   const created = items.filter((i) => i.kind === "create" && i.status === "ok").length;
   const replaced = items.filter((i) => i.kind === "replace" && i.status === "ok").length;
+  const removed = items.filter((i) => i.kind === "remove" && i.status === "ok").length;
 
   return (
     <>
@@ -108,17 +93,17 @@ export function ResultBody({ data, onRetry, retrying, onDone }: { data: ResultDa
       )}
 
       <Card>
-        <StatGroup columns={durationMs != null ? 3 : 2}>
-          {durationMs != null && <Stat value={formatDuration(durationMs)} label="durata" />}
-          <Stat value={replaced} label="cancellate" />
-          <Stat value={created} label="create" />
+        <StatGroup columns={removed > 0 || durationMs != null ? 3 : 2}>
+          {removed > 0 ? <Stat value={removed} label="tolte" /> : durationMs != null && <Stat value={formatDuration(durationMs)} label="durata" />}
+          <Stat value={replaced} label="cambiate" />
+          <Stat value={created} label="aggiunte" />
         </StatGroup>
       </Card>
 
       <div className={s.actions}>
         {failed.length > 0 && (
           <Button icon="sync" busy={retrying} busyLabel="Riprovo…" onClick={onRetry} data-track="sync.result.retryfailed">
-            Riprova solo queste {numberToItalianWords(failed.length)}
+            Riprova
           </Button>
         )}
         <Button variant={failed.length ? "secondary" : "primary"} onClick={onDone} data-track="sync.result.router-push">

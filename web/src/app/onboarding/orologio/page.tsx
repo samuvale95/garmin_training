@@ -6,7 +6,7 @@ import { WatchConnect, stepLabel, useOnboarding } from "@/components/v2/onboardi
 import { OnboardingRoute } from "@/components/v2/onboarding/OnboardingRoute";
 
 /** Passo 3 di 5: the watch (mock-up `garmin` + `garmin_2fa`). Connected → its history is
- * read (/onboarding/import); without a watch the flow goes on to Strava. */
+ * read (/onboarding/storico); without a watch the flow goes on to Strava. */
 export default function Page() {
   const router = useRouter();
   const reach = useOnboarding((s) => s.reach);
@@ -17,8 +17,8 @@ export default function Page() {
         sub={stepLabel(3)}
         back="/onboarding/come-corri"
         onConnected={() => {
-          reach("import");
-          router.push("/onboarding/import");
+          reach("storico");
+          router.push("/onboarding/storico");
         }}
         secondary={
           <Button

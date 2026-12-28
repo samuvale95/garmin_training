@@ -3,6 +3,7 @@
 import type { CSSProperties, ElementType, ReactNode } from "react";
 import { motion } from "framer-motion";
 import { dis } from "@/lib/disabled";
+import { Skeleton as StaticSkeleton } from "@/components/v2/Skeleton";
 import { useMotionEnabled } from "@/lib/motion";
 
 function MotionHost({
@@ -353,18 +354,5 @@ export function PrimaryButton({
 // ---- skeleton loading (MOTION.md §7.1 -- no spinners) ----------------------------------------
 
 export function Skeleton({ width = "100%", height = 16, radius = 12 }: { width?: number | string; height?: number | string; radius?: number }) {
-  return (
-    <div
-      className="anim-clay-shimmer"
-      style={{
-        width,
-        height,
-        borderRadius: radius,
-        background: "var(--surface-sunk)",
-        position: "relative",
-        boxShadow: "inset 0 1px 2px rgba(0,0,0,0.03)",
-        border: "1px solid rgba(0,0,0,0.03)",
-      }}
-    />
-  );
+  return <StaticSkeleton width={width} height={height} radius={radius} />;
 }

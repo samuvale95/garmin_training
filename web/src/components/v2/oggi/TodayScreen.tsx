@@ -2,10 +2,15 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
+import { useEffect } from "react";
 import { Button, Card, EmptyState, Icon, ProfileAvatar, Row, RunnerAnim, Skeleton, Stat, StatGroup, WorkoutGlyph } from "..";
-import { formatPaceMinSec } from "@/lib/format";
+import type { DisplayUnits } from "@/lib/settings";
+import { sessionAnimationKind } from "@/lib/sessionVisuals";
+import { SessionAnim } from "../RunnerAnim";
+import { Moment } from "../Moment";
 import { Ring, LineChart, ReliefChart } from "./Charts";
-import { longDate, num1, primeMinutes, splitTitle } from "./model";
+import { distanceFor, longDate, paceFor, paceUnit, primeMinutes, splitTitle } from "./model";
+import { rememberTodayShape, TodaySkeleton } from "./TodaySkeleton";
 import type { PostVM, RowVM, SessionVM, TodayActions, TodayVM, WeekDoneVM } from "./viewModel";
 import s from "./oggi.module.css";
 
@@ -21,17 +26,21 @@ export function TodayScreen({ vm, actions, avatarInitials }: { vm: TodayVM; acti
       <>
         <span className="t-ser">Bella</span> corsa.
       </>
-    ) : vm.mode === "rest" ? (
+    ) : vm.mode === "rest" && !vm.programsPaused ? (
       <>
         <span className="t-ser">Oggi</span> riposi.
       </>
     ) : (
       <>
-        <span className="t-ser">Buongiorno,</span>
+        <span className="t-ser">{vm.firstName ? "Buongiorno," : "Buongiorno"}</span>
         {vm.firstName ? ` ${vm.firstName}` : ""}
       </>
     );
   const context = vm.mode === "post" && vm.post ? vm.post.context : vm.dateKey ? longDate(vm.dateKey) : " ";
+
+  useEffect(() => {
+    if (vm.dateKey && (vm.mode === "pre" || vm.mode === "rest")) rememberTodayShape(vm.dateKey, vm.mode);
+  }, [vm.dateKey, vm.mode]);
 
   return (
     <div className={s.page}>
@@ -46,33 +55,46 @@ export function TodayScreen({ vm, actions, avatarInitials }: { vm: TodayVM; acti
       {vm.stale && (
         <p className={s.notice} role="status">
           <Icon name="alert" size={16} /> Alcuni dati dell’orologio non sono aggiornati.{" "}
-          <Link href="/watch-sync?from=%2Ftoday" data-track="today.stale-sync">
+          <Link href="/profile/orologio?from=%2Ftoday" data-track="today.stale-sync">
             Come aggiornarli
           </Link>
         </p>
       )}
 
-      {vm.mode === "loading" && <Loading />}
+      {vm.mode === "loading" && (
+        <div className="ui-loading-placeholder" role="status" aria-label="Carico la seduta di oggi">
+          <TodaySkeleton shape={vm.loadingShape} />
+        </div>
+      )}
       {vm.mode === "empty" && (
         <EmptyState
           title="Il primo passo è il tuo programma"
-          body="Crea o importa gli allenamenti, oppure collega Garmin per ritrovare il calendario che hai già."
+          body="Crea o importa una seduta per vederla qui."
           action={
-            <>
-              <Button href="/week/programs" data-track="today.empty-programs">
-                Crea o importa un programma
-              </Button>
-              <Button href="/connect-garmin" variant="secondary" icon="watch" data-track="today.empty-connect">
-                Collega Garmin
-              </Button>
-            </>
+            <Button href="/week/programs" data-track="today.empty-programs">
+              Crea o importa
+            </Button>
           }
         />
       )}
 
       {vm.mode === "pre" && <Before vm={vm} actions={actions} />}
-      {vm.mode === "post" && vm.post && <After post={vm.post} weekDone={vm.weekDone} actions={actions} />}
-      {vm.mode === "rest" && <Rest vm={vm} />}
+      {vm.moment && <Moment key={vm.moment.id} id={vm.moment.id} figure="finish" title="Seduta fatta" text={vm.moment.text} />}
+      {vm.mode === "post" && vm.post && <After post={vm.post} units={vm.units ?? "km"} weekDone={vm.weekDone} actions={actions} />}
+      {vm.mode === "rest" && (vm.programsPaused ? (
+        <EmptyState
+          art="riposo"
+          title="I tuoi programmi sono in pausa"
+          body="Riattiva un programma per riportare le sue sedute in Oggi e nel calendario."
+          action={<Button href="/week/programs" data-track="today.resume-programs">Riattiva un programma</Button>}
+        />
+      ) : <Rest vm={vm} />)}
+
+      {vm.planNotice && (
+        <Card variant="warn" aria-label="Calendario del programma">
+          <div role="status">{vm.planNotice}</div>
+        </Card>
+      )}
 
       {vm.adaptation && (
         <Card variant="warn" aria-label="Proposta per il piano">
@@ -93,9 +115,9 @@ export function TodayScreen({ vm, actions, avatarInitials }: { vm: TodayVM; acti
         </Card>
       )}
 
+      {vm.mode !== "loading" && vm.others.length > 0 && <Rows label="Anche oggi" rows={vm.others} actions={actions} />}
       {vm.mode !== "loading" && vm.mode !== "empty" && (
         <>
-          {vm.others.length > 0 && <Rows label="Anche oggi" rows={vm.others} actions={actions} />}
           {vm.checkinYesterday && vm.mode !== "post" && (
             <div className={s.cta}>
               <Button variant="secondary" onClick={() => actions.openSheet("checkin")} data-track="today.checkin-yesterday">
@@ -120,16 +142,6 @@ export function TodayScreen({ vm, actions, avatarInitials }: { vm: TodayVM; acti
           )}
         </>
       )}
-    </div>
-  );
-}
-
-function Loading() {
-  return (
-    <div className={s.loading} aria-busy="true" aria-label="Carico la giornata">
-      <Skeleton height={92} radius={26} />
-      <Skeleton height={420} radius={26} />
-      <Skeleton height={52} radius={18} />
     </div>
   );
 }
@@ -216,12 +228,17 @@ function titleSize(text: string): number {
 
 function SessionCard({ session, preparing, openSheet }: { session: SessionVM; preparing: boolean; openSheet: TodayActions["openSheet"] }) {
   const [line1, line2] = splitTitle(session.title);
-  const runner = session.done ? "celebrate" : preparing ? "laces" : "run";
+  const animation = session.animation ?? sessionAnimationKind({ ...session, sport: session.sport ?? (session.running ? "running" : session.kicker.replace(/^Oggi,\s*/i, "")) });
+  const gesture = session.done ? "celebrate" : preparing && session.running ? "laces" : null;
   const size = Math.min(titleSize(line1), line2 ? titleSize(line2) : 52);
+  const sport = session.sport ?? "running";
+  const distance = distanceFor(sport, session.km, session.units);
+  const unit = paceUnit(sport, session.units);
+  const paceLabel = `${session.repeats && unit !== "/100 m" ? "ritmo rip." : "ritmo"}${unit === "/km" ? "" : ` ${unit}`}`;
   const stats = [
     session.minutes > 0 && <Stat key="d" value={primeMinutes(session.minutes)} label="durata" />,
-    session.km > 0 && <Stat key="k" value={num1(session.km)} label="km" />,
-    session.pace && <Stat key="p" value={session.pace} label={session.repeats ? "ritmo rip." : "ritmo"} />,
+    session.km > 0 && <Stat key="k" value={distance.value} label={distance.unit} />,
+    session.pace && <Stat key="p" value={session.pace} label={paceLabel} />,
   ].filter(Boolean);
   return (
     <Card as="article" aria-labelledby="today-session-title">
@@ -235,11 +252,9 @@ function SessionCard({ session, preparing, openSheet }: { session: SessionVM; pr
             </Link>
           </h2>
         </div>
-        {session.running && (
-          <div className={s.figure}>
-            <RunnerAnim kind={runner} ground={false} />
-          </div>
-        )}
+        <div className={s.figure} data-fig={gesture ? undefined : animation}>
+          {gesture ? <RunnerAnim kind={gesture} ground={false} /> : <SessionAnim kind={animation} ground={false} compact />}
+        </div>
       </div>
       {session.done && (
         <p className={s.done}>
@@ -274,7 +289,9 @@ function SessionCard({ session, preparing, openSheet }: { session: SessionVM; pr
 
 /* ------------------------------------------------------------ after the run */
 
-function After({ post, weekDone, actions }: { post: PostVM; weekDone: WeekDoneVM | null; actions: TodayActions }) {
+function After({ post, units, weekDone, actions }: { post: PostVM; units: DisplayUnits; weekDone: WeekDoneVM | null; actions: TodayActions }) {
+  const sport = post.sport ?? "running";
+  const pace = (secPerKm: number) => paceFor(sport, secPerKm, units);
   const router = useRouter();
   const ck = post.checkin;
   const weekComplete = ck ? weekDone : null;
@@ -328,9 +345,9 @@ function After({ post, weekDone, actions }: { post: PostVM; weekDone: WeekDoneVM
               invert
               min={Math.min(...post.pace.values, post.pace.band?.[1] ?? Infinity) - 10}
               max={Math.max(...post.pace.values, post.pace.band?.[0] ?? -Infinity) + 10}
-              band={post.pace.band ? [post.pace.band[0], post.pace.band[1], `fascia ${formatPaceMinSec(post.pace.band[1])}–${formatPaceMinSec(post.pace.band[0])}`] : null}
+              band={post.pace.band ? [post.pace.band[0], post.pace.band[1], `fascia ${pace(post.pace.band[1])}–${pace(post.pace.band[0])}`] : null}
               xLabels={["0′", `${Math.round(post.pace.minutes)}′`]}
-              format={(v, i) => `${Math.round((i / Math.max(1, post.pace!.values.length - 1)) * post.pace!.minutes)}′  ${formatPaceMinSec(v)}/km`}
+              format={(v, i) => `${Math.round((i / Math.max(1, post.pace!.values.length - 1)) * post.pace!.minutes)}′  ${pace(v)}${paceUnit(sport, units)}`}
               label="Ritmo minuto per minuto: trascina per leggerlo, Invio per l’analisi"
               onOpen={() => router.push(post.href)}
             />
@@ -388,7 +405,7 @@ function Rest({ vm }: { vm: TodayVM }) {
           <p className={s.tiny}>{vm.restText}</p>
         </div>
         <div className={s.restArt}>
-          <RunnerAnim kind="stretch" />
+          <SessionAnim kind="riposo" />
         </div>
       </div>
     </Card>

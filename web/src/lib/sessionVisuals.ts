@@ -5,6 +5,71 @@ import type { ScheduledWorkout, SessionStep, ShortVariant, Sport, TrainingSessio
 
 export type SessionKind = "riposo" | "ripetute" | "fondo_lento" | "forza" | "lungo" | "calisthenics" | "bici" | "nuoto";
 
+type SessionAnimation = {
+  label: string;
+  sprite: "walk" | "stretch" | "recover" | "strength" | "bike" | "swim" | "easy" | "long" | "tempo" | "intervals" | "fartlek" | "race";
+};
+
+/** Each run type has its own strip: posture, stride and one piece of scenery. */
+export const SESSION_ANIMATIONS = {
+  fondo_lento: { label: "Corsa facile", sprite: "easy" },
+  lungo: { label: "Lungo", sprite: "long" },
+  soglia: { label: "Soglia / Tempo", sprite: "tempo" },
+  ripetute: { label: "Ripetute", sprite: "intervals" },
+  fartlek: { label: "Fartlek", sprite: "fartlek" },
+  gara: { label: "Gara", sprite: "race" },
+  recupero: { label: "Recupero", sprite: "stretch" },
+  riposo: { label: "Riposo", sprite: "recover" },
+  forza: { label: "Forza", sprite: "strength" },
+  bici: { label: "Bici", sprite: "bike" },
+  nuoto: { label: "Nuoto", sprite: "swim" },
+  camminata: { label: "Camminata", sprite: "walk" },
+} as const satisfies Record<string, SessionAnimation>;
+
+export type SessionAnimationKind = keyof typeof SESSION_ANIMATIONS;
+
+export function getSessionAnimation(kind: string | null | undefined): SessionAnimation {
+  return kind && Object.hasOwn(SESSION_ANIMATIONS, kind)
+    ? SESSION_ANIMATIONS[kind as SessionAnimationKind]
+    : SESSION_ANIMATIONS.fondo_lento;
+}
+
+/** Also accepts the brief sport label and computed metrics carried by Oggi's view model. */
+export function sessionAnimationKind(session: {
+  sport: string;
+  title: string;
+  steps?: SessionStep[];
+  is_short_active?: boolean;
+  short_variant?: ShortVariant | null;
+  repeats?: boolean;
+  km?: number;
+} | null): SessionAnimationKind {
+  if (!session) return "riposo";
+  const { sport, repeats, km } = session;
+  const title = effectiveTitle(session);
+  if (/^(strength_training|strength|forza|calisthenics)$/i.test(sport)) return "forza";
+  if (/^(cycling|biking|bici|ciclismo)$/i.test(sport)) return "bici";
+  if (/^(swimming|nuoto)$/i.test(sport)) return "nuoto";
+  if (/^(walking|walk|hiking|camminata)$/i.test(sport) || /\b(camminat\w*|passeggiat\w*|walking)\b/i.test(title)) return "camminata";
+  if (/^(rest|riposo)$/i.test(sport) || /\b(riposo|rest day)\b/i.test(title)) return "riposo";
+  // Not a run: without a running figure to lie with, it is mobility or a day off.
+  if (sport === "other") return /\b(mobilit\S*|yoga|stretching|pilates|allungament\w*)/i.test(title) ? "recupero" : "riposo";
+  if (/\b(fartlek|variazioni)\b/i.test(title)) return "fartlek";
+  if (/\b(passo|ritmo) (gara|maratona|mezza)\b/i.test(title)) return "soglia";
+  if (/\b(gara|race|maratona|mezza maratona)\b/i.test(title)) return "gara";
+  if (/\b(soglia|tempo run|tempo|threshold|progressiv\w*)\b/i.test(title)) return "soglia";
+  if (/\b(ripetut\w*|intervall\w*|intervals?|allunghi|salite)\b/i.test(title)) return "ripetute";
+  if (/\b(recupero|recovery|rigenerant\w*)\b/i.test(title)) return "recupero";
+  if (/\b(lungo|long run)\b/i.test(title)) return "lungo";
+  if (/\b(facile|lento|easy)\b/i.test(title)) return "fondo_lento";
+  // Last, so a defaticamento closing a session never takes its figure.
+  if (/\bdefatic\w*/i.test(title)) return "recupero";
+  if (repeats) return "ripetute";
+  if ((km ?? 0) >= LONG_RUN_KM) return "lungo";
+  const visual = classifySession({ ...session, date: "" });
+  return visual.kind === "ripetute" || visual.kind === "lungo" ? visual.kind : "fondo_lento";
+}
+
 /** Shared shape for anything rendered on Oggi/Settimana -- an imported plan's
  * `TrainingSession` (steps present, distance/interval-aware) or a raw Garmin
  * `ScheduledWorkout` (steps absent, only date/sport/title) both satisfy this
@@ -14,6 +79,7 @@ export interface DisplaySession {
   sport: string;
   title: string;
   description?: string | null;
+  warning?: string | null;
   priority?: "key" | "flexible" | "normal" | "optional" | null;
   min_duration_minutes?: number | null;
   pool_length_m?: number | null;
@@ -52,7 +118,7 @@ export function effectiveSteps(session: DisplaySession): SessionStep[] {
 }
 
 /** Returns effective title honoring is_short_active. */
-export function effectiveTitle(session: DisplaySession): string {
+export function effectiveTitle(session: Pick<DisplaySession, "title" | "is_short_active" | "short_variant">): string {
   if (session.is_short_active && session.short_variant?.title) {
     return session.short_variant.title;
   }

@@ -3,150 +3,144 @@
 import { useId, useState } from "react";
 import { Button, Card, Field, Row, ScreenHeader, Sheet, Switch, useToast } from "@/components/v2";
 import { ApiError } from "@/lib/apiClient";
-import { DEV_TEST_LOGIN, devTestUserId } from "@/lib/devTestUser";
-import { signOut } from "@/lib/auth";
 import { warn as hapticWarn } from "@/lib/haptics";
 import { useMounted } from "@/lib/hydration";
-import { downloadEnrichedPlanYaml } from "@/lib/planYaml";
-import { useDeleteAccount, usePlanQuery, useResetAllLocalData } from "@/lib/queries";
+import { discardLegacyPlan, downloadLegacyPlan, legacyPlanStatus } from "@/lib/legacyPlan";
+import { describeError } from "@/lib/errorText";
+import { useCacheOwner, useDeleteAccount, useLeaveAccount, useResetAllLocalData } from "@/lib/queries";
+import { downloadSettingsFile } from "@/lib/settings";
 import { isTrackingEnabled, setTrackingEnabled } from "@/lib/tracker";
 import { useScreenReady } from "@/lib/useScreenReady";
+import { CardLabel, SaveError } from "./parts";
 import s from "./profile.module.css";
 
 const PHRASE = "ELIMINA";
+const EXPORTS = {
+  "/account/export": { label: "Scarica tutti i dati (JSON)", filename: "passo-dati.json" },
+  "/plan/export": { label: "Scarica il piano (YAML)", filename: "passo-piano.yaml" },
+} as const;
+type ExportPath = keyof typeof EXPORTS;
 
-/** Privacy e account (mock-up `privacy` + sheet `elimina`): export, links, usage log,
- * local reset, sign out, delete the account. */
-export function PrivacyView({ initialDeleteOpen = false }: { initialDeleteOpen?: boolean }) {
+export function PrivacyView({ initialDeleteOpen = false, back = "/profile" }: { initialDeleteOpen?: boolean; back?: string }) {
   useScreenReady(true);
   const toast = useToast();
-  const { data: plan } = usePlanQuery();
   const resetLocal = useResetAllLocalData();
   const mounted = useMounted();
   const [trackingChoice, setTrackingChoice] = useState<boolean | null>(null);
   const tracking = trackingChoice ?? (mounted ? isTrackingEnabled() : true);
-  const [exporting, setExporting] = useState(false);
+  const [exporting, setExporting] = useState<ExportPath | null>(null);
+  const [failedExport, setFailedExport] = useState<ExportPath | null>(null);
   const [confirmReset, setConfirmReset] = useState(false);
-  const [signingOut, setSigningOut] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const del = useDeleteAccount();
-  const isTestUser = DEV_TEST_LOGIN && mounted && devTestUserId() !== null;
   const [deleteOpen, setDeleteOpen] = useState(initialDeleteOpen);
   const trackingId = useId();
 
-  async function onExport() {
-    if (!plan) return;
-    setExporting(true);
-    setError(null);
+  async function onExport(path: ExportPath) {
+    setFailedExport(null);
+    setExporting(path);
     try {
-      await downloadEnrichedPlanYaml();
+      await downloadSettingsFile(path, EXPORTS[path].filename);
       toast.show("File scaricato.");
     } catch {
-      setError("Non sono riuscito a preparare il file. Riprova.");
+      setFailedExport(path);
     } finally {
-      setExporting(false);
+      setExporting(null);
     }
-  }
-
-  function onReset() {
-    if (!confirmReset) {
-      setConfirmReset(true);
-      return;
-    }
-    resetLocal();
-    // Hard navigation: every bit of in-memory state starts again from scratch.
-    window.location.href = "/";
-  }
-
-  async function onSignOut() {
-    setSigningOut(true);
-    setError(null);
-    try {
-      await signOut();
-      resetLocal();
-      window.location.href = "/login";
-    } catch {
-      setError("Non sono riuscito a uscire. Riprova.");
-      setSigningOut(false);
-    }
-  }
-
-  function onDeleteTestUser() {
-    setError(null);
-    del.mutate(PHRASE, {
-      onSuccess: async () => {
-        try {
-          await signOut();
-        } finally {
-          window.location.href = "/login";
-        }
-      },
-      onError: () => setError("Non sono riuscito a eliminare l'utente di prova. Riprova."),
-    });
   }
 
   return (
     <div className={s.screen}>
-      <ScreenHeader title="Privacy e account" back="/profile" />
-      <Card variant="flat">
-        <Row
-          icon="download"
-          label="Esporta il piano"
-          sub={plan ? (exporting ? "Preparo il file…" : "Un file YAML con sedute, storico e carichi") : "Nessun piano da esportare"}
-          onClick={plan && !exporting ? onExport : undefined}
-          chevron={false}
-          data-track="privacy.export"
-        />
-        <Row icon="link" label="Collegamenti" sub="Orologio e Strava" href="/profile/collegamenti" data-track="privacy.links" />
-        <Row
-          icon="eye"
-          label={<span id={trackingId}>Aiutaci a migliorare l&apos;app</span>}
-          sub="Registro dove tocchi e dove l'app è lenta, mai quello che scrivi"
-          trailing={
-            <Switch
-              checked={tracking}
-              aria-labelledby={trackingId}
-              onChange={(v) => {
-                setTrackingEnabled(v);
-                setTrackingChoice(v);
-              }}
-              data-track="privacy.tracking"
-            />
-          }
-        />
-        <Row
-          icon="sync"
-          label={confirmReset ? "Tocca di nuovo per cancellare" : "Ripristina questo dispositivo"}
-          sub={confirmReset ? "Cancello cache e preferenze qui. Piano e account restano sul server." : "Cache e preferenze locali"}
-          onClick={onReset}
-          chevron={false}
-          data-track={confirmReset ? "privacy.reset-confirm" : "privacy.reset"}
-        />
-        <Row icon="logout" label={signingOut ? "Esco…" : "Esci"} onClick={signingOut ? undefined : onSignOut} chevron={false} data-track="privacy.sign-out" />
+      <ScreenHeader title="Dati e privacy" back={back} />
+      <Card>
+        <CardLabel>Esportazioni</CardLabel>
+        <div className={s.formActions}>
+          {(Object.keys(EXPORTS) as ExportPath[]).map((path) => (
+            <Button key={path} variant="secondary" icon="download" disabled={exporting !== null}
+              busy={exporting === path} busyLabel="Preparo il file…" onClick={() => onExport(path)}>
+              {EXPORTS[path].label}
+            </Button>
+          ))}
+        </div>
+        {failedExport && <SaveError onRetry={() => onExport(failedExport)}>Download non riuscito.</SaveError>}
       </Card>
-      {error && (
-        <p className={`${s.alert} ${s.alertPad}`} role="alert">
-          {error}
-        </p>
-      )}
-
-      {isTestUser && (
-        <Card variant="flat">
-          <Row
-            icon="trash"
-            label={del.isPending ? "Elimino…" : "Esci ed elimina utente di prova"}
-            sub="Solo sviluppo: cancella i dati di questo utente e chiude la sessione"
-            onClick={del.isPending ? undefined : onDeleteTestUser}
-            chevron={false}
-            data-track="privacy.delete-test-user"
-          />
-        </Card>
-      )}
       <Card variant="flat">
-        <Row icon="trash" label={<span className={s.warnText}>Elimina l&apos;account</span>} onClick={() => setDeleteOpen(true)} data-track="privacy.delete-open" />
+        <Row icon="eye" label={<span id={trackingId}>Aiutaci a migliorare l’app</span>}
+          sub="Condividi dati sull’uso dell’app e sui tempi di risposta"
+          trailing={<Switch checked={tracking} aria-labelledby={trackingId} onChange={(value) => {
+            setTrackingEnabled(value);
+            setTrackingChoice(value);
+          }} />} />
+        <Row icon="sync" label="Ripristina questo dispositivo" sub="Cancella i dati salvati qui"
+          onClick={() => setConfirmReset(true)} />
+        <Row icon="user" label="Account" href="/settings/account" />
       </Card>
-      <p className={s.foot}>Leggo solo quello che serve al piano. Niente pubblicità, niente dati venduti.</p>
+      <Sheet open={confirmReset} title="Ripristinare il dispositivo?" onClose={() => setConfirmReset(false)}
+        footer={<Button onClick={() => { resetLocal(); window.location.assign("/"); }}>Ripristina</Button>}>
+        <p className={s.sheetText}>Cancella le cache e le preferenze dell’account su questo dispositivo. Accesso, tema, movimento ed eventuali copie di vecchi piani restano disponibili.</p>
+      </Sheet>
+      <DeleteAccountSheet open={deleteOpen} onClose={() => setDeleteOpen(false)} />
+    </div>
+  );
+}
 
+export function AccountView() {
+  useScreenReady(true);
+  const [deleteOpen, setDeleteOpen] = useState(false);
+  const [logoutOpen, setLogoutOpen] = useState(false);
+  const [signingOut, setSigningOut] = useState(false);
+  const [logoutError, setLogoutError] = useState(false);
+  const [confirmDownload, setConfirmDownload] = useState(false);
+  const leave = useLeaveAccount();
+  const owner = useCacheOwner();
+  const oldPlan = logoutOpen && legacyPlanStatus(localStorage, owner) === "owned";
+
+  async function logout(discard = false) {
+    setLogoutError(false);
+    setSigningOut(true);
+    try {
+      if (discard && legacyPlanStatus(localStorage, owner) === "owned") discardLegacyPlan(localStorage);
+      await leave();
+    } catch {
+      setLogoutError(true);
+      setSigningOut(false);
+    }
+  }
+
+  function closeLogout() {
+    if (signingOut) return;
+    setLogoutOpen(false);
+    setLogoutError(false);
+    setConfirmDownload(false);
+  }
+
+  return (
+    <div className={s.screen}>
+      <ScreenHeader title="Account" back="/settings" />
+      <Card variant="flat">
+        <Row icon="logout" label="Esci" onClick={() => setLogoutOpen(true)} />
+        <Row icon="trash" label={<span className={s.warnText}>Elimina l’account</span>} onClick={() => setDeleteOpen(true)} />
+      </Card>
+      <Sheet open={logoutOpen} title="Uscire da Passo?" onClose={closeLogout}
+        footer={<div className={s.sheetActions}>
+          {oldPlan ? (
+            <>
+              {confirmDownload ? (
+                <Button busy={signingOut} busyLabel="Esco…" onClick={() => void logout(true)}>Ho salvato il file, esci</Button>
+              ) : (
+                <Button icon="download" disabled={signingOut} onClick={() => {
+                  downloadLegacyPlan(localStorage, owner);
+                  setConfirmDownload(true);
+                }}>Scarica la copia</Button>
+              )}
+              <Button variant="secondary" disabled={signingOut} onClick={() => void logout(true)}>Elimina la copia ed esci</Button>
+            </>
+          ) : <Button busy={signingOut} busyLabel="Esco…" onClick={() => void logout()}>{logoutError ? "Riprova" : "Esci"}</Button>}
+          <Button variant="ghost" disabled={signingOut} onClick={closeLogout}>Annulla</Button>
+        </div>}>
+        <p className={s.sheetText}>Dovrai accedere di nuovo per aprire il tuo piano.</p>
+        {oldPlan && <p className={s.sheetText}>Su questo dispositivo c’è una copia di un vecchio piano. Scegli se scaricarla o eliminarla prima di uscire.</p>}
+        {confirmDownload && <p className={s.sheetText}>Controlla che il file sia stato scaricato. Quando confermi l’uscita, la copia nel browser viene eliminata.</p>}
+        {logoutError && <p className={s.alert} role="alert">Non riesco a chiudere la sessione.</p>}
+      </Sheet>
       <DeleteAccountSheet open={deleteOpen} onClose={() => setDeleteOpen(false)} />
     </div>
   );
@@ -154,11 +148,14 @@ export function PrivacyView({ initialDeleteOpen = false }: { initialDeleteOpen?:
 
 function DeleteAccountSheet({ open, onClose }: { open: boolean; onClose: () => void }) {
   const del = useDeleteAccount();
+  const owner = useCacheOwner();
+  const oldPlan = open && legacyPlanStatus(localStorage, owner) === "owned";
   const [phrase, setPhrase] = useState("");
   const [error, setError] = useState<string | null>(null);
   const ready = phrase.trim().toUpperCase() === PHRASE;
 
   function close() {
+    if (del.isPending) return;
     setPhrase("");
     setError(null);
     onClose();
@@ -172,20 +169,11 @@ function DeleteAccountSheet({ open, onClose }: { open: boolean; onClose: () => v
     }
     setError(null);
     del.mutate(PHRASE, {
-      onSuccess: async () => {
-        try {
-          await signOut();
-        } finally {
-          window.location.href = "/login";
-        }
-      },
       onError: (err) => {
         setError(
-          err instanceof ApiError && err.status === 409
-            ? "Sei l'unico admin: non posso eliminare questo account."
-            : err instanceof ApiError && err.status === 422
-              ? `La parola non corrisponde. Scrivi ${PHRASE}.`
-              : "Non sono riuscito a eliminare l'account. Riprova.",
+          err instanceof ApiError && err.code === "conferma_errata"
+            ? `La parola non corrisponde. Scrivi ${PHRASE}.`
+            : describeError(err, "Non sono riuscito a eliminare l’account. Riprova.").message,
         );
       },
     });
@@ -200,15 +188,21 @@ function DeleteAccountSheet({ open, onClose }: { open: boolean; onClose: () => v
       footer={
         <div className={s.sheetActions}>
           <Button variant="secondary" className={s.danger} busy={del.isPending} busyLabel="Elimino…" disabled={!ready} disabledReason="frase_mancante" onClick={onDelete} data-track="privacy.delete-confirm">
-            Elimina per sempre
+            {error ? "Riprova" : "Elimina per sempre"}
           </Button>
-          <Button variant="ghost" onClick={close} data-track="privacy.delete-cancel">
+          <Button variant="ghost" disabled={del.isPending} onClick={close} data-track="privacy.delete-cancel">
             Annulla
           </Button>
         </div>
       }
     >
-      <p className={s.sheetText}>Cancello piani, check-in e storico da Passo e scollego orologio e Strava. Le corse restano sul tuo orologio e su Strava. Non si torna indietro.</p>
+      <p className={s.sheetText}>Cancello piani, check-in e storico da Passo e scollego orologio e Strava. Gli allenamenti già inviati restano sul calendario Garmin. Le corse restano sul tuo orologio e su Strava. Non si torna indietro.</p>
+      {oldPlan && (
+        <>
+          <p className={s.sheetText}>La copia locale del vecchio piano verrà eliminata da questo browser. Se vuoi conservarla, scaricala prima di confermare.</p>
+          <Button variant="secondary" icon="download" onClick={() => downloadLegacyPlan(localStorage, owner)}>Scarica la copia locale</Button>
+        </>
+      )}
       <Field
         label={`Scrivi ${PHRASE} per confermare`}
         value={phrase}

@@ -1,13 +1,15 @@
 "use client";
 
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { Button, Card, ChipGroup, Segmented, Skeleton } from "@/components/v2";
+import { Button, Card, ChipGroup, Segmented, Sheet, Skeleton } from "@/components/v2";
+import { aiCredit, creditSentence } from "@/components/v2/piano/AiRequest";
 import { tick } from "@/lib/haptics";
-import { useAthleteLevel } from "@/lib/queries";
+import { useProgramDraft } from "@/lib/programDrafts";
+import { useAthleteLevel, useCredits } from "@/lib/queries";
 import type { AthleteLevel } from "@/lib/types";
 import { OnboardingFrame, stepLabel } from "./OnboardingFrame";
-import { DAY_LETTERS, DAY_NAMES, useOnboarding, type WeekdayTime } from "./onboardingStore";
+import { DAY_LETTERS, DAY_NAMES, goalKey, useOnboarding, type WeekdayTime } from "./onboardingStore";
 import s from "./onboarding.module.css";
 
 const TIMES: readonly { value: WeekdayTime; label: string }[] = [
@@ -33,6 +35,18 @@ export function AvailabilityStep({ level: fixtureLevel }: { level?: AthleteLevel
   const level = fixtureLevel !== undefined ? fixtureLevel : levelQuery.data ?? null;
   const levelPending = fixtureLevel === undefined && levelQuery.isPending;
 
+  const credits = useCredits();
+  const credit = aiCredit(credits.data, "program");
+  const previous = useProgramDraft(a.draftId ?? "").data;
+  // A plan already prepared for these answers is picked up again: no new credit.
+  const prepared = !!previous && previous.status !== "failed" && (previous.goal_id ?? null) === (goalKey(a) === a.goalKey ? a.goalId : null);
+  const [confirm, setConfirm] = useState(false);
+  const generate = () => {
+    a.remember({ creditOk: true });
+    a.reach("generazione");
+    router.push("/onboarding/generazione");
+  };
+
   const toggle = (d: number) => {
     tick();
     if (a.days.includes(d)) {
@@ -48,14 +62,8 @@ export function AvailabilityStep({ level: fixtureLevel }: { level?: AthleteLevel
       back="/onboarding/obiettivo"
       title="Quando puoi correre?"
       foot={
-        <Button
-          data-track="onboarding.livello.create"
-          onClick={() => {
-            a.reach("generazione");
-            router.push("/onboarding/generazione");
-          }}
-        >
-          Crea il mio piano
+        <Button data-track="onboarding.livello.create" onClick={() => (prepared ? generate() : setConfirm(true))}>
+          {prepared ? "Riprendi il mio piano" : "Crea il mio piano"}
         </Button>
       }
     >
@@ -96,7 +104,7 @@ export function AvailabilityStep({ level: fixtureLevel }: { level?: AthleteLevel
           <div className={s.levelRow}>
             <LevelRing level={level.level} />
             <div>
-              <b>{level.level_name}</b>
+              <b>{level.level_name.charAt(0).toUpperCase() + level.level_name.slice(1)}</b>
               <p>{level.level_meaning}</p>
             </div>
           </div>
@@ -106,6 +114,25 @@ export function AvailabilityStep({ level: fixtureLevel }: { level?: AthleteLevel
           </p>
         )}
       </Card>
+
+      <Sheet open={confirm} onClose={() => setConfirm(false)} title="Creo il piano con l'AI?" track="onboarding-credit">
+        <p className={s.lead}>{credit ? creditSentence(credit) : credits.isError ? "Non riesco a leggere i crediti rimasti: la creazione ne usa uno." : "Controllo i crediti…"}</p>
+        <p className={s.lead}>Prepara una bozza da rivedere: nel calendario non cambia nulla finché non la attivi.</p>
+        <div style={{ display: "grid", gap: 8, marginTop: 12 }}>
+          {credit?.left === 0 ? (
+            <Button href="/onboarding" data-track="onboarding.livello.other">
+              Scegli un altro modo
+            </Button>
+          ) : (
+            <Button onClick={generate} disabled={credits.isPending} disabledReason="in_caricamento" data-track="onboarding.livello.confirm">
+              {credit?.left === null ? "Crea il piano" : "Usa 1 credito e crea il piano"}
+            </Button>
+          )}
+          <Button variant="ghost" onClick={() => setConfirm(false)} data-track="onboarding.livello.cancel">
+            Annulla
+          </Button>
+        </div>
+      </Sheet>
     </OnboardingFrame>
   );
 }

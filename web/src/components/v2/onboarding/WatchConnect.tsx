@@ -7,19 +7,8 @@ import { ApiError } from "@/lib/apiClient";
 import { dis } from "@/lib/disabled";
 import { confirm as hapticConfirm } from "@/lib/haptics";
 import { useCompleteGarminMfa, useConnectGarmin } from "@/lib/queries";
-import { usePassoStore } from "@/lib/store";
 import { OnboardingFrame } from "./OnboardingFrame";
 import s from "./onboarding.module.css";
-
-/** The watch brands of the mock-up: only Garmin is supported today. */
-const BRANDS: readonly { name: string; sub: string; on: boolean }[] = [
-  { name: "Garmin", sub: "Connect", on: true },
-  { name: "Coros", sub: "presto", on: false },
-  { name: "Polar", sub: "presto", on: false },
-  { name: "Suunto", sub: "presto", on: false },
-  { name: "Apple", sub: "presto", on: false },
-  { name: "Wahoo", sub: "presto", on: false },
-];
 
 const OTP_LENGTH = 6;
 
@@ -36,14 +25,13 @@ export interface WatchConnectProps {
   initialMfa?: boolean;
 }
 
-/** Mock-up `garmin` + `garmin_2fa`: brand chooser, Garmin account credentials, then the
+/** Mock-up `garmin` + `garmin_2fa`: Garmin account credentials, then the
  * six-digit code when the account has two-step verification (POST /garmin/connect, then
  * /garmin/connect/mfa). Copy says "orologio"; "Garmin" only names the account. */
 export function WatchConnect({ sub, back, onConnected, secondary, track, initialMfa = false }: WatchConnectProps) {
   const router = useRouter();
   const connect = useConnectGarmin();
   const completeMfa = useCompleteGarminMfa();
-  const setLastGarminEmail = usePassoStore((st) => st.setLastGarminEmail);
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [mfa, setMfa] = useState(initialMfa);
@@ -66,7 +54,6 @@ export function WatchConnect({ sub, back, onConnected, secondary, track, initial
       setError("Scrivi email e password dell'account Garmin.");
       return;
     }
-    setLastGarminEmail(email.trim());
     try {
       const res = await connect.mutateAsync({ email: email.trim(), password });
       if (res.mfa_required) {
@@ -176,7 +163,7 @@ export function WatchConnect({ sub, back, onConnected, secondary, track, initial
       sub={sub}
       back={back}
       title="Collega l'orologio"
-      lead="Leggo corse, sonno e HRV. Scrivo le sedute sull'orologio."
+      lead="Leggo corse, sonno e HRV e scrivo le sedute sull'orologio. Per ora solo con Garmin Connect."
       footAtBottom
       foot={
         <>
@@ -188,22 +175,6 @@ export function WatchConnect({ sub, back, onConnected, secondary, track, initial
         </>
       }
     >
-      <div className={s.brands} role="group" aria-label="Marca dell'orologio">
-        {BRANDS.map((b) => (
-          <button
-            key={b.name}
-            type="button"
-            className={s.brand}
-            aria-pressed={b.on}
-            {...dis(!b.on, "presto")}
-            aria-label={b.on ? `${b.name} ${b.sub}` : `${b.name}, presto`}
-            data-track={`${track}.brand.${b.name.toLowerCase()}`}
-          >
-            {b.name}
-            <small>{b.sub}</small>
-          </button>
-        ))}
-      </div>
       <form
         onSubmit={(e) => {
           e.preventDefault();

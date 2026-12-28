@@ -288,31 +288,36 @@ export function IntensitySplit({ easy, mid, hard }: { easy: number; mid: number;
 }
 
 /** Honest ruler (mock-up ruler()): the target is the centre, "now" sits left (faster)
- * or right (slower) of it, on a ±range scale that always contains both. */
+ * or right (slower) of it, on a ±range scale that always contains both. The labels are
+ * HTML on their own rows: the flag cannot cover them and they cannot leave the card. */
 export function Ruler({ gapSeconds, nowLabel, targetLabel }: { gapSeconds: number; nowLabel: string; targetLabel: string }) {
   const [box, W] = useChartWidth<HTMLDivElement>();
   const range = Math.max(300, Math.ceil((Math.abs(gapSeconds) * 1.25) / 60) * 60);
   const xT = W / 2;
-  const xNow = Math.min(W - 6, Math.max(6, xT + (gapSeconds / range) * (W / 2)));
+  const xNow = Math.min(W - 8, Math.max(8, xT + (gapSeconds / range) * (W / 2)));
+  const at = (xNow / W) * 100;
   const lo = Math.min(xT, xNow);
   const minutes = Math.round(range / 60);
-  const nowAnchor = xNow > W - 50 ? "end" : xNow < 50 ? "start" : "middle";
-  const tAnchor = xT > W - 70 ? "end" : "middle";
   return (
-    <div ref={box}>
-    <svg viewBox={`0 0 ${W} 72`} width="100%" style={{ display: "block", overflow: "visible" }} role="img" aria-label={`${nowLabel}. ${targetLabel}.`}>
-      <rect x="0" y="30" width={W} height="6" rx="3" fill="var(--track)" />
-      <rect x={lo} y="30" width={Math.abs(xNow - xT)} height="6" rx="3" fill="var(--brand-2)" opacity="0.8" />
-      {Array.from({ length: 11 }, (_, i) => (
-        <line key={i} x1={(i * W) / 10} x2={(i * W) / 10} y1={i % 5 ? 40 : 39} y2={i % 5 ? 44 : 48} stroke="var(--text-muted)" />
-      ))}
-      <circle cx={xNow} cy="33" r="7" fill="var(--brand)" stroke="var(--paper)" strokeWidth="2.5" />
-      <text className={s.chartLabelStrong} x={xNow} y="16" textAnchor={nowAnchor}>{nowLabel}</text>
-      <path d={`M${xT} 33v-20h14l-3 4 3 4h-14`} fill="var(--brand)" />
-      <text className={s.chartLabelStrong} x={xT} y="64" textAnchor={tAnchor}>{targetLabel}</text>
-      <text className={s.chartLabel} x="0" y="64">−{minutes}′</text>
-      <text className={s.chartLabel} x={W} y="64" textAnchor="end">+{minutes}′</text>
-    </svg>
+    <div ref={box} className={s.ruler} role="img" aria-label={`${nowLabel}. ${targetLabel}.`}>
+      {/* left and translateX by the same share: the label stays over the dot and inside the box. */}
+      <span className={s.rulerNow} style={{ left: `${at}%`, transform: `translateX(-${at}%)` }}>{nowLabel}</span>
+      <svg viewBox={`0 0 ${W} 40`} width="100%" height="40" style={{ display: "block", overflow: "visible" }} aria-hidden="true">
+        <rect x="0" y="21" width={W} height="6" rx="3" fill="var(--track)" />
+        <rect x={lo} y="21" width={Math.abs(xNow - xT)} height="6" rx="3" fill="var(--brand-2)" opacity="0.8" />
+        {Array.from({ length: 11 }, (_, i) => (
+          <line key={i} x1={(i * W) / 10} x2={(i * W) / 10} y1={i % 5 ? 31 : 30} y2={i % 5 ? 35 : 39} stroke="var(--text-muted)" />
+        ))}
+        {/* The flag stands on the target; "now" is drawn after it, so on the target it sits at its foot. */}
+        <line x1={xT} x2={xT} y1="2" y2="24" stroke="var(--brand)" strokeWidth="2" />
+        <path d={`M${xT} 2h14l-3 4 3 4h-14z`} fill="var(--brand)" />
+        <circle cx={xNow} cy="24" r="7" fill="var(--brand)" stroke="var(--paper)" strokeWidth="2.5" />
+      </svg>
+      <div className={s.rulerFoot}>
+        <span>−{minutes}′</span>
+        <b>{targetLabel}</b>
+        <span>+{minutes}′</span>
+      </div>
     </div>
   );
 }

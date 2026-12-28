@@ -4,6 +4,8 @@
 
 import type { IconName } from "../Icon";
 import type { CheckIn, MoveCheck, SessionVariantResponse, TrainingSession, VariantPresetId } from "@/lib/types";
+import type { SessionAnimationKind } from "@/lib/sessionVisuals";
+import type { DisplayUnits } from "@/lib/settings";
 import type { ReadinessCopy, SessionPhase } from "./model";
 
 export type SheetId = "fasi" | "garmin_stato" | "sposta" | "adatta" | "quota_finita" | "cibo" | "checkin";
@@ -24,10 +26,14 @@ export interface SessionVM {
   minutes: number;
   km: number;
   pace: string | null;
+  /** Garmin sport key; swimming is shown in metres. */
+  sport?: string;
+  units?: DisplayUnits;
   repeats: boolean;
   phases: SessionPhase[];
   description: string | null;
   running: boolean;
+  animation?: SessionAnimationKind;
   href: string;
   watch: WatchState | null;
   /** A plan session (can be adapted / skipped); false for a live Garmin entry. */
@@ -60,6 +66,7 @@ export interface PostVM {
   checkin: CheckIn | null;
   href: string;
   loading: boolean;
+  sport?: string;
 }
 
 export interface WeekDoneVM {
@@ -80,12 +87,18 @@ export interface AdaptationVM {
 }
 
 export interface TodayVM {
+  programsPaused?: boolean;
   mode: "loading" | "empty" | "pre" | "post" | "rest";
+  units?: DisplayUnits;
+  /** While loading, when the plan already says what today is. */
+  loadingShape?: "pre" | "rest";
   dateKey: string | null;
   firstName: string | null;
   readiness: ReadinessCopy | null;
   proposal: ProposalVM | null;
   session: SessionVM | null;
+  /** Today's planned session was just recorded: said once. */
+  moment?: { id: string; text: string } | null;
   /** The next session when today is a rest day. */
   next: { title: string; when: string; href: string } | null;
   others: RowVM[];
@@ -96,6 +109,8 @@ export interface TodayVM {
   stale: boolean;
   live: boolean;
   adaptation: AdaptationVM | null;
+  /** The program's calendar is running out: what the server says about it. */
+  planNotice?: string | null;
   /** The check-in asked about yesterday (no run today yet). */
   checkinYesterday: boolean;
 }
@@ -135,6 +150,7 @@ export interface MoveAdaptData {
   /** Plan session: checks, adapt, skip. Live Garmin entry: move only. */
   editable: boolean;
   credits: CreditsVM | null;
+  units?: DisplayUnits;
 }
 
 export interface MoveAdaptActions {

@@ -4,14 +4,19 @@ import { Suspense, useEffect, useMemo, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { EmptyState, Button, Skeleton } from "@/components/v2";
 import { DayDetailView, MissedView, MoveSheet } from "@/components/v2/piano/DayScreens";
+import pianoStyles from "@/components/v2/piano/piano.module.css";
+import { ErrorNotice } from "@/components/ErrorNotice";
+import { PlanGate } from "@/components/v2/piano/PlanGate";
 import { useMoveFlow, type MoveTarget } from "@/components/v2/piano/useMoveFlow";
 import { dayTitle, planWeekLabel, finalPace, heroLines, sessionDetailMetrics, sessionPhases, sessionSegments, weekdayName } from "@/components/v2/piano/sessionInfo";
 import { matchPlannedActivities } from "@/components/OffPlanCard";
 import { useCalendarAccess } from "@/lib/guards";
 import { evaluateSessionSchedule } from "@/lib/moveWarnings";
-import { useStoredActivities, useWorkoutSession, useWorkoutsForDate } from "@/lib/queries";
+import { useStoredActivities, useWorkoutSession, useCalendarWorkout } from "@/lib/queries";
 import { effectiveDescription, effectiveTitle, weekBounds, shiftDateKey, toDateKey, type DisplaySession } from "@/lib/sessionVisuals";
+import { useDisplayUnits } from "@/lib/settings";
 import { useScreenReady } from "@/lib/useScreenReady";
+import { useTodayKey } from "@/lib/today";
 
 const SPORT_KICKER: Record<string, string> = { running: "corsa", cycling: "bici", swimming: "nuoto", strength_training: "forza", calisthenics: "calisthenics" };
 
@@ -20,15 +25,16 @@ function DayContent() {
   const params = useSearchParams();
   const router = useRouter();
   const valid = /^\d{4}-\d{2}-\d{2}$/.test(day ?? "");
-  const key = valid ? day : toDateKey(new Date());
-  const todayKey = toDateKey(new Date());
+  const todayKey = useTodayKey();
+  const key = valid ? day : todayKey;
+  const units = useDisplayUnits();
   const access = useCalendarAccess({ redirectWhenEmpty: false });
   const liveMode = !access.plan && access.garminConnected;
-  const dayWorkouts = useWorkoutsForDate(key, liveMode && valid);
+  const dayWorkouts = useCalendarWorkout(key, (w) => !params.get("w") || String(w.scheduled_workout_id) === params.get("w"), liveMode && valid);
   const stored = useStoredActivities(key, key, access.ready && valid);
 
   const planSession = access.plan?.sessions.find((x) => x.date === key && (!params.get("s") || x.id === params.get("s"))) ?? null;
-  const workout = liveMode ? (dayWorkouts.workouts.find((w) => !params.get("w") || String(w.scheduled_workout_id) === params.get("w")) ?? null) : null;
+  const workout = liveMode ? dayWorkouts.workout : null;
   const workoutSession = useWorkoutSession(workout, !!workout);
   const session: DisplaySession | null = planSession ?? workoutSession.data ?? workout ?? null;
 
@@ -43,7 +49,7 @@ function DayContent() {
   const target: MoveTarget | null = session ? { date: key, planSession: planSession ?? undefined, workout: workout ?? undefined } : null;
   const flow = useMoveFlow(target, busyDays, () => router.push(`/week?date=${key}`));
 
-  const { done } = matchPlannedActivities(stored.data?.activities ?? [], session ? [session.sport] : []);
+  const { done } = matchPlannedActivities(stored.data?.activities ?? [], session ? [planSession ?? workout ?? session] : []);
   const isDone = !!done[0];
   const missed = !!session && key < todayKey && !isDone;
 
@@ -73,7 +79,7 @@ function DayContent() {
     if (doneHref) router.replace(doneHref);
   }, [doneHref, router]);
 
-  const ready = access.ready && (!liveMode || !dayWorkouts.isPending) && (!workout || !workoutSession.isPending);
+  const ready = access.ready && (!liveMode || !dayWorkouts.looking) && (!workout || !workoutSession.isPending);
   useScreenReady(ready);
 
   const title = dayTitle(key);
@@ -89,19 +95,22 @@ function DayContent() {
 
   if (!valid || !session) {
     return (
-      <EmptyState
-        art="riposo"
-        title={valid ? `${title}: riposo` : "Giorno non trovato"}
-        body={valid ? "Nessuna seduta in programma. Il riposo è parte del piano." : "Questo indirizzo non indica un giorno."}
-        action={
-          <Button href="/week" data-track="day.back-week">
-            Torna al piano
-          </Button>
-        }
-      />
+      <>
+        {/* A move refused half-way leaves this day without its session: say why. */}
+        <ErrorNotice advice={flow.error} className={pianoStyles.alert} />
+        <EmptyState
+          art="riposo"
+          title={valid ? `${title}: riposo` : "Giorno non trovato"}
+          body={valid ? "Nessuna seduta in programma. Il riposo è parte del piano." : "Questo indirizzo non indica un giorno."}
+          action={
+            <Button href="/week" data-track="day.back-week">
+              Torna al piano
+            </Button>
+          }
+        />
+      </>
     );
   }
-
 
   if (missed) {
     return (
@@ -122,9 +131,9 @@ function DayContent() {
     );
   }
 
-  const segments = sessionSegments(session);
-  const metrics = sessionDetailMetrics(session);
-  const phases = sessionPhases(session, metrics);
+  const segments = sessionSegments(session, units);
+  const metrics = sessionDetailMetrics(session, units);
+  const phases = sessionPhases(session, metrics, units);
   const kicker = `${key === todayKey ? "Oggi" : weekdayName(key).replace(/^./, (c) => c.toUpperCase())}, ${SPORT_KICKER[session.sport] ?? "seduta"}`;
   return (
     <>
@@ -142,8 +151,10 @@ function DayContent() {
         phases={phases}
         description={effectiveDescription(session)}
         noSteps={!planSession && phases.length === 0}
+        warning={session.warning}
         detailHref={planSession?.id ? `/session/${planSession.id}` : workout ? `/workout/${workout.scheduled_workout_id}?date=${key}` : null}
         onMove={() => flow.openSheet("sposta")}
+        error={flow.error}
       />
       <MoveSheet {...flow.sheet} />
     </>
@@ -153,8 +164,10 @@ function DayContent() {
 /** `giorno` / `giorno_saltato`: one planned day of Piano. */
 export default function DayPage() {
   return (
-    <Suspense fallback={null}>
-      <DayContent />
-    </Suspense>
+    <PlanGate>
+      <Suspense fallback={null}>
+        <DayContent />
+      </Suspense>
+    </PlanGate>
   );
 }

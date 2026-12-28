@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Button, Fiato, Icon } from "@/components/v2";
 import { DEV_TEST_LOGIN, signInAsNewTestUser } from "@/lib/devTestUser";
 import { signInDev, signInWithGoogle } from "@/lib/auth";
+import { rememberLoginReturn } from "@/lib/navigation";
 import s from "./onboarding.module.css";
 
 /** Google "G" as a single-colour mark (follows the button's text colour, as in the
@@ -17,7 +18,7 @@ function GoogleMark() {
 }
 
 /** Mock-up `benvenuto`: Fiato introduces the app; one action. */
-export function Welcome() {
+export function Welcome({ notice }: { notice?: ReactNode } = {}) {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const devLogin = DEV_TEST_LOGIN;
@@ -25,6 +26,7 @@ export function Welcome() {
   async function signIn() {
     setError(null);
     setPending(true);
+    rememberLoginReturn(window.location.search);
     try {
       await signInWithGoogle();
     } catch {
@@ -59,15 +61,16 @@ export function Welcome() {
           </span>
         </Button>
         {devLogin && (
-          <Button variant="ghost" data-track="login.dev" onClick={() => signInDev()}>
+          <Button variant="ghost" data-track="login.dev" onClick={() => { rememberLoginReturn(window.location.search); signInDev(); }}>
             Accedi in locale (sviluppo)
           </Button>
         )}
         {DEV_TEST_LOGIN && (
-          <Button variant="ghost" data-track="login.dev-test" onClick={signInAsNewTestUser}>
+          <Button variant="ghost" data-track="login.dev-test" onClick={() => { rememberLoginReturn(window.location.search); signInAsNewTestUser(); }}>
             Nuovo utente di prova
           </Button>
         )}
+        {notice}
         <p className={s.terms}>Continuando accetti i termini e la privacy.</p>
       </div>
     </div>

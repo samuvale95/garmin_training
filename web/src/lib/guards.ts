@@ -40,14 +40,15 @@ export function useCalendarAccess({ redirectWhenEmpty = true }: { redirectWhenEm
   const mounted = useMounted();
   const { data: plan, isHydrated } = usePlanQuery();
   const status = useGarminStatus();
-  const garminConnected = status.data?.connected ?? false;
+  // Garmin is a calendar source only once we know whether this account has programs.
+  const garminConnected = isHydrated && (status.data?.connected ?? false);
   // `mounted` and not just `isFetched`: the Garmin status can already be in the query
   // cache during the hydration render, restored from localStorage before this segment
   // hydrated (see useMounted). Answering "ready" then would have the screen render its
   // content over server HTML that says "loading" -- a hydration mismatch, and a full
   // client re-render of the tree. `isHydrated` is safe on its own for the same reason
   // this flag is: it too starts false on the client.
-  const ready = mounted && ((isHydrated && plan != null) || garminConnected || (isHydrated && status.isFetched));
+  const ready = mounted && isHydrated && (plan != null || garminConnected || status.isFetched);
 
   useEffect(() => {
     if (redirectWhenEmpty && ready && !plan && !garminConnected) router.replace("/import");

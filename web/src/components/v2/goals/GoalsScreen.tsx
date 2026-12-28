@@ -1,8 +1,12 @@
 "use client";
 
+import { hasStoredForm } from "@/lib/storedForm";
 import { useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Button, Card, EmptyState, ErrorState, ScreenHeader, Skeleton } from "@/components/v2";
+import { Button, Card, EmptyState, ScreenHeader, Skeleton } from "@/components/v2";
+import { AppErrorState } from "@/components/v2/global-states";
+import { ErrorNotice } from "@/components/ErrorNotice";
+import { describeError } from "@/lib/errorText";
 import { safeReturnHref } from "@/lib/navigation";
 import { useTrainingGoals } from "@/lib/programDrafts";
 import { usePlanListQuery } from "@/lib/queries";
@@ -18,10 +22,11 @@ export function GoalsScreen() {
   const returnTo = safeReturnHref(params.get("returnTo"), "");
   const query = useTrainingGoals();
   const programs = usePlanListQuery();
-  const [creating, setCreating] = useState(params.get("new") === "1");
-  const [editing, setEditing] = useState<string | null>(params.get("edit"));
+  const [creating, setCreating] = useState(() => params.get("new") === "1" || hasStoredForm("goal:new"));
+  const [editing, setEditing] = useState<string | null | undefined>(params.get("edit") ?? undefined);
   useScreenReady(!query.isPending);
   const goals = query.data?.goals ?? [];
+  const editingId = editing === undefined ? goals.find((goal) => hasStoredForm(`goal:${goal.id}`))?.id : editing;
 
   return (
     <div className={s.screen}>
@@ -53,24 +58,18 @@ export function GoalsScreen() {
         />
       )}
 
-      {query.isPending ? (
+      {query.isPending && (
         <Card>
           <Skeleton width="50%" height={18} />
           <Skeleton height={80} radius={14} style={{ marginTop: 12 }} />
         </Card>
-      ) : query.isError ? (
-        <ErrorState
-          title="Obiettivi non caricati"
-          body="Non è stato possibile caricare gli obiettivi."
-          actions={
-            <Button variant="secondary" busy={query.isFetching} onClick={() => query.refetch()} data-track="goals.retry">
-              Riprova
-            </Button>
-          }
-        />
-      ) : goals.length ? (
+      )}
+      {query.isError && (query.data
+        ? <ErrorNotice advice={describeError(query.error, "Non è stato possibile aggiornare gli obiettivi.")} />
+        : <AppErrorState title="Obiettivi non caricati" error={query.error} onRetry={() => query.refetch()} />)}
+      {query.data && (goals.length ? (
         goals.map((goal) =>
-          editing === goal.id ? (
+          editingId === goal.id ? (
             <GoalForm key={goal.id} goal={goal} onSaved={() => setEditing(null)} onCancel={() => setEditing(null)} />
           ) : (
             <GoalCard key={goal.id} goal={goal} programs={programs.data?.plans.map((p) => ({ id: p.id, name: p.name })) ?? []} onEdit={() => setEditing(goal.id)} />
@@ -89,7 +88,7 @@ export function GoalsScreen() {
             }
           />
         )
-      )}
+      ))}
     </div>
   );
 }

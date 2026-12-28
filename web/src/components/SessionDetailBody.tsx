@@ -2,11 +2,12 @@
 import { ChevronRight, ProgramIcon } from "@/components/Icons";
 
 import Link from "next/link";
-import { Illustration } from "@/components/Illustration";
+import { SessionFigure } from "@/components/v2/SessionFigure";
 import { Badge, Section, Stat } from "@/components/ui";
-import { classifySession, effectiveDescription, effectiveTitle, sessionDurationMinutes } from "@/lib/sessionVisuals";
+import { SESSION_ANIMATIONS, classifySession, effectiveDescription, effectiveTitle, sessionAnimationKind, sessionDurationMinutes } from "@/lib/sessionVisuals";
 import { useToggleSessionShort, useWorkoutAnalysis } from "@/lib/queries";
-import { capitalize, formatFullDate, formatMinutes, formatPaceValue } from "@/lib/format";
+import { capitalize, formatDistance, formatFullDate, formatMinutes, formatPaceValue } from "@/lib/format";
+import { useDisplayUnits } from "@/lib/settings";
 import { DetailDisclosure, DetailMetrics, SessionPhaseList } from "@/components/v2/piano/DayScreens";
 import { sessionDetailMetrics, sessionPhases } from "@/components/v2/piano/sessionInfo";
 import d from "@/components/v2/piano/dayDetail.module.css";
@@ -38,27 +39,31 @@ export function SessionDetailBody({
   const toggleShort = useToggleSessionShort();
   const visual = classifySession(session);
   const isShortActive = !!session.is_short_active;
-  const metrics = sessionDetailMetrics(session);
-  const phases = sessionPhases(session, metrics);
+  const units = useDisplayUnits();
+  const metrics = sessionDetailMetrics(session, units);
+  const phases = sessionPhases(session, metrics, units);
   const description = effectiveDescription(session);
 
   const fullMin = sessionDurationMinutes({ ...session, is_short_active: false });
   const shortSession = session.short_variant?.steps?.length ? { ...session, is_short_active: true } : null;
   const shortMin = shortSession ? sessionDurationMinutes(shortSession) : null;
-  const shortPhases = shortSession ? sessionPhases(shortSession) : [];
+  const shortPhases = shortSession ? sessionPhases(shortSession, sessionDetailMetrics(shortSession, units), units) : [];
 
   const activityId = matchData?.activity_id ?? null;
   const analysisQuery = useWorkoutAnalysis(activityId, hasStravaMatch && !!activityId);
   const activityMetrics = [
-    matchData?.distance_km != null ? `${matchData.distance_km.toLocaleString("it-IT", { maximumFractionDigits: 1 })} km` : null,
-    session.sport === "running" && matchData?.avg_pace_sec_per_km != null ? formatPaceValue(matchData.avg_pace_sec_per_km) : null,
+    matchData?.distance_km != null ? formatDistance(matchData.distance_km, units) : null,
+    session.sport === "running" && matchData?.avg_pace_sec_per_km != null ? formatPaceValue(matchData.avg_pace_sec_per_km, units) : null,
   ].filter(Boolean).join(" · ");
 
   const sportLabel = SPORT_LABEL[session.sport] ?? capitalize(session.sport);
+  // The words must say what the figure next to them shows (a "soglia" is not a "fondo lento").
+  const figure = sessionAnimationKind(session);
+  const kindLabel = ["fondo_lento", "forza", "bici", "nuoto"].includes(figure) ? visual.label : SESSION_ANIMATIONS[figure].label;
   const tagLabel =
-    sportLabel.toLowerCase() === visual.label.toLowerCase()
-      ? visual.label
-      : `${sportLabel} · ${visual.label}`;
+    sportLabel.toLowerCase() === kindLabel.toLowerCase()
+      ? kindLabel
+      : `${sportLabel} · ${kindLabel}`;
 
   return (
     <div className={d.body}>
@@ -71,11 +76,7 @@ export function SessionDetailBody({
             </div>
             <h1 className={d.title} id="session-title">{effectiveTitle(session)}</h1>
           </div>
-          {visual.illustration && (
-            <div className={d.art} aria-hidden="true">
-              <Illustration name={visual.illustration} width={96} height={96} position="relative" active={false} priority />
-            </div>
-          )}
+          <SessionFigure session={session} />
         </div>
         {(session.priority === "key" || isShortActive) && (
           <div className={d.context}>
@@ -94,7 +95,7 @@ export function SessionDetailBody({
         {phases.length > 0 ? (
           <SessionPhaseList phases={phases} showDistance />
         ) : (
-          <div className="card"><p className="card-text" style={{ margin: 0 }}>Nessuna fase programmata.</p></div>
+          <div className="card"><p className="card-text" style={{ margin: 0 }}>{session.warning ?? "Nessuna fase programmata."}</p></div>
         )}
         {metrics.estimatedDistance && (
           <p className={d.footnote}>Le distanze delle fasi a tempo sono stimate dal passo della seduta.</p>

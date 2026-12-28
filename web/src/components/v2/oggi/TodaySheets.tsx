@@ -24,7 +24,7 @@ export function TodaySheets({ sheet, setSheet, session, move, checkin, food, wat
   return (
     <>
       {session && (
-        <PhasesSheet open={sheet === "fasi"} onClose={close} title={session.title} minutes={session.minutes} km={session.km} description={session.description} phases={session.phases} />
+        <PhasesSheet open={sheet === "fasi"} onClose={close} title={session.title} minutes={session.minutes} km={session.km} sport={session.sport} units={session.units} description={session.description} phases={session.phases} />
       )}
       {session?.watch && (
         <WatchSheet open={sheet === "garmin_stato"} onClose={close} watch={session.watch} workoutTitle={session.title} onRetry={watchRetry?.run} retrying={watchRetry?.busy} />

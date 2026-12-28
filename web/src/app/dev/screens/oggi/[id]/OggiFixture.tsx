@@ -2,6 +2,11 @@
 
 import { Suspense, useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { Segmented, Switch } from "@/components/v2";
+import { SessionAnim } from "@/components/v2/RunnerAnim";
+import { SESSION_ANIMATIONS, type SessionAnimationKind } from "@/lib/sessionVisuals";
+import { usePassoStore } from "@/lib/store";
+import { THEMES, useTheme } from "@/lib/theme";
 import { DiarioScreen, FestaScreen, PastoScreen } from "@/components/v2/oggi/Cibo";
 import { ArrivalStage } from "@/components/v2/oggi/Pull";
 import { TodayScreen } from "@/components/v2/oggi/TodayScreen";
@@ -205,11 +210,59 @@ export function OggiFixture({ id }: { id: string }) {
   );
 }
 
+function Animazioni() {
+  const { theme, setPref } = useTheme();
+  const reduced = usePassoStore((s) => s.prefs.menoMovimento);
+  const setPrefMotion = usePassoStore((s) => s.setPref);
+  // Recognition test: ?blind=<seed> shuffles and drops the labels, ?size=68 is the Oggi card.
+  const params = useSearchParams();
+  const seed = Number(params.get("blind") ?? 0);
+  const card = params.get("size") === "68";
+  const kinds = Object.keys(SESSION_ANIMATIONS) as SessionAnimationKind[];
+  if (seed) {
+    const mix = (i: number) => Math.abs(Math.sin(seed * 97 + i * 131)) % 1;
+    const order = kinds.map((kind, i) => [mix(i), kind] as const).sort((a, b) => a[0] - b[0]);
+    return (
+      <div className="page" style={{ display: "grid", gridTemplateColumns: "repeat(4, 1fr)", gap: 8, color: "var(--ink)" }}>
+        {order.map(([, kind], i) => (
+          <figure key={kind} data-answer={kind} style={{ margin: 0, padding: 4, textAlign: "center", border: "1px solid var(--border)" }}>
+            <SessionAnim kind={kind} compact={card} width={card ? (kind === "nuoto" ? 108 : kind === "forza" ? 86 : 68) : "100%"} ground={false} style={{ marginInline: "auto" }} />
+            <figcaption>{i + 1}</figcaption>
+          </figure>
+        ))}
+      </div>
+    );
+  }
+  return (
+    <div className="page">
+      <h1 className="t-disp">Animazioni delle sedute</h1>
+      <Segmented label="Tema" value={theme} onChange={setPref} options={THEMES.map((value) => ({
+        value,
+        label: value[0].toUpperCase() + value.slice(1),
+      }))} />
+      <div style={{ display: "flex", alignItems: "center", gap: 12, marginBlock: 16 }}>
+        <span>Meno movimento</span>
+        <Switch label="Meno movimento" checked={reduced} onChange={(value) => setPrefMotion("menoMovimento", value)} />
+      </div>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(140px, 1fr))", gap: 12 }}>
+        {kinds.map((kind) => (
+          <figure key={kind} style={{ margin: 0, padding: 12, textAlign: "center", border: "1px solid var(--border)", borderRadius: "var(--r-card)" }}>
+            <SessionAnim kind={kind} width="min(88px, 75%)" ground={false} style={{ marginInline: "auto" }} />
+            <figcaption>{SESSION_ANIMATIONS[kind].label}</figcaption>
+          </figure>
+        ))}
+      </div>
+    </div>
+  );
+}
+
 function Fixture({ id }: { id: string }) {
-  const state = useSearchParams().get("state");
+  const params = useSearchParams();
+  const state = params.get("state");
   useScreenReady(true);
   const [sheet, setSheet] = useState<SheetId | null>(SHEET_FOR[id] ?? null);
 
+  if (id === "animazioni") return <Animazioni />;
   if (id === "sync") return <ArrivalStage step={2} done={false} kicker="Corsa di stamattina" onClose={() => undefined} />;
   if (id === "festa") return <FestaScreen vm={{ streak: 6, done: 5, planned: 5, minutes: 262, days: [true, false, true, true, false, true, true] }} />;
   if (id === "pasto")
@@ -246,7 +299,27 @@ function Fixture({ id }: { id: string }) {
       />
     );
 
-  const vm = vmFor(id, state);
+  // Preview switches: ?state=loading, ?units=mi, ?anim=nuoto.
+  const units = params.get("units") === "mi" ? "mi" : "km";
+  const anim = params.get("anim") as SessionAnimationKind | null;
+  const base = vmFor(id, state);
+  const sport = anim === "nuoto" ? "swimming" : "running";
+  const figures = sessionFigures(SOGLIA, units);
+  const vm: TodayVM =
+    state === "loading"
+      ? { ...base, mode: "loading", loadingShape: id === "riposo" ? "rest" : "pre" }
+      : {
+          ...base,
+          units,
+          session: base.session && {
+            ...base.session,
+            units,
+            sport,
+            pace: figures.pace,
+            phases: sessionPhases(SOGLIA, units),
+            ...(anim ? { animation: anim } : {}),
+          },
+        };
   const trained = vm.mode === "post";
   return (
     <>

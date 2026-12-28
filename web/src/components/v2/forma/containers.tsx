@@ -7,6 +7,8 @@
 import { keepPreviousData, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { apiGet } from "@/lib/apiClient";
+import { formatDistance, formatDistanceNumber, formatPaceValue, parsePaceMinSec, toDisplayPace } from "@/lib/format";
+import { useDisplayUnits, withConnectionReturn, type DisplayUnits } from "@/lib/settings";
 import { useCalendarAccess } from "@/lib/guards";
 import {
   useActivityForm,
@@ -25,7 +27,7 @@ import {
   useWorkoutAnalysis,
   useWorkouts,
 } from "@/lib/queries";
-import { isoWeekNumber, shiftDateKey, toDateKey, workoutsToSessions } from "@/lib/sessionVisuals";
+import { isoWeekNumber, shiftDateKey, workoutsToSessions } from "@/lib/sessionVisuals";
 import { useScreenReady } from "@/lib/useScreenReady";
 import type {
   ActivityForm,
@@ -41,6 +43,7 @@ import type {
   WorkoutAnalysis,
 } from "@/lib/types";
 import { readinessBand } from "@/lib/readinessBand";
+import { goalGapSentence } from "@/lib/raceSentence";
 import type { IconName } from "@/components/v2/Icon";
 import { CorsaView, type CorsaData, type CorsaLinks } from "./CorsaView";
 import { CorseView, type CorseData, type ManualRunInput } from "./CorseView";
@@ -53,7 +56,7 @@ import {
   dayMonth,
   formaCurve,
   hrSeries,
-  km,
+  distanceText,
   longDay,
   minutesText,
   mondayOf,
@@ -66,6 +69,8 @@ import {
   repeatRows,
 } from "./derive";
 import { empty, fromQuery, isSettled, loading, ready, type Section } from "./section";
+import { useTodayKey } from "@/lib/today";
+import { doesSport, planFamily } from "@/lib/plannedActivities";
 
 // ---- shared ----------------------------------------------------------------------------
 
@@ -84,6 +89,18 @@ function weekLabels(mondays: string[]): string[] {
   return mondays.map((m) => `S${isoWeekNumber(new Date(`${m}T12:00:00`))}`);
 }
 
+/** Convert measurements in legacy API copy that has no separate numeric field. */
+function withDisplayUnits(text: string, units: DisplayUnits): string {
+  return text.replace(/(\d{1,2}:\d{2})\s*\/\s*km\b/gi, (original, time: string) => {
+    const pace = parsePaceMinSec(time);
+    return units === "km" || pace == null ? original : formatPaceValue(pace, units);
+  }).replace(/(-?\d+)([″s])\s*\/\s*km\b/gi, (_, seconds: string, suffix: string) =>
+    `${Math.round(toDisplayPace(Number(seconds), units))}${suffix}/${units}`
+  ).replace(/(\d+(?:[.,]\d+)?)\s*km\b(?!\s*\/)/gi, (_, distance: string) =>
+    formatDistance(Number(distance.replace(",", ".")), units, 2)
+  );
+}
+
 const BAND_WORDS: Record<string, string> = { avanti: "sei già oltre", in_linea: "è possibile", ambizioso: "è ambizioso", fuori_portata: "oggi è fuori portata" };
 
 function predictedText(p: RacePredictionData): string | null {
@@ -91,16 +108,11 @@ function predictedText(p: RacePredictionData): string | null {
   return p.predicted_time_formatted ?? null;
 }
 
-function raceSentence(p: RacePredictionData, goal: RaceGoal): string {
+function raceSentence(p: RacePredictionData, goal: RaceGoal, units: DisplayUnits): string {
   if (p.target_time_formatted && p.gap_seconds != null && goal.distance_km > 0) {
-    const perKm = Math.round(Math.abs(p.gap_seconds) / goal.distance_km);
-    const weeks = p.weeks_left;
-    const when = weeks > 0 ? ` in ${weeks} ${weeks === 1 ? "settimana" : "settimane"}` : "";
-    const verdict = p.band ? `: ${BAND_WORDS[p.band]}` : "";
-    if (p.gap_seconds > 0) return `Obiettivo ${p.target_time_formatted}. Mancano ${perKm}″/km${when}${verdict}.`;
-    return `Obiettivo ${p.target_time_formatted}. Oggi sei ${perKm}″/km più veloce.`;
+    return goalGapSentence({ targetTime: p.target_time_formatted, gapSeconds: p.gap_seconds, distanceKm: goal.distance_km, weeksLeft: p.weeks_left, verdict: p.band ? BAND_WORDS[p.band] : null }, units);
   }
-  return p.summary || p.headline;
+  return withDisplayUnits(p.summary || p.headline, units);
 }
 
 function raceWhen(goal: RaceGoal, p: RacePredictionData | undefined): string {
@@ -124,7 +136,8 @@ function patternRow(i: CorrelationInsight): PatternRow | null {
 // ---- Forma -------------------------------------------------------------------------------
 
 export function FormaScreen() {
-  const today = toDateKey(new Date());
+  const units = useDisplayUnits();
+  const today = useTodayKey();
   const from8 = shiftDateKey(mondayOf(today), -49);
   const { sessions, ready: sessionsReady } = usePlannedSessions(from8, shiftDateKey(mondayOf(today), 6));
   const fitness = useFitnessFatigue(42);
@@ -156,16 +169,16 @@ export function FormaScreen() {
       : fromQuery(
           prediction,
           (p) => ({
-            name: goal.name || `Gara di ${km(goal.distance_km)} km`,
+            name: goal.name || `Gara di ${formatDistance(goal.distance_km, units, 2)}`,
             whenLabel: raceWhen(goal, p),
             gapSeconds: p.gap_seconds ?? null,
             nowLabel: `Ora ${predictedText(p) ?? "—"}`,
             targetLabel: `Obiettivo ${p.target_time_formatted ?? "—"}`,
-            note: raceSentence(p, goal),
+            note: raceSentence(p, goal, units),
           }),
           "Non riesco ancora a stimare il tempo di gara."
         );
-  const coachRow = fromQuery(coach, (d) => coachHeadline(d), "Servono più corse con il battito.");
+  const coachRow = fromQuery(coach, (d) => coachHeadline(d, units), "Servono più corse con il battito.");
   const patterns = fromQuery(corr, (d: PersonalCorrelationsData) => {
     const rows = d.insights.map(patternRow).filter((r): r is PatternRow => r != null);
     return rows.length ? rows : null;
@@ -180,17 +193,19 @@ export function FormaScreen() {
 }
 type FormaViewPropsAdh = Parameters<typeof FormaView>[0]["adherence"];
 
-function coachHeadline(d: CoachPlan): { headline: string; sub: string } | null {
+function coachHeadline(d: CoachPlan, units: DisplayUnits): { headline: string; sub: string } | null {
   const f = d.block?.findings?.[0];
   if (!d.block) return null;
-  return { headline: f ? f.headline : "Nessun segnale da correggere", sub: `Da ${d.block.sessions} corse` };
+  return { headline: f ? withDisplayUnits(f.headline, units) : "Nessun segnale da correggere", sub: `Da ${d.block.sessions} corse` };
 }
 
 function useFormaDetail(): FormaDetailData {
   const body = useBodyToday();
   const load = useBodyLoad();
   const ae = useAerobicEfficiency(90);
-  const noNight = "L’orologio non ha ancora mandato i dati della notte.";
+  const noNight = body.data?.garmin_connected === false
+    ? "Collega Garmin per vedere i dati della notte."
+    : "L’orologio non ha ancora mandato i dati della notte.";
   return {
     hrv: fromQuery(body, (b: BodySnapshot) => {
       const values = b.hrv_seven_day.map((p) => p.value_ms).filter((v): v is number => v != null);
@@ -208,9 +223,15 @@ function useFormaDetail(): FormaDetailData {
 export function ProntezzaScreen({ back }: { back?: string | boolean }) {
   const body = useBodyToday();
   const load = useBodyLoad();
-  const data = fromQuery(body, (b) => prontezzaData(b, load.data?.acute_chronic_ratio ?? null, load.isPending), "L’orologio non ha ancora mandato i dati della notte: la prontezza arriva con loro.");
+  const noNight = body.data?.garmin_connected === false
+    ? "Collega Garmin per vedere la prontezza basata sui dati della notte."
+    : "La prontezza compare quando arrivano i dati della notte dall’orologio.";
+  const data = fromQuery(body, (b) => prontezzaData(b, load.data?.acute_chronic_ratio ?? null, load.isPending), noNight);
   useScreenReady(isSettled(data));
-  return <ProntezzaView data={data} back={back} />;
+  const connectHref = data.status === "empty" && body.data?.garmin_connected === false
+    ? withConnectionReturn("/connect-garmin", "/forma/prontezza")
+    : undefined;
+  return <ProntezzaView data={data} back={back} connectHref={connectHref} />;
 }
 
 export function prontezzaData(b: BodySnapshot, acwr: number | null, loadPending = false): ProntezzaData | null {
@@ -244,47 +265,49 @@ function capitalizeFirst(text: string): string {
 // ---- Gara -------------------------------------------------------------------------------------
 
 export function GaraScreen() {
+  const units = useDisplayUnits();
   const access = useCalendarAccess({ redirectWhenEmpty: false });
   const { goal, isLoading } = useRaceGoal(access.plan, access.ready);
-  const today = toDateKey(new Date());
+  const today = useTodayKey();
   const { sessions } = usePlannedSessions(shiftDateKey(today, -56), shiftDateKey(today, 120));
   const prediction = useGoalPrediction(sessions, goal, !!goal);
   const data: Section<GaraData> = !access.ready || isLoading
     ? loading
     : !goal
       ? empty("Scegli la gara che prepari: ti dico in che tempo la correresti oggi.")
-      : fromQuery(prediction, (p) => garaData(goal, p), "Mi serve una corsa recente un po’ tirata per stimare il tempo.");
+      : fromQuery(prediction, (p) => garaData(goal, p, units), "Mi serve una corsa recente un po’ tirata per stimare il tempo.");
   useScreenReady(isSettled(data));
   return <GaraView data={data} />;
 }
 
-export function garaData(goal: RaceGoal, p: RacePredictionData): GaraData | null {
+export function garaData(goal: RaceGoal, p: RacePredictionData, units: DisplayUnits = "km"): GaraData | null {
   const predicted = predictedText(p);
   if (!predicted || p.status === "dati_insufficienti") return null;
   const order = { attenzione: 0, sconosciuto: 1, ok: 2 } as const;
   return {
-    name: goal.name || `Gara di ${km(goal.distance_km)} km`,
+    name: goal.name || `Gara di ${formatDistance(goal.distance_km, units, 2)}`,
     dateLabel: dayMonth(goal.race_date),
     predicted,
-    sentence: raceSentence(p, goal),
+    sentence: raceSentence(p, goal, units),
     ruler: p.gap_seconds != null && p.target_time_formatted ? { gapSeconds: p.gap_seconds, nowLabel: `Ora ${predicted}`, targetLabel: `Obiettivo ${p.target_time_formatted}` } : null,
     levers: [...p.factors]
       .sort((a, b) => order[a.severity] - order[b.severity])
       .slice(0, 3)
-      .map((f) => ({ label: f.label, sub: f.detail, tone: f.severity === "ok" ? "ok" : f.severity === "attenzione" ? "warn" : "neutral", tag: f.severity === "ok" ? "a posto" : f.severity === "attenzione" ? "da curare" : "non so" })),
+      .map((f) => ({ label: f.label, sub: withDisplayUnits(f.detail, units), tone: f.severity === "ok" ? "ok" : f.severity === "attenzione" ? "warn" : "neutral", tag: f.severity === "ok" ? "a posto" : f.severity === "attenzione" ? "da curare" : "non so" })),
   };
 }
 
 // ---- Pattern ------------------------------------------------------------------------------------
 
 export function PatternScreen({ metric }: { metric: string | null }) {
+  const units = useDisplayUnits();
   const corr = usePersonalCorrelations(90);
-  const data = fromQuery(corr, (d) => patternData(d, metric), "Questo pattern non è più nei dati degli ultimi 90 giorni.");
+  const data = fromQuery(corr, (d) => patternData(d, metric, units), "Questo pattern non è più nei dati degli ultimi 90 giorni.");
   useScreenReady(isSettled(data));
   return <PatternView data={data} />;
 }
 
-export function patternData(d: PersonalCorrelationsData, metric: string | null): PatternData | null {
+export function patternData(d: PersonalCorrelationsData, metric: string | null, units: DisplayUnits = "km"): PatternData | null {
   const i = d.insights.find((x) => x.metric_x === metric) ?? (metric ? null : d.insights[0]);
   if (!i) return null;
   const runs = d.paired_runs
@@ -292,15 +315,15 @@ export function patternData(d: PersonalCorrelationsData, metric: string | null):
     .slice(0, 6)
     .map((r) => ({
       label: `${longDay(r.date.slice(0, 10)).replace(/ (\S{3})\S*$/, " $1")}`,
-      value: `${r.pace_formatted}${i.metric_x === "sonno" && r.sleep_hours != null ? `, ${minutesText(r.sleep_hours * 60)} di sonno` : i.metric_x === "hrv" && r.hrv_ms != null ? `, HRV ${Math.round(r.hrv_ms)} ms` : ""}`,
+      value: `${withDisplayUnits(r.pace_formatted, units)}${i.metric_x === "sonno" && r.sleep_hours != null ? `, ${minutesText(r.sleep_hours * 60)} di sonno` : i.metric_x === "hrv" && r.hrv_ms != null ? `, HRV ${Math.round(r.hrv_ms)} ms` : ""}`,
     }));
   return {
     title: PATTERN_TITLE[i.metric_x] ?? i.title,
-    lead: i.finding,
+    lead: withDisplayUnits(i.finding, units),
     basis: `Su ${i.sample_size} corse, correlazione ${i.significance}. Indica che due cose cambiano insieme, non che una causi l’altra.`,
-    action: i.action,
-    bad: { label: i.bad_band_label, avg: i.bad_band_avg },
-    good: { label: i.good_band_label, avg: i.good_band_avg },
+    action: withDisplayUnits(i.action, units),
+    bad: { label: i.bad_band_label, avg: withDisplayUnits(i.bad_band_avg, units) },
+    good: { label: i.good_band_label, avg: withDisplayUnits(i.good_band_avg, units) },
     runs,
   };
 }
@@ -308,12 +331,13 @@ export function patternData(d: PersonalCorrelationsData, metric: string | null):
 // ---- Coach --------------------------------------------------------------------------------------
 
 export function CoachScreen() {
-  const today = toDateKey(new Date());
+  const units = useDisplayUnits();
+  const today = useTodayKey();
   const from = shiftDateKey(mondayOf(today), -49);
   const plan = useCoachPlan(365);
   const { sessions, ready: sessionsReady } = usePlannedSessions(from, shiftDateKey(mondayOf(today), 6));
   const activities = useStoredActivities(from, today);
-  const data = fromQuery(plan, coachData, "Mi servono le tue zone di battito: arrivano dall’orologio dopo qualche corsa.");
+  const data = fromQuery(plan, (d) => coachData(d, units), "Mi servono le tue zone di battito: puoi scriverle in Profilo, alla voce Zone.");
   const adherence = !sessionsReady
     ? loading
     : fromQuery(activities, (d) => {
@@ -325,25 +349,25 @@ export function CoachScreen() {
   return <CoachView data={data} adherence={adherence} />;
 }
 
-export function coachData(d: CoachPlan): CoachData | null {
+export function coachData(d: CoachPlan, units: DisplayUnits = "km"): CoachData | null {
   if (!d.zones) return null;
   const f = d.block?.findings?.[0];
   return {
-    lead: f ? f.headline : "Nessun segnale da correggere.",
-    measured: f ? [f.measured, f.action].filter(Boolean).join(" ") : d.zones.describe,
+    lead: f ? withDisplayUnits(f.headline, units) : "Nessun segnale da correggere.",
+    measured: withDisplayUnits(f ? [f.measured, f.action].filter(Boolean).join(" ") : d.zones.describe, units),
     split: d.block ? { easy: d.block.easy_share, mid: d.block.grey_share, hard: d.block.hard_share } : null,
     sessions: d.block?.sessions ?? 0,
     prescriptions: [...d.prescriptions]
       .sort((a, b) => a.priority - b.priority)
       .slice(0, 3)
-      .map((p) => ({ icon: p.heart_rate_cap ? "heart" : "bolt", title: p.title, sub: p.expected })),
+      .map((p) => ({ icon: p.heart_rate_cap ? "heart" : "bolt", title: withDisplayUnits(p.title, units), sub: withDisplayUnits(p.expected, units) })),
   };
 }
 
 // ---- Corse --------------------------------------------------------------------------------------
 
 export function CorseScreen() {
-  const today = toDateKey(new Date());
+  const today = useTodayKey();
   const [weeks, setWeeks] = useState(8);
   const start = shiftDateKey(mondayOf(today), -7 * (weeks - 1));
   const { sessions, ready: sessionsReady } = usePlannedSessions(start, shiftDateKey(mondayOf(today), 6));
@@ -391,12 +415,12 @@ export function CorseScreen() {
 
 // ---- Corsa (one run) ----------------------------------------------------------------------------
 
-export function corsaData(a: WorkoutAnalysis | null | undefined, f: ActivityForm | undefined, zones: CoachPlan["zones"] | undefined, title?: string | null): CorsaData | null {
+export function corsaData(a: WorkoutAnalysis | null | undefined, f: ActivityForm | undefined, zones: CoachPlan["zones"] | undefined, title?: string | null, units: DisplayUnits = "km"): CorsaData | null {
   const date = (a?.date ?? f?.date ?? "").slice(0, 10);
   if (!a && !f) return null;
   const durationMin = a?.duration_min ?? f?.duration_min ?? null;
   const distance = a?.distance_km ?? f?.distance_km ?? null;
-  const pace = a ? a.avg_pace_formatted.replace(/\s*\/\s*km$/, "") : paceText(f?.average_pace_sec_per_km);
+  const secPerKm = a ? parsePaceMinSec(a.avg_pace_formatted.replace(/\s*\/\s*km$/, "")) : f?.average_pace_sec_per_km;
   const segments = a?.segments ?? [];
   const hr = hrSeries(segments);
   const avg = a?.avg_hr ?? f?.average_heart_rate ?? null;
@@ -405,24 +429,25 @@ export function corsaData(a: WorkoutAnalysis | null | undefined, f: ActivityForm
     sub: date ? longDay(date) : "",
     metrics: [
       { value: minutesText(durationMin), label: "durata" },
-      { value: km(distance), label: "km" },
-      { value: pace || "—", label: "ritmo medio" },
+      { value: distanceText(distance, 1, units), label: units },
+      { value: paceText(secPerKm, units), label: `min/${units}` },
     ],
-    verdict: a ? { headline: a.headline, summary: a.summary_deterministic } : f?.headline ? { headline: f.headline, summary: f.focus ?? "" } : null,
+    verdict: a ? { headline: withDisplayUnits(a.headline, units), summary: withDisplayUnits(a.summary_deterministic, units) } : f?.headline ? { headline: withDisplayUnits(f.headline, units), summary: withDisplayUnits(f.focus ?? "", units) } : null,
     hr: hr.values.length >= 2 ? { values: hr.values, minutes: hr.minutes, avg, totalLabel: minutesText(durationMin) } : avg != null ? { values: [], minutes: [], avg, totalLabel: "" } : null,
     zones: garminZones(a?.hr_time_in_zones) ?? (zones && segments.length ? zoneSeconds(segments, zones.aerobic_hr, zones.threshold_hr) : null),
     zonesReal: garminZones(a?.hr_time_in_zones) != null,
-    repeats: repeatRows(a?.repeats),
-    segments: segments.map((s) => ({ label: s.label, pace: paceText(s.avg_pace_sec), hr: s.avg_hr != null ? `${Math.round(s.avg_hr)} bpm` : "" })),
+    units,
+    repeats: repeatRows(a?.repeats, units),
+    segments: segments.map((s) => ({ label: units === "km" ? s.label : `${formatDistanceNumber(s.start_km, units, 2)}–${formatDistance(s.end_km, units, 2)}`, pace: paceText(s.avg_pace_sec, units), hr: s.avg_hr != null ? `${Math.round(s.avg_hr)} bpm` : "" })),
   };
 }
 
-function stravaSummary(match: StravaActivityMatch | undefined, watchKm: number | null): { value: string } | null {
+function stravaSummary(match: StravaActivityMatch | undefined, watchKm: number | null, units: DisplayUnits): { value: string } | null {
   if (!match?.matched) return null;
   const k = match.distance_km;
   if (k == null) return { value: "Trovata" };
   const same = watchKm != null && Math.abs(k - watchKm) <= Math.max(0.1, watchKm * 0.02);
-  return { value: `${same ? "Uguale" : "Diversa"}, ${km(k)} km` };
+  return { value: `${same ? "Uguale" : "Diversa"}, ${formatDistance(k, units)}` };
 }
 
 /** Planned session for the run's day, or a bare running session as the match request
@@ -438,6 +463,7 @@ function useRunMatch(date: string, title: string | null, enabled: boolean) {
 }
 
 export function CorsaScreen({ activityId, back, title, stravaHref }: { activityId: number; back: string; title?: string | null; stravaHref?: string }) {
+  const units = useDisplayUnits();
   const analysis = useWorkoutAnalysis(activityId);
   const form = useActivityForm(activityId);
   const plan = useCoachPlan(365);
@@ -449,13 +475,13 @@ export function CorsaScreen({ activityId, back, title, stravaHref }: { activityI
     : analysis.isError && form.isError
       ? { status: "error", retry: () => void analysis.refetch() }
       : (() => {
-          const d = corsaData(analysis.data, form.data, plan.data?.zones, title);
+          const d = corsaData(analysis.data, form.data, plan.data?.zones, title, units);
           return d ? ready(d) : empty("Questa attività non ha dati da leggere.");
         })();
   const watchKm = analysis.data?.distance_km ?? form.data?.distance_km ?? null;
-  const summary = stravaSummary(match.data, watchKm);
+  const summary = stravaSummary(match.data, watchKm, units);
   const links: CorsaLinks = {
-    strava: strava.isPending ? null : !connected ? { value: "Non collegato", href: "/connect-strava" } : summary ? { value: summary.value, href: stravaHref ?? `/forma/corsa/${activityId}/strava` } : null,
+    strava: strava.isPending ? null : !connected ? { value: "Non collegato", href: withConnectionReturn("/connect-strava", `/forma/corsa/${activityId}`) } : summary ? { value: summary.value, href: stravaHref ?? `/forma/corsa/${activityId}/strava` } : null,
     shoe: match.data?.matched && match.data.gear_name ? { value: match.data.gear_name } : null,
   };
   useScreenReady(isSettled(data));
@@ -464,18 +490,20 @@ export function CorsaScreen({ activityId, back, title, stravaHref }: { activityI
 
 // ---- Strava compare -------------------------------------------------------------------------------
 
-export function stravaCmpData(watchKm: number | null, watchMin: number | null, m: StravaActivityMatch): StravaCmpData | null {
+export function stravaCmpData(watchKm: number | null, watchMin: number | null, m: StravaActivityMatch, units: DisplayUnits = "km"): StravaCmpData | null {
   if (!m.matched) return null;
   const sameKm = watchKm != null && m.distance_km != null && Math.abs(m.distance_km - watchKm) <= Math.max(0.1, watchKm * 0.02);
   const sameMin = watchMin != null && m.duration_min != null && Math.abs(m.duration_min - watchMin) <= 2;
   return {
     coincide: sameKm && sameMin,
-    watch: { km: km(watchKm, 2), time: clockText(watchMin) },
-    strava: { km: km(m.distance_km, 2), time: clockText(m.duration_min) },
+    units,
+    watch: { km: distanceText(watchKm, 2, units), time: clockText(watchMin) },
+    strava: { km: distanceText(m.distance_km, 2, units), time: clockText(m.duration_min) },
   };
 }
 
 export function StravaCmpScreen({ activityId, back }: { activityId: number; back: string }) {
+  const units = useDisplayUnits();
   const analysis = useWorkoutAnalysis(activityId);
   const form = useActivityForm(activityId);
   const date = (analysis.data?.date ?? form.data?.date ?? "").slice(0, 10);
@@ -487,7 +515,7 @@ export function StravaCmpScreen({ activityId, back }: { activityId: number; back
       ? loading
       : !strava.isPending && !connected
         ? empty("Strava non è collegato: collegalo dal profilo per confrontare le corse.")
-        : fromQuery(match, (m) => stravaCmpData(watchKm, watchMin, m), "Su Strava non trovo una corsa di quel giorno.", !!date);
+        : fromQuery(match, (m) => stravaCmpData(watchKm, watchMin, m, units), "Su Strava non trovo una corsa di quel giorno.", !!date);
   useScreenReady(isSettled(data));
   return <StravaCmpView data={data} back={back} />;
 }
@@ -495,13 +523,16 @@ export function StravaCmpScreen({ activityId, back }: { activityId: number; back
 /** /session/[id]/strava and /workout/[id]/strava: the planned session is known, the
  * watch side comes from the matched activity's analysis when there is one. */
 export function SessionStravaCmpScreen({ session, back, sessionPending }: { session: TrainingSession | null; back: string; sessionPending: boolean }) {
+  const units = useDisplayUnits();
   const strava = useStravaStatus();
   const connected = !!strava.data?.connected;
   const match = useStravaActivityMatch(session, connected);
-  const today = toDateKey(new Date());
+  const today = useTodayKey();
   const day = session?.date ?? today;
   const stored = useStoredActivities(day, day, !!session);
-  const run = stored.data?.activities.find((a) => a.family === "run" && a.source !== "strava") ?? null;
+  // The watch side of the same sport as the session, not just of the same day.
+  const watched = stored.data?.activities.filter((a) => a.source !== "strava") ?? [];
+  const run = watched.find((a) => a.family === planFamily(session?.sport)) ?? watched.find((a) => doesSport(a.family, session?.sport)) ?? null;
   const data: Section<StravaCmpData> =
     sessionPending || strava.isPending
       ? loading
@@ -511,7 +542,7 @@ export function SessionStravaCmpScreen({ session, back, sessionPending }: { sess
           ? empty("Strava non è collegato: collegalo dal profilo per confrontare le corse.")
           : stored.isPending
             ? loading
-            : fromQuery(match, (m) => stravaCmpData(run?.distance_km ?? null, run?.minutes ?? null, m), "Su Strava non trovo una corsa di quel giorno.");
+            : fromQuery(match, (m) => stravaCmpData(run?.distance_km ?? null, run?.minutes ?? null, m, units), "Su Strava non trovo una corsa di quel giorno.");
   useScreenReady(isSettled(data));
   return <StravaCmpView data={data} back={back} />;
 }

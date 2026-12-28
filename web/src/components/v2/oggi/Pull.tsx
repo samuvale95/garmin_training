@@ -65,11 +65,10 @@ export function ArrivalStage({ step, done, kicker, onClose, inline = false }: { 
       kicker={kicker}
       steps={ARRIVAL_STEPS}
       step={step}
-      progress={done ? 1 : step / ARRIVAL_STEPS.length}
+      progress={null}
       rig="run"
       done={done}
       title={["Arriva", "la tua", "corsa"]}
-      tag="Pochi secondi."
       inline={inline}
       action={
         <button type="button" onClick={onClose} data-track="sync.see">
