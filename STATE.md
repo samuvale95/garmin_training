@@ -1,17 +1,114 @@
-# Passo · 15 dicembre 2026
+# Passo · 27 dicembre 2026
+
+## Obiettivo
+
+Completare il passaggio a database-first in calendario, onboarding e impostazioni, con quattro ingressi (AI guidata, YAML, MCP, manuale). Apertura immediata, animazioni di caricamento e per sport. Chiudere quando i flussi funzionano e i bug noti sono risolti.
+
+Fonte di ripartenza: `.delegations/note/2026-12-27-chiusura-sessione.md` (nota di chiusura del 27/12; ha precedenza su questo file per stato, domande aperte e prossima azione).
+
+## Feedback utente 26/12 dopo anteprima (vincolante)
+
+1. UX da rifare: gerarchia visiva piatta, tutto sembra uguale; menu laterale su PC a barra in stile AI non piace; il sito non deve sembrare fatto dall'IA.
+2. Serve un diagramma di flusso o schema con tutte le sezioni e funzionalità del sito.
+3. Animazioni: vedi «Animazioni» sotto (decisione 27/12: tutte con Gemini Omni).
+4. Serve l'elenco di ciò che manca e di ciò che è nascosto.
+5. Analisi approfondita dell'onboarding: parte fondamentale dell'app.
 
 ## Completato
-- `web/src/app/globals.css`, `web/src/components/Workspace.tsx` e `web/src/components/motion/RouteTransition.tsx` per contrasto (etichetta sport ≥ 6,48:1 sui tre temi), menu e transizioni.
-- `web/src/components/v2/piano/{WeekScreen.tsx,piano.module.css,DayScreens.tsx,dayDetail.module.css,sessionInfo.ts,sessionInfo.test.ts}`, `web/src/components/SessionDetailBody.tsx` e pagine `web/src/app/(tabs)/week/[day]/page.tsx`, `web/src/app/session/[id]/page.tsx`, `web/src/app/workout/[id]/page.tsx` per calendario, riepilogo e dettaglio seduta (titoli senza valori ripetuti, metriche pertinenti a 3 colonne a 375 px, ripetute compatte `6 × 800 m` con recupero e passi in `/km`, profilo giorno visibile, note/versione breve/Strava espandibili, un solo «Modifica» nel dettaglio piano).
-- `web/src/components/v2/{RunnerAnim.tsx,oggi/TodayScreen.tsx,oggi/oggi.module.css}` e `web/src/app/dev/screens/oggi/[id]/OggiFixture.tsx` per riposo, camminata, fixture animazioni e 6 nuove animazioni originali della runner (`web/public/anim/*.png`, `scripts/render_runner.py`). `.gitignore` esclude `.delegations/`.
-- Rimosso il doppio accesso a «Modifica» nella pagina Garmin `/workout/[id]`.
-- Verifiche integrate in `web`: `npm run build` OK (62/62 pagine statiche), `npx tsc --noEmit` OK, `npx eslint` mirato sui 13 file TS/TSX modificati e nuovi OK, `node --test` (con hook TS/`@/`) su `src/components/v2/piano/sessionInfo.test.ts` → 4/4 passati, `git diff --check` OK. Verifiche animazioni: `python3 scripts/render_runner.py`, audit PNG (24–30 fotogrammi, trasparenza, margini), rendering React su 9 fixture e test player passati.
 
-## In corso e prossimi passi
-- Verifica visiva sui tre temi e misura della fluidità su telefono (Chromium headless bloccato da macOS `MachPortRendezvousServer`; dev server `:3101` in timeout).
-- Nessun deploy manuale.
+- Backend: programmi e bozze revisionate, push Garmin dal DB, token MCP, storico periodico, impostazioni, export e cancellazione account, Web Push.
+- Web: onboarding, quattro ingressi, impostazioni, stati di caricamento, animazioni sportive, attività manuali.
+- Runbook di rilascio e architettura allineati al codice.
+- PDF di panoramica `docs/panoramica/Passo-panoramica.pdf` (53 pagine, 18 animazioni, 169 funzionalità, 150 voci algoritmiche), rigenerabile con `node docs/panoramica/genera.mjs`.
+- «Defaticamento» riconosciuto in `web/src/lib/sessionVisuals.ts` (figura allungamento); errore onboarding a 390 px corretto in `RunningStep.tsx`. Non riprovato nel browser.
+- Sedute con fasi illeggibili: letture dal punto unico `training_plan/stored_session.py` (con `plan_store._out`), avviso in Oggi, giorno e dettaglio; query di conteggio nel runbook (sezione 2).
+- Rinnovo del piano: `training_plan/renewal.py` + tabella `plan_renewal`. Percorso intero (gara) o 12 settimane (forma); sotto i 10 giorni aggiunge solo giorni nuovi, all'apertura e da un giro orario nel processo API (`PASSO_PLAN_RENEWAL=off` lo spegne). Nessun credito. `POST /plan/path-preview` senza scritture. Regole in `docs/DB_FIRST_SPEC.md`. Web minimo: scheda «nuove settimane» e avviso di calendario in esaurimento in Oggi.
+- Limiti del piano (`training_plan/planning_basis.py`): anteprima, bozza, controllo e rinnovo partono dagli stessi dati; campi additivi (volume settimanale, corsa recente, minuti feriali/weekend, giorno del lungo) validati, in esportazione e cancellazione. Web: onboarding e Dati personali; Impostazioni → Disponibilità con limiti feriali/weekend separati (vale il minore). Onboarding invia solo i campi toccati. Dissolvenze entro 250 ms, movimento ridotto rispettato.
+- Settimana della gara: 1–3 corse facili oltre alla gara (max 60/80/90 minuti), riposo il giorno prima. Sincronizzazione ferma o mai fatta: volume fermo, avviso semplice. Controllo 7/28 giorni sul calendario intero. Riattivazione e generazione AI confrontano il contenuto, non il contatore.
+- Difetti dell'anteprima corretti: gara (`web/src/lib/raceSentence.ts`, tempo su due righe, righello, frase del passo); controllo bozza (livello e storico dell'utente, avvisi solo sui giorni che possono cambiare); 409 all'attivazione ora confronta ciò che è stato letto (`training_plan/draft_changes.py`), elenca le differenze e chiede di nuovo conferma.
+
+## Verifiche
+
+- 27/12, backend: 2404 passati, 0 falliti, 1 saltato. Web: 151/151 (nota di chiusura; le delibere intermedie riportano 150/150). Browser a 390 e 1280 px su dati finti (deleghe 1227-141854-code-9574, 1227-144913-code-98852, 1227-145342-hard-25954, 1227-145342-code-25955). Verifica finale su impronta `811cb7ecec2b2f5b`: browser sui quattro difetti nei tre temi a 320–1280 px; 1000 sequenze casuali di spostamenti Garmin su `25d755cd83442086`, doppio avvio su DB vuoto e da a58dfed.
+- Non provato: con modello vero, sul DB reale, con Garmin, Strava, Supabase, notifiche e telefono reali (fluidità compresa). Il nuovo avviso delle sedute illeggibili non è stato guardato nel browser.
+- I test backend richiedono lo schema già creato nel DB di `DATABASE_URL`, separato da `PASSO_TEST_DATABASE_URL`. Un worker ha installato `postgresql@17` con Homebrew (non richiesto dall'utente).
+- Nessun commit nel repo dell'app: tutto il lavoro è nel working tree. Rinnovo, MCP, notifiche e timer non sono in git.
+- Anteprima su 127.0.0.1:4310 con dati finti: non aggiornata alle modifiche di oggi (servono `sincronizza.sh`, `ferma.sh`, `avvia.sh --build`).
+
+## Animazioni
+
+- Completate 28/12 con Google Flow (Gemini Omni): 14 su 14 (stretch, celebrate, laces, drink, finish, recover, strength, bike, swim, long, tempo, intervals, fartlek, race) nell'app. `easy` usa `run`. `run`, `walk`, `idle` ripristinati dagli originali (commit 7efb89a).
+- Clip e pose: progetto Flow «Dec 27 - 18:27», 20 clip generate, 240 crediti usati, 810 rimasti.
+- Pipeline: `scripts/anim-src/flow-batch/process_batch.py`, poi `~/personal/venvs/cad/bin/python scripts/pack_flow.py` (genera `web/public/anim` e `animAtlases.generated.ts`). `scripts/render_sports.py` superato, ancora nel repo.
+- Verifiche 28/12: test web 153/153, typecheck, lint 0 errori, build ok, viste in movimento a 390 e 1280 px; atlanti 6,39 MB.
+- In sospeso: approvazione dell'utente sulle animazioni, poi commit (working tree ancora senza commit).
 
 ## Decisioni
-- Conservare i tre temi e le animazioni esistenti della runner.
-- Mantenere montato il contenitore di navigazione e distinguere i giorni a livello di gruppo.
-- Nel dettaglio piano usare il titolo effettivo senza metriche duplicate, compattare le ripetute nella lista fasi mantenendole espanse nel profilo, rendere espandibili note/variante breve/Strava e lasciare un solo comando «Modifica».
+
+- [DEC 2026-12-27] Animazioni: l'utente approva lo stile Flow di corsa facile; `easy` usa `run` originale; le altre 14 con Google Flow (Gemini Omni), distinguibili tra loro e da `run`. Piano Google: Pro, 1.050 crediti Flow.
+
+Del 27/12 (scelte dell'agente, da confermare):
+
+- Storico «fermo» dopo 3 giorni senza dati da una sorgente collegata; il volume resta quello dell'ultima settimana normale scritta.
+- Settimana della gara: tetti 60/80/90 minuti, corse di 35 minuti al massimo, allunghi dal livello 2. Cambia anche ciò che l'adattamento scrive nella settimana di gara di un programma importato.
+- Programmi mai collegati a una sorgente: il piano cresce sulle settimane scritte (comportamento precedente).
+- In Impostazioni → Disponibilità il limite generale non cancella i minuti feriali e weekend; vale il minore dei due.
+- Soglia di rinnovo 10 giorni, avviso sotto 5, orizzonte «stare in forma» 12 settimane, giro orario dentro l'API (nessun nuovo timer).
+- Disponibilità non dichiarata: nota, non conferma.
+- Dopo un rifiuto o un annullo le nuove settimane si ripropongono dopo 3 giorni e si chiedono. Programma AI vecchio senza obiettivo o giorni noti: proposta, e il rifiuto è definitivo.
+
+Del 26/12 (scelte dell'agente da confermare):
+
+- DB fonte di verità anche per le azioni dal calendario Garmin.
+- Programmi in pausa fuori da Oggi e Piano.
+- Seduta fatta non spostabile. Per eliminarla serve una conferma che la nomina.
+- Spostamento Garmin su un giorno già occupato dallo stesso allenamento: rifiutato. Spostamento a metà: altri giorni rifiutati finché non si completa o si elimina una voce; il push non toglie in background voci dell'utente senza seduta.
+- La registrazione di forza completa anche calisthenics. Settimana completa solo da sedute fatte.
+- Attività manuali modificabili.
+- Allenamenti Garmin della versione precedente riconosciuti al primo giro con scritture attive.
+- Ritorno ad a58dfed: prima bisogna togliere le credenziali Garmin dal DB (la sola lettura non basta). Per il primo rilascio niente `deploy.sh` né autodeploy. Sport fuori elenco scritti dalla versione vecchia si leggono come lo sport corrispondente (ignoti: `other`), senza riscrivere le righe; una seduta non preparabile per Garmin fallisce da sola.
+- Seduta con fasi illeggibili: visibile senza fasi e con avviso, modificabile ed eliminabile; non va a Garmin (ciò che c'è resta), l'IA non la sostituisce, la riga cambia solo se l'utente salva fasi nuove o la elimina.
+
+Stabili:
+
+- AI, YAML e MCP preparano una bozza da confermare; la seduta manuale si salva subito. Un programma spento la riceve solo se scelto, e resta spento. Il backfill assegna le orfane a un programma attivo dello stesso utente.
+- Push Garmin automatico dopo commit, anche da MCP, con lock PostgreSQL per utente. Si rimuove solo con marcatore Passo verificato; si adotta solo un riscontro univoco; i workout solo Garmin usano «Copia in Passo»; per gli esterni, conferma con titolo, data e ID esatti.
+- MCP: token revocabili, 90 giorni, massimo dieci; scope `activate` separato e spento; `replace` e rimozioni confermati in app; niente OAuth web.
+- Account: le copie del vecchio piano restano finché l'utente sceglie. RLS e revoche per `PUBLIC`, `anon`, `authenticated`.
+- Interfaccia solo in italiano; conservare tre temi, animazioni runner e navigazione montata.
+- Produzione offline (iMac spento). Per ora app in locale con DB e accesso Supabase attuali. Poi valutare solo Oracle Cloud o Google Cloud a 0 € al mese.
+
+## Domande aperte (non decise)
+
+1. Comando CLI `delete` scrive ancora su Garmin, contro la decisione presa: toglierlo?
+2. Testo di termini e privacy mancante.
+3. Vecchie pagine `/sync` e `/diff` irraggiungibili: eliminare o ricollegare?
+4. Ridisegno: Tabellone o Diario?
+6. Regola della settimana di gara anche per i programmi importati?
+7. Rilascio: prima commit (rinnovo, MCP, notifiche e timer non sono in git), backup e prova di ripristino.
+8. Garmin, provenienza incerta: confermare la regola titolo+data (decisione aperta del 26/12).
+9. Programma in pausa, spostamento su giorno occupato, forza e calisthenics, settimana completa: scelte dell'agente da confermare (vedi Decisioni del 26/12).
+
+## Limiti noti
+
+- Scrittura concorrente fra lettura e salvataggio in «Avanti» dell'onboarding.
+- Freschezza dello storico: se la sincronizzazione periodica non gira e l'app resta chiusa, l'avviso compare anche a chi ha solo riposato. Un adattamento da check-in durante uno stop ignora i minuti non arrivati della settimana in corso.
+- All'avvio dell'API sul DB reale (anche con `dev-local.sh`) il giro orario aggancia i programmi AI esistenti e scrive o propone dopo 60 secondi, chiamando il modello vero. Come tenerlo spento: in cima al runbook.
+- Se Garmin non risponde né alla scrittura né alla rilettura, una copia aggiunta dall'utente nello stesso giorno può essere scambiata per lo spostamento.
+- Spostamento a metà di una voce senza seduta: va ripetuto a mano.
+- Card post-allenamento e «Settimana completa» in Oggi compaiono solo se la lettura live dell'orologio contiene la registrazione (comportamento preesistente).
+- Riconoscimento dei vecchi link Garmin: le modifiche a soli campi fuori dal vecchio hash non vengono rilevate (vedi runbook).
+- Job e MFA Garmin pendente si perdono al riavvio. Senza la `TOKEN_ENCRYPTION_KEY` originale i collegamenti salvati non si usano. La cancellazione account è provata solo con Auth simulata.
+- Sedute illeggibili: un elemento del vecchio array senza `type` non viene migrato (resta in `user_plan`). Bozze o adattamenti salvati da a58dfed con sedute illeggibili non sono provati. Sedute leggibili ma fuori dai limiti di scrittura (una sola ripetizione, durata zero) sono ancora rifiutate da riattivazione e reimportazione YAML.
+- Workflow GitHub keepalive verso Render ancora nel repo, disabilitato.
+- Orchestrazione: `ask` automatico rifiuta tutte le CLI per l'indice di pressione con quote reali basse; `ask-claude`, `ask-codex`, `ask-gemini` funzionavano.
+- Comando CLI `delete`: vedi domanda aperta 2.
+
+## Non fatto
+
+Commit, rilascio, modifiche al DB remoto, prove con Garmin, Strava, Supabase, notifiche e telefono reali. Animazioni: 14 su 14 rifatte con Flow (28/12), in attesa di approvazione utente e commit. Ridisegno UX (gerarchia visiva, navigazione non a barra stile IA, diagramma del sito, elenco mancanze e funzioni nascoste, analisi onboarding): da fare dopo le osservazioni dell'utente.
+
+## Prossima azione
+
+1. Approvazione dell'utente sulle animazioni Flow, poi commit. Da valutare: la festa «settimana completa» mostra «0 settimane di fila» con una sola seduta prevista.
+2. Poi, secondo il feedback, osservazioni dell'utente sull'anteprima locale su dati di prova (non usare `scripts/dev-local.sh` sul DB reale), e rilascio secondo il [runbook](docs/RILASCIO_DB_FIRST.md): backup verificato e ripristino isolato prima di avviare l'API sul DB reale.
