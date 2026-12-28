@@ -4,18 +4,19 @@ from __future__ import annotations
 
 import json
 import logging
-import threading
-import time
-from datetime import date
+from datetime import date, datetime
 
 from fastapi import APIRouter, Depends
 from fastapi.concurrency import run_in_threadpool
+from fastapi.responses import JSONResponse
 
-from .. import garmin_push, service
-from ..garmin_sync import ScheduledWorkout
+from .. import garmin_push, linked_calendar, plan_store, programs, service
+from ..garmin_sync import GarminMutationError, ScheduledWorkout, garmin_readonly
 from .auth import current_user_id
 from .routes_agents import require_admin
 from . import garmin_session, schemas
+from .jobs import SyncUnavailable, job_store
+from .routes_plan import SessionOut, _planning_error, _sync_error
 from .cache import (
     TTL_GARMIN_ACTIVITIES,
     TTL_GARMIN_DEVICE,
@@ -55,10 +56,18 @@ async def connect_mfa(
     return schemas.ConnectResponse(connected=True, mfa_required=False)
 
 
-@router.get("/garmin/status", response_model=schemas.GarminStatusResponse)
-async def status(user_id: str = Depends(current_user_id)) -> schemas.GarminStatusResponse:
-    result = await run_in_threadpool(garmin_session.status, user_id)
-    return schemas.GarminStatusResponse(**result)
+class GarminStatusResponse(schemas.GarminStatusResponse):
+    needs_reconnect: bool = False
+    last_push_at: datetime | None = None
+
+
+@router.get("/garmin/status", response_model=GarminStatusResponse)
+async def status(user_id: str = Depends(current_user_id)) -> GarminStatusResponse:
+    def read():
+        metadata = garmin_push.connection_metadata(user_id)
+        return GarminStatusResponse(**garmin_session.status(user_id), last_push_at=metadata["last_push_at"])
+
+    return await run_in_threadpool(read)
 
 
 @router.get("/garmin/device", response_model=schemas.DeviceInfoResponse)
@@ -114,18 +123,16 @@ async def workouts(
             refresh=refresh,
         )
     )
+    # Outside the cache: a session can change while the calendar read is still good.
+    linked = await run_in_threadpool(garmin_push.linked_sessions, user_id, result)
 
-    # A workout moved on Garmin Connect moves its plan session too -- matched by the
-    # workout id the push remembered, never by title (see garmin_push.pull_moves).
-    try:
-        await run_in_threadpool(garmin_push.pull_moves, user_id, result)
-    except Exception:  # noqa: BLE001 - reading the calendar must not fail because of this
-        logger.warning("pulling Garmin moves into the plan failed", exc_info=True)
-
-    return schemas.WorkoutsResponse(workouts=[schemas.ScheduledWorkoutOut.from_model(w) for w in result])
+    return schemas.WorkoutsResponse(workouts=[
+        schemas.CalendarWorkoutOut(**schemas.ScheduledWorkoutOut.from_model(w).model_dump(),
+                                   passo_session_id=linked.get(w.scheduled_workout_id))
+        for w in result])
 
 
-@router.get("/garmin/workouts/{workout_id}/session", response_model=schemas.TrainingSessionOut)
+@router.get("/garmin/workouts/{workout_id}/session", response_model=SessionOut)
 async def workout_session(
     workout_id: int,
     date: date,
@@ -133,7 +140,10 @@ async def workout_session(
     title: str,
     refresh: bool = False,
     user_id: str = Depends(current_user_id),
-) -> schemas.TrainingSessionOut:
+) -> SessionOut:
+    linked = await run_in_threadpool(garmin_push.session_for_workout, user_id, workout_id)
+    if linked is not None:
+        return SessionOut.model_validate(linked)
     result = await run_in_threadpool(
         lambda: cache.get_or_call(
             "garmin:workout-session",
@@ -146,7 +156,7 @@ async def workout_session(
             refresh=refresh,
         )
     )
-    return schemas.TrainingSessionOut.from_model(result)
+    return SessionOut.from_model(result)
 
 
 @router.get("/garmin/activities", response_model=schemas.ActivitiesResponse)
@@ -186,28 +196,28 @@ async def deletion_preview(
 @router.post("/garmin/deletions/apply", response_model=schemas.DeletionApplyResponse)
 async def deletion_apply(
     payload: schemas.DeletionApplyRequest, user_id: str = Depends(current_user_id)
-) -> schemas.DeletionApplyResponse:
-    def _run(sync) -> list:
-        selected = [
-            ScheduledWorkout(
-                scheduled_workout_id=w.scheduled_workout_id,
-                workout_id=w.workout_id,
-                date=w.date,
-                sport=w.sport,
-                title=w.title,
-            )
-            for w in payload.workouts
-        ]
-        return sync.delete_all(selected)
+):
+    selected = [ScheduledWorkout(**w.model_dump()) for w in payload.workouts]
+    try:
+        _writable()
+        outcomes = await run_in_threadpool(
+            linked_calendar.delete, user_id, selected, payload.confirm_external_ids,
+            payload.confirm_passo_session_ids, garmin_session.run)
+    except GarminMutationError as exc:
+        return _mutation_error(exc)
+    except plan_store.SessionNotFound:
+        return _mutation_error(_changed())
+    except programs.PlanningError as exc:
+        return _planning_error(exc)
 
-    results = await run_in_threadpool(lambda: garmin_session.run(user_id, _run))
     invalidate_calendar(user_id)
     return schemas.DeletionApplyResponse(
         results=[
             schemas.DeleteResultOut(
-                workout=schemas.ScheduledWorkoutOut.from_model(r.workout), success=r.success, error=r.error
+                workout=schemas.ScheduledWorkoutOut.from_model(o.result.workout), success=o.result.success,
+                error=o.result.error, passo_session_id=o.session_id, garmin_pending=o.pending, warning=o.warning,
             )
-            for r in results
+            for o in outcomes
         ]
     )
 
@@ -215,73 +225,70 @@ async def deletion_apply(
 @router.post("/garmin/workouts/reschedule", response_model=schemas.RescheduleResultOut)
 async def reschedule_workout(
     payload: schemas.RescheduleWorkoutRequest, user_id: str = Depends(current_user_id)
-) -> schemas.RescheduleResultOut:
-    def _run(sync):
-        workout = ScheduledWorkout(
-            scheduled_workout_id=payload.workout.scheduled_workout_id,
-            workout_id=payload.workout.workout_id,
-            date=payload.workout.date,
-            sport=payload.workout.sport,
-            title=payload.workout.title,
-        )
-        res = sync.reschedule_workout(workout, payload.new_date)
-        if res.success:
-            # If the user has a stored plan session corresponding to this workout, update its date too
-            try:
-                from .. import plan_store
-                stored = plan_store.list_sessions(user_id)
-                for s in stored:
-                    if s["date"] == payload.workout.date.isoformat() and s["title"].strip().lower() == payload.workout.title.strip().lower():
-                        plan_store.update_session(user_id, s["id"], {"date": payload.new_date.isoformat()}, by_user=True)
-                        break
-            except Exception:
-                pass
-        return res
-
-    result = await run_in_threadpool(lambda: garmin_session.run(user_id, _run))
-    invalidate_calendar(user_id)
-    return schemas.RescheduleResultOut.from_model(result)
-
-
-# ---- automatic push of the plan to the Garmin calendar (see garmin_push) ----------------------
-
-# How often opening the app may start a retry of what is pending or failed. The status
-# read itself is one query; the retry is what costs Garmin calls.
-PUSH_RETRY_EVERY_S = 5 * 60
-_last_kick: dict[str, float] = {}
-
-
-def _kick(user_id: str, *, force: bool = False) -> bool:
-    now = time.monotonic()
-    if not force and now - _last_kick.get(user_id, 0.0) < PUSH_RETRY_EVERY_S:
-        return False
-    _last_kick[user_id] = now
+):
+    workout = ScheduledWorkout(**payload.workout.model_dump())
     try:
-        threading.Thread(
-            target=garmin_push.run_for,
-            args=(user_id, lambda work: garmin_session.run(user_id, work)),
-            daemon=True,
-        ).start()
-    except Exception as exc:  # noqa: BLE001 - visible in push status for retry
-        garmin_push.record_run_error(user_id, exc)
-        return False
-    return True
+        _writable()
+        outcome = await run_in_threadpool(
+            linked_calendar.move, user_id, workout, payload.new_date, payload.confirm_external_ids,
+            payload.confirm_passo_session_ids, garmin_session.run)
+    except GarminMutationError as exc:
+        return _mutation_error(exc)
+    except plan_store.SessionNotFound:
+        return _mutation_error(_changed())
+    except programs.PlanningError as exc:
+        return _planning_error(exc)
+
+    if outcome.session_id:
+        invalidate_calendar(user_id)
+        return schemas.RescheduleResultOut(
+            workout=payload.workout, success=True, passo_session_id=outcome.session_id,
+            garmin_pending=outcome.pending, warning=outcome.warning)
+    if outcome.result.success:
+        invalidate_calendar(user_id)
+    return schemas.RescheduleResultOut.from_model(outcome.result)
+
+
+def _writable() -> None:
+    # Read-only mode changes nothing, in Passo either.
+    if garmin_readonly():
+        raise GarminMutationError(409, "read_only", "Modifiche Garmin disattivate in modalità di sola lettura")
+
+
+def _changed() -> GarminMutationError:
+    return GarminMutationError(409, "workout_changed", "Il calendario è cambiato. Aggiorna e riprova.")
+
+
+def _mutation_error(exc: GarminMutationError) -> JSONResponse:
+    body = schemas.ErrorResponse(category=exc.category, message=str(exc)).model_dump()
+    if exc.workouts is not None:
+        linked = getattr(exc, "linked", {})
+        external = getattr(exc, "external", None)
+        body["workouts"] = [
+            {"workout_id": workout.workout_id, "title": workout.title, "date": workout.date.isoformat()}
+            | ({"passo_session_id": linked[workout.scheduled_workout_id]}
+               if workout.scheduled_workout_id in linked else {})
+            | ({} if external is None else {"external": workout.scheduled_workout_id in external})
+            for workout in exc.workouts
+        ]
+    return JSONResponse(status_code=exc.status, content=body)
 
 
 @router.get("/garmin/push/status")
 async def push_status(user_id: str = Depends(current_user_id)) -> dict:
-    """Which plan sessions are on Garmin, on their way, or failed (with why)."""
     result = await run_in_threadpool(garmin_push.status, user_id)
     if not result["running"] and (result["counts"]["pending"] or result["counts"]["failed"] or result["run_error"]):
-        result["running"] = _kick(user_id)
+        result["running"] = job_store.retry(user_id)
     return result
 
 
 @router.post("/garmin/push/run")
 async def push_run(user_id: str = Depends(current_user_id)) -> dict:
-    """The 'retry now' button: push whatever differs, without waiting for the next edit."""
-    started = _kick(user_id, force=True)
-    return {"started": started}
+    try:
+        await run_in_threadpool(job_store.start, user_id)
+    except SyncUnavailable as exc:
+        return _sync_error(exc)
+    return {"started": True}
 
 
 @router.get("/garmin/probe/workout-types")

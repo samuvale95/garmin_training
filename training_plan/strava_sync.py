@@ -93,6 +93,10 @@ class StravaAuthError(Exception):
     """Raised when Strava isn't connected, or a token/refresh/API call fails."""
 
 
+class StravaUnavailableError(StravaAuthError):
+    """Strava is unconfigured or failed to serve an authenticated request."""
+
+
 class StravaRateLimitError(StravaAuthError):
     """Strava answered 429. A subclass so every existing handler still maps it; the
     backfill catches it on its own to stop the run instead of spending the rest of the
@@ -161,6 +165,7 @@ class StravaSync:
         self._redirect_uri = redirect_uri or os.getenv("STRAVA_REDIRECT_URI")
         self._tokenstore = Path(tokenstore or os.getenv("STRAVA_TOKENSTORE", DEFAULT_TOKENSTORE_PATH))
         self._shoestore = Path(shoestore or os.getenv("STRAVA_SHOESTORE", DEFAULT_SHOESTORE_PATH))
+        self._synced = False
 
     # ---- token storage -------------------------------------------------------------------
 
@@ -173,19 +178,39 @@ class StravaSync:
     def _write_tokens(self, tokens: dict) -> None:
         _write_json_atomically(self._tokenstore, tokens)
 
+    def _flag_reconnect(self) -> None:
+        """Strava refused this authorization. The tokens are kept: a wrong app secret on
+        one server looks the same, and must not disconnect anyone for good."""
+        tokens = self._read_tokens()
+        if tokens:
+            tokens["needs_reconnect"] = True
+            self._write_tokens(tokens)
+
+    def _mark_synced(self) -> None:
+        """A read succeeded: remember when, and drop an earlier refusal. Once per instance."""
+        with _token_lock:
+            if self._synced:
+                return
+            tokens = self._read_tokens()
+            if tokens:
+                tokens.pop("needs_reconnect", None)
+                tokens["last_sync_at"] = datetime.now(timezone.utc).isoformat(timespec="seconds")
+                self._write_tokens(tokens)
+            self._synced = True
+
     def _require_client_credentials(self) -> None:
         if not self._client_id or not self._client_secret:
-            raise StravaAuthError(
-                "Missing Strava app credentials: set STRAVA_CLIENT_ID and STRAVA_CLIENT_SECRET "
-                "(register a free app at https://www.strava.com/settings/api)."
-            )
+            # The variable names are for whoever runs the server, never for the client.
+            logger.warning("STRAVA_CLIENT_ID e STRAVA_CLIENT_SECRET non configurati")
+            raise StravaUnavailableError("Collegamento Strava non configurato su questo server.")
 
     # ---- OAuth -----------------------------------------------------------------------------
 
-    def authorize_url(self) -> str:
+    def authorize_url(self, *, state: str | None = None) -> str:
         self._require_client_credentials()
         if not self._redirect_uri:
-            raise StravaAuthError("Missing STRAVA_REDIRECT_URI.")
+            logger.warning("STRAVA_REDIRECT_URI non configurato")
+            raise StravaUnavailableError("Collegamento Strava non configurato su questo server.")
         params = httpx.QueryParams(
             {
                 "client_id": self._client_id,
@@ -195,6 +220,8 @@ class StravaSync:
                 "scope": STRAVA_SCOPE,
             }
         )
+        if state is not None:
+            params = params.set("state", state)
         return f"{STRAVA_AUTHORIZE_URL}?{params}"
 
     def exchange_code(self, code: str) -> None:
@@ -208,12 +235,19 @@ class StravaSync:
                 "grant_type": "authorization_code",
             },
         )
+        if response.status_code == 429:
+            raise StravaRateLimitError("Strava rate limit reached.")
         if response.status_code != 200:
-            raise StravaAuthError(f"Strava authorization failed: {response.text}")
+            raise StravaAuthError("Strava authorization failed.")
+        # A new authorization, possibly of another athlete: the old read time is not its own.
+        previous = self._read_tokens()
+        if previous.pop("last_sync_at", None) is not None:
+            self._write_tokens(previous)
         self._store_token_response(response.json())
 
     def _store_token_response(self, data: dict) -> None:
         existing = self._read_tokens()
+        existing.pop("needs_reconnect", None)
         existing.update(
             {
                 "access_token": data["access_token"],
@@ -228,11 +262,15 @@ class StravaSync:
         """Report whether a usable (or refreshable) token exists -- no network call.
 
         A Strava refresh token is effectively long-lived (invalidated only by explicit
-        revocation), so its mere presence is treated as "connected", the same "trust
-        our own cached token" stance `GarminSync.connection_status` takes.
+        revocation), so its presence is treated as "connected" until Strava refuses it.
         """
         tokens = self._read_tokens()
-        return {"connected": bool(tokens.get("refresh_token"))}
+        needs_reconnect = bool(tokens.get("needs_reconnect"))
+        return {
+            "connected": bool(tokens.get("refresh_token")) and not needs_reconnect,
+            "needs_reconnect": needs_reconnect,
+            "last_sync_at": tokens.get("last_sync_at"),
+        }
 
     def disconnect(self) -> None:
         tokens = self._read_tokens()
@@ -245,6 +283,7 @@ class StravaSync:
         self._tokenstore.unlink(missing_ok=True)
 
     def _ensure_fresh_access_token(self) -> str:
+        self._require_client_credentials()
         tokens = self._read_tokens()
         if not tokens.get("refresh_token"):
             raise StravaAuthError("Strava is not connected.")
@@ -252,7 +291,6 @@ class StravaSync:
         if tokens.get("expires_at", 0) > _now() + 60:
             return tokens["access_token"]
 
-        self._require_client_credentials()
         with _token_lock:
             # Re-read inside the lock: another request may have refreshed while we
             # waited, in which case its token is the only valid one (ours is now
@@ -272,9 +310,13 @@ class StravaSync:
                     "refresh_token": tokens["refresh_token"],
                 },
             )
-            if response.status_code != 200:
-                self._tokenstore.unlink(missing_ok=True)
+            if response.status_code == 429:
+                raise StravaRateLimitError("Strava rate limit reached.")
+            if response.status_code in (400, 401):
+                self._flag_reconnect()
                 raise StravaAuthError("Strava authorization expired; reconnect from Settings.")
+            if response.status_code != 200:
+                raise StravaUnavailableError(f"Strava token refresh failed ({response.status_code}).")
             self._store_token_response(response.json())
             return self._read_tokens()["access_token"]
 
@@ -286,12 +328,14 @@ class StravaSync:
             headers={"Authorization": f"Bearer {access_token}"},
         )
         if response.status_code == 401:
-            self._tokenstore.unlink(missing_ok=True)
+            with _token_lock:
+                self._flag_reconnect()
             raise StravaAuthError("Strava authorization expired; reconnect from Settings.")
         if response.status_code == 429:
             raise StravaRateLimitError(f"Strava rate limit reached ({path})")
         if response.status_code != 200:
-            raise StravaAuthError(f"Strava API error ({response.status_code}): {response.text}")
+            raise StravaUnavailableError(f"Strava API error ({response.status_code}).")
+        self._mark_synced()
         return response
 
     # ---- activities ------------------------------------------------------------------------
@@ -399,13 +443,18 @@ class StravaSync:
         # six matched sessions used to mean six serial Strava round-trips after the
         # single list call, which dominated this endpoint.
         with ThreadPoolExecutor(max_workers=MAX_PARALLEL_READS) as pool:
-            calls = {}
+            calls = []
             for session in sessions:
                 candidates = [
                     a for a in by_date.get(session.date, []) if _sport_compatible(a.get("type"), a.get("sport_type"), session.sport)
                 ]
-                calls[session.date.isoformat()] = pool.submit(self._build_match, session, candidates)
-            return {key: call.result() for key, call in calls.items()}
+                calls.append((session.date.isoformat(), pool.submit(self._build_match, session, candidates)))
+            matches: dict[str, dict] = {}
+            for key, call in calls:
+                # One answer per day: a session with no match does not hide another's.
+                if not matches.get(key, {}).get("matched"):
+                    matches[key] = call.result()
+            return matches
 
     def _build_match(self, session: TrainingSession, candidates: list[dict]) -> dict:
         planned_distance_km, planned_duration_min, planned_pace_sec_per_km = _planned_summary(session)
@@ -435,8 +484,14 @@ class StravaSync:
             average_heartrate=detail.get("average_heartrate"),
         )
 
+        from .history import sport_family
+        from .programs import _plan_family
+
         return {
             "matched": True,
+            # The recording's own: a gym one goes to the day's strength session first.
+            "family": sport_family(detail.get("sport_type") or detail.get("type"))
+            if detail.get("sport_type") or detail.get("type") else _plan_family(session.sport),
             "activity_id": detail.get("id", best_id),
             "title": detail.get("name"),
             "distance_km": distance_km,
@@ -537,8 +592,13 @@ class StravaSync:
 
 
 def _sport_compatible(strava_type: str | None, strava_sport_type: str | None, planned_sport: str) -> bool:
-    mapped = STRAVA_SPORT_TO_OURS.get(strava_sport_type or "") or STRAVA_SPORT_TO_OURS.get(strava_type or "")
-    return mapped is None or mapped == planned_sport
+    """A sport family that does the planned session: the rule a stored activity follows,
+    and the name the import keeps (`sport_type` first: `type` calls a Yoga "Workout")."""
+    from .history import sport_family
+    from .programs import ALSO_DONE_BY, _plan_family
+
+    planned = _plan_family(planned_sport)
+    return sport_family(strava_sport_type or strava_type) in (planned, ALSO_DONE_BY.get(planned))
 
 
 def _planned_summary(session: TrainingSession) -> tuple[float | None, float | None, float | None]:

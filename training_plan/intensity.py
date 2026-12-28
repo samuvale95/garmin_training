@@ -40,6 +40,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from datetime import date as date_type
+from bisect import bisect_left
 from typing import Literal, Sequence
 
 from training_plan.hr_cleaning import clean_heart_rate_stream
@@ -127,9 +128,10 @@ class Zones:
     """
 
     threshold_hr: int
-    source: Literal["garmin", "stimato"]
+    source: Literal["garmin", "stimato", "manual"]
     # Top of the easy zone: above this, the session is no longer building base.
     aerobic_hr: int
+    manual_bounds: tuple[int, ...] | None = None
 
     @classmethod
     def from_threshold(cls, threshold_hr: int, source: Literal["garmin", "stimato"] = "garmin") -> "Zones":
@@ -149,6 +151,15 @@ class Zones:
         if heart_rate <= self.threshold_hr:
             return ZONE_GREY
         return ZONE_HARD
+
+    @classmethod
+    def from_manual(cls, bounds: Sequence[int]) -> "Zones":
+        return cls(aerobic_hr=bounds[1], threshold_hr=bounds[3], source="manual", manual_bounds=tuple(bounds))
+
+    @property
+    def cleaning_max_hr(self) -> float | None:
+        # A configurable zone boundary is independent of the sensor's plausible range.
+        return None if self.source == "manual" else self.threshold_hr * 1.15
 
     def describe(self) -> str:
         return f"facile fino a {self.aerobic_hr} bpm, grigia fino a {self.threshold_hr}, dura sopra"
@@ -202,7 +213,7 @@ def time_in_zone(
         return TimeInZone(0, 0, 0)
     if clean:
         res = clean_heart_rate_stream(
-            heart_rates, times=times, cadences=cadences, speeds=speeds, max_hr=zones.threshold_hr * 1.15
+            heart_rates, times=times, cadences=cadences, speeds=speeds, max_hr=zones.cleaning_max_hr
         )
         heart_rates = res.cleaned_heart_rates
     axis = list(times) if times is not None else list(range(len(heart_rates)))
@@ -262,6 +273,26 @@ def merge_histograms(histograms: Iterable[dict[int, float]]) -> dict[int, float]
         for bucket, seconds in histogram.items():
             merged[bucket] = merged.get(bucket, 0.0) + seconds
     return merged
+
+
+def manual_zone_times(streams: dict[str, list], bounds: Sequence[int]) -> list[dict] | None:
+    histogram = heart_rate_histogram(
+        streams.get("heartrate") or [], streams.get("time"),
+        cadences=streams.get("cadence"), speeds=streams.get("velocity_smooth"),
+    )
+    if not histogram:
+        return None
+    durations = [0.0] * 5
+    for bpm, seconds in histogram.items():
+        durations[bisect_left(bounds, bpm)] += seconds
+    return [
+        {
+            "zone": index + 1, "seconds": seconds,
+            "low_bpm": bounds[index - 1] + 1 if index else None,
+            "high_bpm": bounds[index] if index < 4 else None,
+        }
+        for index, seconds in enumerate(durations)
+    ]
 
 
 def time_in_zone_from_histogram(histogram: dict[int, float], zones: Zones) -> TimeInZone:
@@ -345,7 +376,7 @@ def read_execution(
     it "not honoured" would bury the finding that matters under six that do not.
     """
     cleaning_res = clean_heart_rate_stream(
-        heart_rates, times=times, cadences=cadences, speeds=speeds, max_hr=zones.threshold_hr * 1.15
+        heart_rates, times=times, cadences=cadences, speeds=speeds, max_hr=zones.cleaning_max_hr
     )
     in_zone = time_in_zone(cleaning_res.cleaned_heart_rates, times, zones, clean=False)
     if in_zone.total_seconds < MIN_ANALYSABLE_SECONDS:

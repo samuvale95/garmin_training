@@ -29,19 +29,22 @@ streams cost one request each -- but the same rules apply for the same reasons.
 
 from __future__ import annotations
 
+import argparse
 import logging
+import os
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import date as date_type
-from datetime import datetime
+from datetime import datetime, timezone
 from datetime import timedelta
 
 import httpx
 
-from . import history
-from .api import user_tokenstore
+from . import account, db, history
+from .api import garmin_session, user_tokenstore
 from .garmin_sync import GarminRateLimitError, GarminSync
+from .intensity import RUNNING_SPORTS
 from .strava_sync import StravaRateLimitError, StravaSync
 
 logger = logging.getLogger(__name__)
@@ -154,7 +157,9 @@ def _write_with_retry(write: Callable[[], None]) -> bool:
         try:
             write()
             return True
-        except Exception:  # noqa: BLE001 - a transient database error is not a failed run
+        except Exception as exc:  # noqa: BLE001 - a transient database error is not a failed run
+            if getattr(exc, "sqlstate", None) in (account.ACCOUNT_DELETED_SQLSTATE, account.ACCOUNT_DELETING_SQLSTATE):
+                raise
             logger.warning("database write failed (attempt %s/%s)", attempt + 1, DB_WRITE_ATTEMPTS, exc_info=True)
             if attempt + 1 < DB_WRITE_ATTEMPTS:
                 time.sleep(DB_RETRY_PAUSE_S)
@@ -312,7 +317,7 @@ GARMIN_DETAIL_PAUSE_S = 2.0
 
 
 def backfill_garmin_activities(
-    user_id: str, *, days: int, end: date_type | None = None, sync: GarminSync
+    user_id: str, *, days: int, end: date_type | None = None, sync: GarminSync, runs_only: bool = False, mark: bool = False
 ) -> BackfillReport:
     """Every Garmin activity in the window, as summary rows.
 
@@ -325,6 +330,8 @@ def backfill_garmin_activities(
     first = last - timedelta(days=days)
 
     for activity in sync.list_activities(first, last):
+        if runs_only and activity.sport not in RUNNING_SPORTS:
+            continue
         written = _write_with_retry(
             lambda: history.save_activity(
                 user_id,
@@ -344,18 +351,23 @@ def backfill_garmin_activities(
                     "start_time": activity.start_time,
                     "calories": activity.calories,
                     "calories_source": "garmin",
+                    "summary": {"workoutId": activity.workout_id} if activity.workout_id else {},
                 },
             )
         )
         if written:
             report.activities_written += 1
+        else:
+            report.errors.append("garmin: salvataggio attività fallito")
 
-    history.set_progress(user_id, "garmin_activities", done=True, note=f"{report.activities_written} attività")
+    if not runs_only or (mark and not report.errors):
+        history.set_progress(user_id, "garmin_activities", done=True, note=f"{report.activities_written} attività")
     return report
 
 
 def backfill_activities(
-    user_id: str, *, days: int, end: date_type | None = None, strava: StravaSync
+    user_id: str, *, days: int, end: date_type | None = None, strava: StravaSync, runs_only: bool = False,
+    mark: bool = False,
 ) -> BackfillReport:
     """Every Strava activity in the window, as summary rows.
 
@@ -368,6 +380,9 @@ def backfill_activities(
 
     activities = _with_retry(lambda: strava.list_activities(first, last), "elenco attività Strava")
     for activity in activities:
+        sport = activity.get("sport_type") or activity.get("type")
+        if runs_only and sport not in RUNNING_SPORTS:
+            continue
         activity_id = activity.get("id")
         start = activity.get("start_date_local") or activity.get("start_date")
         if not activity_id or not start:
@@ -385,7 +400,7 @@ def backfill_activities(
             int(activity_id),
             day,
             {
-                "sport": activity.get("sport_type") or activity.get("type"),
+                "sport": sport,
                 "title": activity.get("name"),
                 "distance_km": round(distance / 1000, 2) if isinstance(distance, (int, float)) else None,
                 "duration_min": round(moving / 60, 1) if isinstance(moving, (int, float)) else None,
@@ -414,7 +429,8 @@ def backfill_activities(
         )
         report.activities_written += 1
 
-    history.set_progress(user_id, "activities", done=True, note=f"{report.activities_written} attività")
+    if not runs_only or (mark and not report.errors):
+        history.set_progress(user_id, "activities", done=True, note=f"{report.activities_written} attività")
     return report
 
 
@@ -542,9 +558,7 @@ def run(
     def progress(phase: str):
         return (lambda i, n, item: on_progress(phase, i, n, item)) if on_progress else None
 
-    with user_tokenstore.materialized_garmin_tokenstore(user_id) as tokenstore:
-        sync = GarminSync(tokenstore=str(tokenstore))
-        sync.login()
+    def garmin_half(sync):
         if wellness:
             report.merge(
                 backfill_wellness(user_id, days=days, pause_s=pause_s, sync=sync, on_progress=progress("wellness"))
@@ -576,10 +590,14 @@ def run(
                 )
             )
 
-    if activities or streams:
+    garmin_session.run(user_id, garmin_half)
+
+    if (activities or streams) and not report.stopped_early:
         try:
             report.merge(_strava_half(user_id, days=days, end=last, activities=activities, streams=streams,
                                       on_progress=progress("strava_streams")))
+        except StravaRateLimitError:
+            report.stopped_early = "Strava rate limit"
         except Exception as error:  # noqa: BLE001 - Strava is optional; the Garmin half stands
             # A Strava failure used to end the whole run after the Garmin half had already
             # done the expensive part -- and skip the duplicate pass below, leaving every
@@ -599,6 +617,8 @@ def _strava_half(
     activities: bool,
     streams: bool,
     on_progress: Callable[[int, int, int], None] | None,
+    runs_only: bool = False,
+    mark: bool = False,
 ) -> BackfillReport:
     """Strava's activities and streams, when Strava is connected; nothing when it is not."""
     report = BackfillReport()
@@ -607,11 +627,13 @@ def _strava_half(
         if not strava.connection_status()["connected"]:
             return report
         if activities:
-            report.merge(backfill_activities(user_id, days=days, end=end, strava=strava))
+            report.merge(backfill_activities(user_id, days=days, end=end, strava=strava, runs_only=runs_only,
+                                             mark=mark))
+        if streams:
             # Before the streams, so the candidates below already know which Strava rows
             # are workouts the watch has covered.
-            history.resolve_duplicates(user_id, end - timedelta(days=days), end)
-        if streams:
+            if activities:
+                history.resolve_duplicates(user_id, end - timedelta(days=days), end)
             report.merge(
                 backfill_streams(
                     user_id,
@@ -663,22 +685,148 @@ def sync_mode(user_id: str) -> str:
 
 def sync_user(user_id: str, mode: str) -> BackfillReport:
     """One sync, already claimed through `history.claim_sync`; always released."""
+    note = f"{mode}: failed"
     try:
         if mode == "full":
             report = run(user_id, days=FULL_DAYS)
         else:
-            report = run(user_id, days=INCREMENTAL_DAYS, wellness=False)
+            # After a stop, reach back to the last successful read: a hole left in the
+            # history would be read as training skipped.
+            gap = history.days_since_sync(user_id, date_type.today()) or 0
+            report = run(user_id, days=min(max(INCREMENTAL_DAYS, gap), FULL_DAYS), wellness=False)
+        # A single unreadable activity can be skipped. A failed provider phase or a
+        # rate limit needs another full pass.
+        whole_phase_failed = any(error.startswith(("strava:", "garmin:")) for error in report.errors)
+        if mode == "full" and not report.stopped_early and not whole_phase_failed:
+            history.set_progress(user_id, FULL_SYNC_TASK, done=True, note="completo")
+        note = f"{mode}: {report.activities_written} attività, {report.streams_written} stream"
+        if report.stopped_early:
+            note += " (interrotto: rate limit)"
+        return report
     except Exception:
         logger.warning("history sync (%s) failed", mode, exc_info=True)
-        history.release_sync(user_id, note=f"{mode}: failed")
         raise
-    # A single activity that will not parse is not a reason to repeat the whole pass;
-    # a rate limit or a Strava half that never ran is.
-    whole_phase_failed = any(error.startswith("strava:") for error in report.errors)
-    if mode == "full" and not report.stopped_early and not whole_phase_failed:
-        history.set_progress(user_id, FULL_SYNC_TASK, done=True, note="completo")
-    note = f"{mode}: {report.activities_written} attività, {report.streams_written} stream"
-    if report.stopped_early:
-        note += " (interrotto: rate limit)"
-    history.release_sync(user_id, note=note)
+    finally:
+        history.release_sync(user_id, note=note)
+
+
+# The cron reads a two-day window of summaries and spaces out account reads. Both
+# providers can throttle by IP or application, so a 429 stops the entire cron pass.
+POLL_DAYS = 1
+POLL_USER_PAUSE_S = 15
+POLL_MAX_USERS = 24
+POLL_BACKOFF_S = 15 * 60
+# Allow a rerun after the service's 15-minute timeout without blocking check-ins
+# for the full import's three-hour lease.
+POLL_STALE_S = 20 * 60
+POLL_BACKOFF_TASK = "checkin_sync_backoff"
+
+
+def _poll_user(user_id: str, use_garmin: bool, use_strava: bool, *, end: date_type) -> BackfillReport:
+    report = BackfillReport()
+    # The pass extends what an earlier sync covered; on its own it proves nothing about
+    # the weeks before.
+    gap = history.days_since_sync(user_id, end)
+    days, mark = min(max(POLL_DAYS, gap or 0), FULL_DAYS), gap is not None
+    try:
+        if use_garmin:
+            try:
+                report.merge(garmin_session.run(user_id, lambda sync: backfill_garmin_activities(
+                    user_id, days=days, end=end, sync=sync, runs_only=True, mark=mark
+                )))
+            except user_tokenstore.GarminReconnectRequired:
+                pass
+            except GarminRateLimitError:
+                raise
+            except Exception:
+                logger.warning("Importazione periodica Garmin non riuscita", exc_info=True)
+                report.errors.append("garmin: importazione non riuscita")
+
+        if use_strava:
+            try:
+                report.merge(_strava_half(user_id, days=days, end=end, activities=True, streams=False,
+                                          on_progress=None, runs_only=True, mark=mark))
+            except StravaRateLimitError:
+                raise
+            except Exception:
+                logger.warning("Importazione periodica Strava non riuscita", exc_info=True)
+                report.errors.append("strava: importazione non riuscita")
+    finally:
+        # A provider may rate-limit after the other has already written summaries.
+        try:
+            history.resolve_duplicates(user_id, end - timedelta(days=days), end)
+        except Exception:
+            logger.warning("Riconciliazione delle attività importate non riuscita", exc_info=True)
+            report.errors.append("Riconciliazione attività non riuscita")
     return report
+
+
+def poll_recent_runs(*, now: datetime | None = None) -> dict[str, int]:
+    from .notifications import timezone_rome
+
+    summary = {"users": 0, "activities_written": 0, "errors": 0, "rate_limited": 0}
+    fixed_now = now
+    now = now or datetime.now(timezone.utc)
+    end = now.astimezone(timezone_rome()).date()
+    task = history.PERIODIC_SYNC_TASK
+    lock_url = os.getenv("PASSO_HISTORY_LOCK_DATABASE_URL") or os.getenv("PASSO_GARMIN_LOCK_DATABASE_URL")
+    with db.advisory_session_lock("passo-checkin-sync", url=lock_url) as acquired:
+        if not acquired:
+            return summary
+        backoff = history.get_progress("", POLL_BACKOFF_TASK)
+        until = _utc(backoff.get("cursor")) if backoff else None
+        if until and now < until:
+            summary["rate_limited"] = 1
+            return summary
+
+        for user_id, use_garmin, use_strava in history.periodic_candidates():
+            try:
+                claimed = history.claim_sync(user_id, throttle_s=SYNC_THROTTLE_S, stale_s=POLL_STALE_S,
+                                             task=task, other_stale_s=SYNC_STALE_S)
+            except Exception:
+                logger.warning("Blocco importazione periodica non disponibile", exc_info=True)
+                summary["errors"] += 1
+                continue
+            if not claimed:
+                continue
+            try:
+                if summary["users"]:
+                    time.sleep(POLL_USER_PAUSE_S)
+                summary["users"] += 1
+                report = _poll_user(user_id, use_garmin, use_strava, end=end)
+                summary["activities_written"] += report.activities_written
+                summary["errors"] += bool(report.errors)
+            except (GarminRateLimitError, StravaRateLimitError) as exc:
+                delay = max(POLL_BACKOFF_S, getattr(exc, "retry_after_seconds", None) or 0)
+                until = (fixed_now or datetime.now(timezone.utc)) + timedelta(seconds=delay)
+                history.set_progress("", POLL_BACKOFF_TASK, cursor=until.isoformat())
+                summary["rate_limited"] = 1
+                break
+            except Exception:
+                logger.warning("Importazione periodica non riuscita per un utente", exc_info=True)
+                summary["errors"] += 1
+            finally:
+                try:
+                    history.release_sync(user_id, task=task)
+                except Exception:
+                    logger.warning("Rilascio dell'importazione periodica non riuscito", exc_info=True)
+                    summary["errors"] += 1
+            if summary["users"] >= POLL_MAX_USERS:
+                break
+    return summary
+
+
+def main(argv: list[str] | None = None) -> int:
+    parser = argparse.ArgumentParser(description="Importa le corse recenti per il check-in.")
+    parser.parse_args(argv)
+    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
+    try:
+        summary = poll_recent_runs()
+    finally:
+        db.close_pool()
+    print(" ".join(f"{key}={value}" for key, value in summary.items()))
+    return 1 if summary["errors"] else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

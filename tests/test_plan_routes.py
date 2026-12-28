@@ -5,7 +5,7 @@ from uuid import uuid4
 import pytest
 from fastapi import HTTPException
 
-from training_plan import db, plan_store
+from training_plan import db, plan_store, programs
 from training_plan.api import routes_plan, schemas
 
 SESSION = {"date": "2026-10-01", "sport": "running", "title": "Corsa", "description": None, "steps": []}
@@ -17,22 +17,22 @@ def store(monkeypatch):
     plan = db.UserPlan(yaml_text="", sessions=[], filename=None, imported_at="now", goal=None)
 
     monkeypatch.setattr(db, "ensure_plan", lambda user_id: None)
-    monkeypatch.setattr(db, "get_plan", lambda user_id: plan)
+    monkeypatch.setattr(db, "get_plan", lambda user_id, plan_id=None: plan)
     monkeypatch.setattr(db, "save_plan", lambda **kw: calls["saved"].append(kw) or plan)
-    monkeypatch.setattr(plan_store, "list_sessions", lambda user_id: [])
+    monkeypatch.setattr(plan_store, "list_sessions", lambda user_id, **k: [])
 
-    def create(user_id, session, *, origin):
-        calls["create"].append((session, origin))
-        return {**session, "id": str(uuid4()), "origin": origin, "locked": origin == "manual"}
+    def create(user_id, session):
+        calls["create"].append((user_id, session))
+        return {**session, "id": str(uuid4()), "origin": "manual", "locked": True}
 
-    def update(user_id, session_id, changes, *, by_user):
-        calls["update"].append((session_id, changes, by_user))
+    def update(user_id, session_id, changes):
+        calls["update"].append((user_id, session_id, changes))
         if session_id == "00000000-0000-0000-0000-000000000000":
             raise plan_store.SessionNotFound(session_id)
         return {**SESSION, **changes, "id": session_id, "origin": "import", "locked": changes.get("locked", True)}
 
-    monkeypatch.setattr(plan_store, "create_session", create)
-    monkeypatch.setattr(plan_store, "update_session", update)
+    monkeypatch.setattr(programs, "create_session", create)
+    monkeypatch.setattr(programs, "update_session", update)
     monkeypatch.setattr(plan_store, "import_sessions", lambda user_id, sessions: calls["import"].append(sessions))
     return calls
 
@@ -40,21 +40,21 @@ def store(monkeypatch):
 @pytest.mark.anyio
 async def test_a_session_created_in_the_app_is_manual_and_locked(store):
     out = await routes_plan.create_session(schemas.TrainingSessionIn.model_validate(SESSION), user_id="u")
-    assert (out.origin, out.locked) == ("manual", True)
-    assert out.id
+    assert (out["origin"], out["locked"]) == ("manual", True)
+    assert out["id"]
 
 
 @pytest.mark.anyio
 async def test_a_patch_is_a_user_write_with_only_the_fields_sent(store):
     session_id = uuid4()
     await routes_plan.update_session(session_id, schemas.SessionPatch(date="2026-10-03"), user_id="u")
-    assert store["update"] == [(str(session_id), {"date": "2026-10-03"}, True)]
+    assert store["update"] == [("u", str(session_id), {"date": "2026-10-03"})]
 
 
 @pytest.mark.anyio
 async def test_unlocking_is_a_patch_with_only_locked_false(store):
     out = await routes_plan.update_session(uuid4(), schemas.SessionPatch(locked=False), user_id="u")
-    assert out.locked is False
+    assert out["locked"] is False
 
 
 @pytest.mark.anyio
@@ -91,7 +91,7 @@ async def test_a_legacy_full_plan_write_does_not_touch_the_sessions(store):
 async def test_the_export_is_yaml_the_importer_reads(store, monkeypatch, tmp_path):
     from training_plan.parser import parse_plan_document
 
-    monkeypatch.setattr(plan_store, "list_sessions", lambda user_id: [{**SESSION, "id": str(uuid4()), "origin": "manual", "locked": True}])
+    monkeypatch.setattr(plan_store, "list_sessions", lambda user_id, plan_id=None: [{**SESSION, "id": str(uuid4()), "origin": "manual", "locked": True}])
     response = await routes_plan.export_plan(user_id="u")
     path = tmp_path / "p.yaml"
     path.write_bytes(response.body)
@@ -119,7 +119,7 @@ async def test_validate_checks_the_stored_plans_next_weeks(store, monkeypatch):
         {**hard, "id": str(uuid4()), "date": (today + timedelta(days=2)).isoformat()},
         {**hard, "id": str(uuid4()), "date": (today + timedelta(days=60)).isoformat()},  # outside the window
     ]
-    monkeypatch.setattr(plan_store, "list_sessions", lambda user_id: stored)
+    monkeypatch.setattr(plan_store, "list_sessions", lambda user_id, **k: stored)
     monkeypatch.setattr(routes_plan, "_zones", lambda user_id: None)
     monkeypatch.setattr(
         plan_rules,
@@ -168,7 +168,7 @@ async def test_move_check_returns_warnings_and_the_adapted_session(monkeypatch):
     today = date.today()
     a, b = str(uuid4()), str(uuid4())
     stored = [intervals(a, today + timedelta(days=1)), intervals(b, today + timedelta(days=3))]
-    monkeypatch.setattr(plan_store, "list_sessions", lambda user_id: stored)
+    monkeypatch.setattr(plan_store, "list_sessions", lambda user_id, **k: stored)
     monkeypatch.setattr(
         plan_rules, "gather_context", lambda user_id, today, threshold_available: (plan_rules.RuleContext(1, 150.0, 90.0, today), [])
     )
@@ -182,3 +182,40 @@ async def test_move_check_returns_warnings_and_the_adapted_session(monkeypatch):
     assert [w.key for w in out.warnings] == ["hard_in_a_row"]
     assert out.warnings[0].fingerprint
     assert out.adapted is not None and out.adapted.date == today + timedelta(days=2)
+
+
+@pytest.mark.anyio
+async def test_sync_discards_client_workouts(monkeypatch):
+    started = []
+    monkeypatch.setattr(routes_plan.job_store, "start", lambda user_id: started.append(user_id) or "job")
+    payload = schemas.StartSyncRequest.model_validate({
+        "to_create": ["garbage"], "changed": [{"workout_id": 123}],
+    })
+    out = await routes_plan.start_sync(payload, user_id="u")
+    assert out.job_id == "job" and started == ["u"]
+
+
+@pytest.mark.anyio
+async def test_explicit_foreign_plan_is_404_for_read_and_export(monkeypatch):
+    monkeypatch.setattr(db, "get_plan", lambda user_id, plan_id=None: None)
+    for endpoint in (routes_plan.get_plan, routes_plan.export_plan):
+        response = await endpoint(plan_id="foreign", user_id="u")
+        assert response.status_code == 404
+
+
+def test_plan_http_projects_mcp_origin_and_uses_local_session_models(monkeypatch):
+    from fastapi import FastAPI
+    from fastapi.testclient import TestClient
+
+    app = FastAPI()
+    app.include_router(routes_plan.router)
+    app.dependency_overrides[routes_plan.current_user_id] = lambda: "u"
+    plan = db.UserPlan(yaml_text="", sessions=[], filename=None, imported_at="now", id="p")
+    monkeypatch.setattr(db, "get_plan", lambda user_id, plan_id=None: plan)
+    monkeypatch.setattr(plan_store, "list_sessions", lambda *a, **k: [{**SESSION, "origin": "mcp", "plan_id": "p"}])
+    response = TestClient(app).get("/plan?plan_id=p")
+    assert response.status_code == 200 and response.json()["plan"]["sessions"][0]["origin"] == "mcp"
+    invalid = {**SESSION, "steps": [{"reps": 2, "steps": [{"reps": 2, "steps": []}],
+                                     "type": "interval", "duration_type": "time", "duration_value": 1}]}
+    response = TestClient(app).post("/plan/sessions", json=invalid)
+    assert response.status_code == 422

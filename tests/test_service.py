@@ -40,7 +40,7 @@ class FakeGarminSync:
         self.calls.append(("sync_all", sessions))
         return [SyncResult(session=s, success=True) for s in sessions]
 
-    def replace_all(self, changes):
+    def replace_all(self, changes, *, confirm_external_ids=None):
         self.calls.append(("replace_all", changes))
         return [SyncResult(session=c.session, success=True) for c in changes]
 
@@ -52,7 +52,7 @@ class FakeGarminSync:
         self.calls.append(("select_workouts", sport, title_match))
         return workouts
 
-    def delete_all(self, workouts):
+    def delete_all(self, workouts, *, confirm_external_ids=None):
         self.calls.append(("delete_all", workouts))
         return [DeleteResult(workout=w, success=True) for w in workouts]
 

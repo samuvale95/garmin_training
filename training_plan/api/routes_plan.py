@@ -7,25 +7,25 @@ shapes the result back to JSON.
 
 from __future__ import annotations
 
-import hashlib
 import logging
-import tempfile
 from datetime import date, timedelta
-from pathlib import Path
+from typing import Literal
 from uuid import UUID
 
 from fastapi import APIRouter, BackgroundTasks, Depends, File, Form, HTTPException, Response, UploadFile
 from fastapi.responses import JSONResponse
 from fastapi.concurrency import run_in_threadpool
+from pydantic import model_validator
 
-from .. import checkin, db, history, levels, move_check, plan_adaptation, plan_generator, plan_rules, plan_store, race_prediction, readiness, service, session_variant
+from .. import checkin, db, history, levels, move_check, plan_adaptation, plan_generator, plan_rules, plan_skeleton, plan_store, planning_basis, race_prediction, readiness, renewal, service, session_variant
 from .. import credits, goal_fit, llm, programs
-from ..parser import parse_plan_document, serialize_plan
+from ..garmin_sync import GarminRateLimitError, GarminSyncError
+from ..parser import MAX_YAML_BYTES, TrainingPlanTooLarge, TrainingPlanValidationError, parse_plan_text, serialize_plan
 from . import garmin_session, schemas
 from .auth import current_user_email, current_user_id
-from .cache import TTL_GOAL_FIT_NARRATIVE, TTL_PLAN_DIFF, cache, invalidate_calendar
+from .cache import TTL_GOAL_FIT_NARRATIVE, cache
 from .routes_coach import _zones, coach_state
-from .jobs import job_store
+from .jobs import SyncUnavailable, job_store, require_connection
 from .routes_account import quota_response
 
 logger = logging.getLogger(__name__)
@@ -33,18 +33,66 @@ logger = logging.getLogger(__name__)
 router = APIRouter()
 
 
-@router.get("/plan", response_model=schemas.PlanResponse)
+class SessionIn(schemas.TrainingSessionIn):
+    @model_validator(mode="before")
+    @classmethod
+    def validate_shape(cls, raw):
+        try:
+            programs.validate_session_shape(raw)
+        except programs.PlanningError as exc:
+            raise ValueError(str(exc)) from exc
+        return raw
+
+
+class SessionPatch(schemas.SessionPatch):
+    @model_validator(mode="before")
+    @classmethod
+    def validate_shape(cls, raw):
+        return SessionIn.validate_shape(raw)
+
+
+class SessionOut(schemas.TrainingSessionOut):
+    origin: Literal["import", "mcp", "manual", "ai"] | None = None
+
+
+class PlanOut(schemas.PlanOut):
+    sessions: list[SessionOut]
+
+    @classmethod
+    def from_model(cls, plan, sessions):
+        base = super().from_model(plan, [])
+        return base.model_copy(update={"sessions": [SessionOut.model_validate(s) for s in sessions]})
+
+
+class PlanResponse(schemas.PlanResponse):
+    plan: PlanOut | None = None
+
+
+def _planning_error(exc):
+    return _error(exc.status, "validation_failed", str(exc),
+                  [d.get("message", str(d)) if isinstance(d, dict) else str(d) for d in exc.details or []])
+
+
+def _sync_error(exc):
+    body = schemas.ErrorResponse(category=exc.category, message=str(exc),
+                                 retry_after_seconds=exc.retry_after_seconds)
+    return JSONResponse(status_code=exc.status, content=body.model_dump())
+
+
+@router.get("/plan", response_model=PlanResponse)
 async def get_plan(
     plan_id: str | None = None,
     only_active: bool = False,
     user_id: str = Depends(current_user_id),
-) -> schemas.PlanResponse:
-    def read() -> schemas.PlanResponse:
+) -> PlanResponse:
+    def read() -> PlanResponse:
         plan = db.get_plan(user_id, plan_id=plan_id)
         if plan is None:
-            return schemas.PlanResponse(plan=None)
-        sessions = plan_store.list_sessions(user_id, plan_id=plan.id if plan_id else None, only_active=only_active)
-        return schemas.PlanResponse(plan=schemas.PlanOut.from_model(plan, sessions))
+            if plan_id is not None:
+                return _error(404, "not_found", "Programma non trovato")
+            return PlanResponse(plan=None)
+        sessions = plan_store.list_sessions(user_id, plan_id=plan_id, only_active=only_active)
+        return PlanResponse(plan=PlanOut.from_model(plan, sessions))
 
     return await run_in_threadpool(read)
 
@@ -57,7 +105,7 @@ async def list_user_plans(user_id: str = Depends(current_user_id)) -> schemas.Pl
         summaries = []
         for p in plans:
             count = sum(1 for s in all_sessions if s.get("plan_id", "default") == p.id)
-            goal = schemas.RaceGoalIn.model_validate(p.goal).to_model() if p.goal else None
+            goal = schemas.stored_goal(p.goal)
             summaries.append(
                 schemas.PlanSummaryOut(
                     id=p.id,
@@ -69,19 +117,23 @@ async def list_user_plans(user_id: str = Depends(current_user_id)) -> schemas.Pl
                     imported_at=p.imported_at,
                 )
             )
+        states = _renewal_states(user_id)
+        for summary in summaries:
+            if summary.id in states:
+                summary.renewal = schemas.RenewalOut(**states[summary.id])
         active_ids = [p.id for p in plans if p.is_active]
         return schemas.PlanListResponse(plans=summaries, active_plan_ids=active_ids)
 
     return await run_in_threadpool(read)
 
 
-@router.post("/plan/{plan_id}/toggle-active", response_model=schemas.PlanResponse)
+@router.post("/plan/{plan_id}/toggle-active", response_model=PlanResponse)
 async def toggle_plan_active(
     plan_id: str,
     payload: schemas.PlanToggleActiveRequest,
     user_id: str = Depends(current_user_id),
-) -> schemas.PlanResponse:
-    def run() -> schemas.PlanResponse:
+) -> PlanResponse:
+    def run() -> PlanResponse:
         try:
             programs.toggle_program(user_id,plan_id,payload.is_active,payload.validation_token,payload.acknowledge_insufficient_data)
         except programs.PlanningError as exc:
@@ -90,28 +142,29 @@ async def toggle_plan_active(
         if not plan:
             raise HTTPException(status_code=404, detail=f"Piano {plan_id} non trovato")
         sessions = plan_store.list_sessions(user_id, plan_id=plan_id)
-        return schemas.PlanResponse(plan=schemas.PlanOut.from_model(plan, sessions))
+        return PlanResponse(plan=PlanOut.from_model(plan, sessions))
 
     return await run_in_threadpool(run)
 
 
 @router.put("/plan", response_model=schemas.PlanOut)
-async def save_plan(payload: schemas.PlanIn, user_id: str = Depends(current_user_id)) -> schemas.PlanOut:
+async def save_plan(payload: dict | None = None, user_id: str = Depends(current_user_id)) -> schemas.PlanOut:
     """Old whole-plan writes are not safe with reviewable independent programs."""
     return _error(409,"validation_failed","Salvataggio precedente non supportato: usa Piano → Programmi per rivedere le modifiche e Piano → Obiettivi per il risultato desiderato.")
 
 
 @router.delete("/plan", response_model=schemas.DeletePlanResponse)
 async def delete_plan(user_id: str = Depends(current_user_id)) -> schemas.DeletePlanResponse:
-    await run_in_threadpool(db.delete_plan, user_id)
-    invalidate_calendar(user_id)
+    await run_in_threadpool(programs.delete_program, user_id)
     return schemas.DeletePlanResponse(ok=True)
 
 
 @router.delete("/plan/{plan_id}", response_model=schemas.DeletePlanResponse)
 async def delete_plan_by_id(plan_id: str, user_id: str = Depends(current_user_id)) -> schemas.DeletePlanResponse:
-    await run_in_threadpool(db.delete_plan, user_id, plan_id=plan_id)
-    invalidate_calendar(user_id)
+    try:
+        await run_in_threadpool(programs.delete_program, user_id, plan_id)
+    except programs.PlanningError as exc:
+        return _planning_error(exc)
     return schemas.DeletePlanResponse(ok=True)
 
 
@@ -125,77 +178,66 @@ def _not_found(session_id: str) -> HTTPException:
     return HTTPException(status_code=404, detail=f"Seduta {session_id} non trovata")
 
 
-@router.post("/plan/sessions", response_model=schemas.TrainingSessionOut)
-async def create_session(
-    payload: schemas.TrainingSessionIn,
-    background_tasks: BackgroundTasks = BackgroundTasks(),
-    user_id: str = Depends(current_user_id),
-) -> schemas.TrainingSessionOut:
-    def write() -> schemas.TrainingSessionOut:
-        db.ensure_plan(user_id)
-        created = plan_store.create_session(user_id, payload.model_dump(mode="json"), origin="manual")
-        return schemas.TrainingSessionOut.model_validate(created)
-
-    result = await run_in_threadpool(write)
-
-    return result
+@router.post("/plan/sessions", response_model=SessionOut)
+async def create_session(payload: SessionIn, user_id: str = Depends(current_user_id)):
+    try:
+        return await run_in_threadpool(programs.create_session, user_id, payload.model_dump(mode="json"))
+    except programs.PlanningError as exc:
+        return _planning_error(exc)
 
 
-@router.patch("/plan/sessions/{session_id}", response_model=schemas.TrainingSessionOut)
-async def update_session(
-    session_id: UUID,
-    payload: schemas.SessionPatch,
-    background_tasks: BackgroundTasks = BackgroundTasks(),
-    user_id: str = Depends(current_user_id),
-) -> schemas.TrainingSessionOut:
-    def write() -> schemas.TrainingSessionOut:
-        try:
-            updated = plan_store.update_session(user_id, str(session_id), payload.changes(), by_user=True)
-        except plan_store.SessionNotFound:
-            raise _not_found(str(session_id))
-        return schemas.TrainingSessionOut.model_validate(updated)
-
-    result = await run_in_threadpool(write)
-
-    return result
+@router.patch("/plan/sessions/{session_id}", response_model=SessionOut)
+async def update_session(session_id: UUID, payload: SessionPatch, user_id: str = Depends(current_user_id)):
+    try:
+        return await run_in_threadpool(programs.update_session, user_id, str(session_id), payload.changes())
+    except plan_store.SessionNotFound:
+        raise _not_found(str(session_id))
+    except programs.PlanningError as exc:
+        return _planning_error(exc)
 
 
-@router.post("/plan/sessions/{session_id}/toggle-short", response_model=schemas.TrainingSessionOut)
-async def toggle_session_short_variant(
-    session_id: UUID,
-    background_tasks: BackgroundTasks = BackgroundTasks(),
-    user_id: str = Depends(current_user_id),
-) -> schemas.TrainingSessionOut:
-    def write() -> schemas.TrainingSessionOut:
-        try:
-            updated = plan_store.toggle_short_variant(user_id, str(session_id))
-        except plan_store.SessionNotFound:
-            raise _not_found(str(session_id))
-        return schemas.TrainingSessionOut.model_validate(updated)
-
-    result = await run_in_threadpool(write)
-
-    return result
+@router.post("/plan/sessions/{session_id}/toggle-short", response_model=SessionOut)
+async def toggle_session_short_variant(session_id: UUID, user_id: str = Depends(current_user_id)):
+    try:
+        return await run_in_threadpool(programs.toggle_short_variant, user_id, str(session_id))
+    except plan_store.SessionNotFound:
+        raise _not_found(str(session_id))
+    except programs.PlanningError as exc:
+        return _planning_error(exc)
 
 
-@router.delete("/plan/sessions/{session_id}", response_model=schemas.DeletePlanResponse)
-async def delete_session(
-    session_id: UUID,
-    background_tasks: BackgroundTasks = BackgroundTasks(),
-    user_id: str = Depends(current_user_id),
-) -> schemas.DeletePlanResponse:
-    def write() -> None:
-        try:
-            plan_store.delete_session(user_id, str(session_id), by_user=True)
-        except plan_store.SessionNotFound:
-            raise _not_found(str(session_id))
+class DeleteSessionResponse(schemas.DeletePlanResponse):
+    warning: str | None = None
 
-    await run_in_threadpool(write)
 
-    return schemas.DeletePlanResponse(ok=True)
+@router.delete("/plan/sessions/{session_id}", response_model=DeleteSessionResponse, response_model_exclude_none=True)
+async def delete_session(session_id: UUID, user_id: str = Depends(current_user_id)):
+    from ..garmin_push import removal_verified
+
+    def remove():
+        verified = removal_verified(user_id, str(session_id), garmin_session.run)
+        programs.delete_session(user_id, str(session_id))
+        return verified
+
+    try:
+        verified = await run_in_threadpool(remove)
+    except plan_store.SessionNotFound:
+        raise _not_found(str(session_id))
+    warning = None if verified else "Seduta eliminata in Passo. Controlla se il workout è ancora su Garmin."
+    return DeleteSessionResponse(ok=True, warning=warning)
 
 
 # ---- limits -------------------------------------------------------------------------------------
+
+
+def _followed_sessions(user_id: str, target_id: str | None = None) -> list[dict]:
+    """What the athlete is actually training: the sessions of the programs that are on. A
+    switched-off program must not warn about, or shape, anything -- except that the
+    session being looked at is found wherever it is."""
+    followed = plan_store.list_sessions(user_id, only_active=True)
+    if target_id is not None and all(s["id"] != target_id for s in followed):
+        followed = [*followed, *(s for s in plan_store.list_sessions(user_id) if s["id"] == target_id)]
+    return followed
 
 # How far ahead "the stored plan" reaches when no sessions are sent: the AI plan's detailed
 # window (2-3 weeks, see the brainstorming §0.4).
@@ -221,7 +263,7 @@ async def validate_plan(
             ids = [str(s.id) if s.id else None for s in payload.sessions]
             window = (min(s.date for s in sessions), max(s.date for s in sessions))
         else:
-            stored = [s for s in plan_store.list_sessions(user_id) if today.isoformat() <= s["date"] <= end.isoformat()]
+            stored = [s for s in _followed_sessions(user_id) if today.isoformat() <= s["date"] <= end.isoformat()]
             sessions = [schemas.TrainingSessionIn.model_validate(s).to_model() for s in stored]
             ids = [s["id"] for s in stored]
             window = (today, end)
@@ -258,7 +300,7 @@ async def check_move(payload: schemas.MoveCheckRequest, user_id: str = Depends(c
         result = move_check.check_move(
             session_id=str(payload.session_id),
             new_date=payload.date,
-            stored=plan_store.list_sessions(user_id),
+            stored=_followed_sessions(user_id, str(payload.session_id)),
             days=days,
             checkins=checkin.get_range(user_id, payload.date - timedelta(days=move_check.PAIN_DAYS), payload.date),
             context=context,
@@ -298,7 +340,7 @@ async def check_session_schedule(
         warnings = move_check.check_candidate_session(
             candidate=candidate,
             session_id=str(payload.session_id) if payload.session_id else None,
-            stored=plan_store.list_sessions(user_id),
+            stored=_followed_sessions(user_id),
             days=days,
             checkins=checkin.get_range(user_id, payload.date - timedelta(days=move_check.PAIN_DAYS), payload.date),
             context=context,
@@ -367,8 +409,8 @@ async def create_session_variant(
 
     def run() -> schemas.SessionVariantResponse:
         today = date.today()
-        stored = plan_store.list_sessions(user_id)
         sid = str(payload.session_id) if payload.session_id else None
+        stored = _followed_sessions(user_id, sid)
         raw_session = next((s for s in stored if s["id"] == sid), None) if sid else None
         if sid and raw_session is None and payload.session is None:
             raise _not_found(sid)
@@ -397,7 +439,7 @@ async def create_session_variant(
         plan_id = raw_session.get("plan_id") if raw_session else None
         plan = (db.get_plan(user_id, plan_id=plan_id) if plan_id else None) or db.get_plan(user_id)
         raw_goal = plan.goal if plan and plan.goal else db.get_standalone_goal(user_id)
-        goal = schemas.RaceGoalIn.model_validate(raw_goal).to_model() if raw_goal else None
+        goal = schemas.stored_goal(raw_goal)
 
         recent_checkins = checkin.get_range(
             user_id, target.date - timedelta(days=move_check.PAIN_DAYS), max(today, target.date)
@@ -449,7 +491,9 @@ def _readiness_state(user_id: str, today: date) -> str | None:
     from .routes_body import _body_snapshot, _reported_signals
 
     try:
-        session = next((s for s in plan_store.list_sessions(user_id) if s["date"] == today.isoformat()), None)
+        session = next(
+            (s for s in plan_store.list_sessions(user_id, only_active=True) if s["date"] == today.isoformat()), None
+        )
         verdict = readiness.assess_day(
             _body_snapshot(user_id),
             plan_generator.session_from_dict(session) if session else None,
@@ -461,8 +505,13 @@ def _readiness_state(user_id: str, today: date) -> str | None:
         return None
 
 
-def _adaptation_response(row: dict | None) -> schemas.AdaptationResponse:
-    return schemas.AdaptationResponse(adaptation=schemas.AdaptationOut.from_row(row) if row else None)
+def _adaptation_response(row: dict | None, notice: str | None = None) -> schemas.AdaptationResponse:
+    return schemas.AdaptationResponse(adaptation=schemas.AdaptationOut.from_row(row) if row else None, notice=notice)
+
+
+def _renewal_notice(user_id: str) -> str | None:
+    states = _renewal_states(user_id)
+    return " ".join(s["message"] for s in states.values() if s["message"]) or None
 
 
 @router.post("/plan/adaptation/check", response_model=schemas.AdaptationResponse)
@@ -473,13 +522,23 @@ async def check_adaptation(user_id: str = Depends(current_user_id)) -> schemas.A
 
     def run() -> schemas.AdaptationResponse | JSONResponse:
         today = date.today()
+        try:
+            # Opening the app is one of the two moments the next weeks are written.
+            renewed = renewal.renew_user(user_id)
+        except Exception:
+            logger.warning("Rinnovo non riuscito all'apertura", exc_info=True)
+            renewed = []
         zones = _zones(user_id)
         context, days = plan_rules.gather_context(user_id, today, threshold_available=zones is not None)
         stored_mode = history.load_profile(user_id)["adaptation_mode"]
         mode = stored_mode or levels.default_adaptation_mode(context.effective_level)
 
-        def replan():
+        def replan(plan_id: str):
             state = coach_state(user_id)
+            constraints = programs.get_constraints(user_id)
+            # A program the AI carries on is rewritten from what its renewal reads; an
+            # imported one is adapted as before.
+            basis = planning_basis.load(user_id, today) if renewal.get(user_id, plan_id) else None
             return plan_generator.generate(
                 user_id,
                 today,
@@ -487,6 +546,16 @@ async def check_adaptation(user_id: str = Depends(current_user_id)) -> schemas.A
                 threshold_available=zones is not None,
                 write=False,
                 hold_lock=False,
+                plan_id=plan_id,
+                constraints=constraints,
+                basis=basis,
+                horizon_weeks=renewal.FITNESS_HORIZON_WEEKS,
+                end_limit=renewal.covered_until(user_id, plan_id),
+                # The sessions the replan leaves where they are still fill their days.
+                busy_sessions=[
+                    s for s in plan_store.list_sessions(user_id, plan_id=plan_id)
+                    if not s["locked"] and s["sport"] not in plan_adaptation.REPLANNED_SPORTS
+                ],
             )
 
         try:
@@ -505,7 +574,10 @@ async def check_adaptation(user_id: str = Depends(current_user_id)) -> schemas.A
             return _error(409, "validation_failed", "Sto già lavorando sul piano: riprova fra poco.")
         except plan_generator.GenerationFailed as exc:
             return _error(422, "validation_failed", "Non riesco ad adattare il piano dentro i limiti.", exc.errors)
-        return _adaptation_response(row)
+        # What the renewal wrote or asks must reach the screen too, or it keeps the old plan.
+        if row is None and any(outcome.kind in ("applied", "proposed", "waiting") for outcome in renewed):
+            row = plan_adaptation.current(user_id, today)
+        return _adaptation_response(row, _renewal_notice(user_id))
 
     return await run_in_threadpool(run)
 
@@ -513,7 +585,7 @@ async def check_adaptation(user_id: str = Depends(current_user_id)) -> schemas.A
 @router.get("/plan/adaptation", response_model=schemas.AdaptationResponse)
 async def get_adaptation(user_id: str = Depends(current_user_id)) -> schemas.AdaptationResponse:
     row = await run_in_threadpool(plan_adaptation.current, user_id, date.today())
-    return _adaptation_response(row)
+    return _adaptation_response(row, await run_in_threadpool(_renewal_notice, user_id))
 
 
 @router.post("/plan/adaptation/{adaptation_id}/{action}", response_model=schemas.AdaptationResponse)
@@ -562,7 +634,7 @@ def _error(status: int, category: str, message: str, details: list[str] | None =
 
 @router.post("/plan/generate", response_model=schemas.GeneratePlanResponse)
 async def generate_plan(
-    payload: schemas.GeneratePlanRequest | None = None, user_id: str = Depends(current_user_id)
+    payload: dict | None = None, user_id: str = Depends(current_user_id)
 ) -> schemas.GeneratePlanResponse | JSONResponse:
     """Write the next weeks: the model composes inside the code's limits, the code checks,
     and sessions edited by hand stay (see `plan_generator.py`). Blocks until done --
@@ -578,7 +650,39 @@ async def get_skeleton(plan_id: str = "default", user_id: str = Depends(current_
     stored = await run_in_threadpool(db.get_skeleton, user_id, **skel_kw)
     if not stored:
         return schemas.SkeletonResponse(weeks=None)
-    return schemas.SkeletonResponse(weeks=[schemas.SkeletonWeekOut(**week) for week in stored["weeks"]])
+    state = (await run_in_threadpool(_renewal_states, user_id)).get(plan_id)
+    race = plan_generator.goal_from_dict((stored.get("inputs") or {}).get("goal"))
+    return schemas.SkeletonResponse(
+        weeks=[schemas.SkeletonWeekOut(**week, phase_label=plan_skeleton.PHASE_LABELS.get(week["phase"]))
+               for week in stored["weeks"]],
+        race_date=race.race_date if race else None,
+        detailed_until=state["detailed_until"] if state else None,
+        renewal=schemas.RenewalOut(**state) if state else None,
+    )
+
+
+@router.post("/plan/path-preview", response_model=schemas.PathPreviewResponse)
+async def preview_path(payload: schemas.PathPreviewRequest, user_id: str = Depends(current_user_id)
+                       ) -> schemas.PathPreviewResponse | JSONResponse:
+    """The path and first week a program would have, from the rules alone: nothing is
+    written and no credit is used."""
+
+    def run() -> schemas.PathPreviewResponse | JSONResponse:
+        try:
+            return schemas.PathPreviewResponse(**renewal.preview(user_id, payload.model_dump()))
+        except programs.PlanningError as exc:
+            return _error(422, "validation_failed", str(exc))
+
+    return await run_in_threadpool(run)
+
+
+def _renewal_states(user_id: str) -> dict[str, dict]:
+    """Never a reason to fail the screen that only reads the plan."""
+    try:
+        return renewal.status(user_id)
+    except Exception:
+        logger.warning("Stato del rinnovo non leggibile", exc_info=True)
+        return {}
 
 
 @router.get("/plan/export")
@@ -591,35 +695,28 @@ async def export_plan(
     or pure structural YAML."""
 
     def build() -> str:
+        plan = db.get_plan(user_id, plan_id=plan_id)
+        if plan is None and plan_id is not None:
+            raise programs.PlanningError("Programma non trovato", 404)
         if enriched:
             from ..plan_export import build_enriched_plan_dict, serialize_enriched_plan_yaml
 
-            data = build_enriched_plan_dict(user_id, plan_id=plan_id)
-            return serialize_enriched_plan_yaml(data)
-        else:
-            import inspect
+            return serialize_enriched_plan_yaml(build_enriched_plan_dict(user_id, plan_id=plan_id))
+        stored = plan_store.list_sessions(user_id, plan_id=plan_id)
+        sessions = [schemas.TrainingSessionIn.model_validate(s).to_model() for s in stored]
+        goal = schemas.stored_goal(plan.goal) if plan else None
+        # A comment, so that re-importing the file does not carry the notice into the plan.
+        notice = "".join(f"# {s['date']}: fasi non leggibili, non incluse (gli originali sono nell'esportazione account).\n"
+                         for s in stored if s.get("warning"))
+        return notice + serialize_plan(sessions, goal)
 
-            sig_get = inspect.signature(db.get_plan)
-            plan = (
-                db.get_plan(user_id, plan_id=plan_id)
-                if "plan_id" in sig_get.parameters and plan_id
-                else db.get_plan(user_id)
-            )
-
-            sig_list = inspect.signature(plan_store.list_sessions)
-            sessions_raw = (
-                plan_store.list_sessions(user_id, plan_id=plan_id)
-                if "plan_id" in sig_list.parameters and plan_id
-                else plan_store.list_sessions(user_id)
-            )
-            sessions = [
-                schemas.TrainingSessionIn.model_validate(s).to_model()
-                for s in sessions_raw
-            ]
-            goal = schemas.RaceGoalIn.model_validate(plan.goal).to_model() if plan and plan.goal else None
-            return serialize_plan(sessions, goal)
-
-    text = await run_in_threadpool(build)
+    try:
+        text = await run_in_threadpool(build)
+    except programs.PlanningError as exc:
+        return _planning_error(exc)
+    except Exception:
+        logger.exception("Esportazione piano fallita")
+        return _error(503, "integration_unavailable", "Esportazione piano non disponibile")
     filename = "piano-passo-arricchito.yaml" if enriched else "piano-passo.yaml"
     return Response(
         content=text,
@@ -635,10 +732,8 @@ async def get_goal(user_id: str = Depends(current_user_id)) -> schemas.GoalRespo
     by `/plan`, not here) takes over; `save_plan` adopts whatever is stored here into
     that first plan, so this is never the answer for a user who has one."""
     raw = await run_in_threadpool(db.get_standalone_goal, user_id)
-    if not raw:
-        return schemas.GoalResponse(goal=None)
-    goal = schemas.RaceGoalIn.model_validate(raw).to_model()
-    return schemas.GoalResponse(goal=schemas.RaceGoalOut.from_model(goal))
+    goal = schemas.stored_goal(raw)
+    return schemas.GoalResponse(goal=schemas.RaceGoalOut.from_model(goal) if goal else None)
 
 
 @router.put("/goal", response_model=schemas.GoalResponse)
@@ -647,24 +742,27 @@ async def set_goal(payload: schemas.SetGoalRequest, user_id: str = Depends(curre
 
 
 @router.post("/plan/parse", response_model=schemas.ParsePlanResponse)
-async def parse_plan(
-    file: UploadFile | None = File(None), yaml_text: str | None = Form(None)
-) -> schemas.ParsePlanResponse:
-    if file is not None:
-        content = (await file.read()).decode("utf-8")
-    elif yaml_text is not None:
-        content = yaml_text
-    else:
-        raise HTTPException(status_code=400, detail="Provide either 'file' or 'yaml_text'")
-
-    with tempfile.NamedTemporaryFile(mode="w", suffix=".yaml", delete=False) as tmp:
-        tmp.write(content)
-        tmp_path = tmp.name
+async def parse_plan(file: UploadFile | None = File(None), yaml_text: str | None = Form(None),
+                     user_id: str = Depends(current_user_id)) -> schemas.ParsePlanResponse:
     try:
-        # TrainingPlanValidationError propagates to the app-level exception handler.
-        parsed = await run_in_threadpool(parse_plan_document, tmp_path)
-    finally:
-        Path(tmp_path).unlink(missing_ok=True)
+        if file is not None:
+            data = await file.read(MAX_YAML_BYTES + 1)
+            if len(data) > MAX_YAML_BYTES:
+                raise TrainingPlanTooLarge(["File troppo grande (massimo 2 MB)"])
+            yaml_text = data.decode("utf-8")
+        if yaml_text is None:
+            raise TrainingPlanValidationError(["Invia un file o testo YAML"])
+        parsed = await run_in_threadpool(parse_plan_text, yaml_text)
+        await run_in_threadpool(programs.validate_sessions,
+                                [plan_generator.session_to_dict(session) for session in parsed.sessions])
+    except UnicodeError:
+        return _error(422, "validation_failed", "Il file deve essere codificato in UTF-8")
+    except TrainingPlanTooLarge as exc:
+        return _error(413, "validation_failed", exc.errors[0])
+    except TrainingPlanValidationError as exc:
+        return _error(422, "validation_failed", "Controlla il file YAML", exc.errors)
+    except programs.PlanningError as exc:
+        return _planning_error(exc)
 
     return schemas.ParsePlanResponse(
         sessions=[schemas.TrainingSessionOut.from_model(s) for s in parsed.sessions],
@@ -806,39 +904,40 @@ async def plan_goal_prediction_narrative(
 
 
 @router.post("/plan/diff", response_model=schemas.DiffResponse)
-async def diff_plan(
-    payload: schemas.DiffRequest, refresh: bool = False, user_id: str = Depends(current_user_id)
-) -> schemas.DiffResponse:
-    sessions = [s.to_model() for s in payload.sessions]
-    # Keyed by the exact plan (and by check_content, which changes the answer's depth):
-    # Oggi asks for this on every mount, and with check_content it costs one Garmin
-    # call per matched session on top of the calendar read.
-    key = hashlib.sha1(payload.model_dump_json().encode()).hexdigest()
-    diff = await run_in_threadpool(
-        lambda: cache.get_or_call(
-            "plan:diff",
-            user_id,
-            key,
-            TTL_PLAN_DIFF,
-            lambda: garmin_session.run(
-                user_id,
-                lambda sync: service.preview_plan_sync(
-                    sessions, False, payload.check_content, sync=sync
-                ).diff,
-            ),
-            refresh=refresh,
+async def diff_plan(payload: schemas.DiffRequest | None = None, refresh: bool = False,
+                    user_id: str = Depends(current_user_id)) -> schemas.DiffResponse:
+    def read():
+        require_connection(user_id)
+        checked = payload.check_content if payload else False
+        return garmin_session.run(
+            user_id, lambda sync: service.preview_database_sync(user_id, sync, check_content=checked)
         )
-    )
-    return schemas.DiffResponse.from_model(diff)
+
+    try:
+        diff = await run_in_threadpool(read)
+    except SyncUnavailable as exc:
+        return _sync_error(exc)
+    except GarminRateLimitError as exc:
+        return _sync_error(SyncUnavailable(429, "rate_limited", "Garmin ha chiesto di riprovare più tardi",
+                                           exc.retry_after_seconds))
+    except garmin_session.GarminReconnectRequired:
+        return _error(409, "auth_failed", "Ricollega Garmin nelle impostazioni")
+    except GarminSyncError:
+        return _error(503, "integration_unavailable", "Calendario Garmin non disponibile")
+    except Exception:
+        logger.exception("Anteprima Garmin fallita")
+        return _error(503, "integration_unavailable", "Calendario Garmin non disponibile")
+    result = schemas.DiffResponse.from_model(diff)
+    result.to_remove = [schemas.ScheduledWorkoutOut.from_model(workout) for workout in diff.to_remove]
+    return result
 
 
 @router.post("/plan/sync", response_model=schemas.StartSyncResponse)
-async def start_sync(
-    payload: schemas.StartSyncRequest, user_id: str = Depends(current_user_id)
-) -> schemas.StartSyncResponse:
-    to_create = [s.to_model() for s in payload.to_create]
-    changed = [c.to_model() for c in payload.changed]
-    job_id = job_store.start(user_id, to_create, changed)
+async def start_sync(payload: schemas.StartSyncRequest | None = None, user_id: str = Depends(current_user_id)):
+    try:
+        job_id = await run_in_threadpool(job_store.start, user_id)
+    except SyncUnavailable as exc:
+        return _sync_error(exc)
     return schemas.StartSyncResponse(job_id=job_id)
 
 

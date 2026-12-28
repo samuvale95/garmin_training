@@ -47,7 +47,8 @@ async def history_sync(user_id: str = Depends(current_user_id)) -> schemas.Histo
     """
 
     def claim() -> str | None:
-        if not history.claim_sync(user_id, throttle_s=backfill.SYNC_THROTTLE_S, stale_s=backfill.SYNC_STALE_S):
+        if not history.claim_sync(user_id, throttle_s=backfill.SYNC_THROTTLE_S,
+                                  stale_s=backfill.SYNC_STALE_S, other_stale_s=backfill.POLL_STALE_S):
             return None
         try:
             return backfill.sync_mode(user_id)
@@ -57,7 +58,11 @@ async def history_sync(user_id: str = Depends(current_user_id)) -> schemas.Histo
 
     mode = await run_in_threadpool(claim)
     if mode is not None:
-        threading.Thread(
-            target=_run_in_background, args=(user_id, mode), name=f"history-sync-{mode}", daemon=True
-        ).start()
+        try:
+            threading.Thread(
+                target=_run_in_background, args=(user_id, mode), name=f"history-sync-{mode}", daemon=True
+            ).start()
+        except Exception:
+            await run_in_threadpool(history.release_sync, user_id, "failed before starting")
+            raise
     return schemas.HistorySyncResponse(started=mode is not None, mode=mode)

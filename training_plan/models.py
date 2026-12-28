@@ -44,6 +44,9 @@ _GARMIN_SPORT_STEMS = (
     ("ride", "cycling"),
     ("calisthenic", "calisthenics"),
     ("street_workout", "calisthenics"),
+    ("weight", "strength_training"),
+    ("crossfit", "strength_training"),
+    ("workout", "strength_training"),
     ("strength", "strength_training"),
     ("fitness_equipment", "strength_training"),
     ("cardio", "strength_training"),
@@ -52,7 +55,7 @@ _GARMIN_SPORT_STEMS = (
 
 
 def sport_from_garmin_key(key: str | None) -> str:
-    """A Garmin sport key as one of `SUPPORTED_SPORTS` -- "other" when nothing fits.
+    """A Garmin sport key, or a sport stored by an earlier release (free text there), as one of `SUPPORTED_SPORTS` -- "other" when nothing fits.
 
     Needed wherever a workout Garmin holds becomes a `TrainingSession` this app can edit
     and write back: `SPORT_TYPE_PAYLOAD` is keyed by the file-format value, so a session
@@ -65,6 +68,15 @@ def sport_from_garmin_key(key: str | None) -> str:
         if stem in normalized:
             return sport
     return "other"
+
+
+def canonical_sports(sports: list) -> list[str]:
+    """A program's sports in the file-format values, each once."""
+    return list(dict.fromkeys(sport_from_garmin_key(str(sport)) for sport in sports))
+
+
+def sport_payload(sport: str | None) -> dict:
+    return SPORT_TYPE_PAYLOAD[sport_from_garmin_key(sport)]
 
 
 # Garmin Connect stepType payload fragments, keyed by our file-format step type.

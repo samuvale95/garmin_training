@@ -1,7 +1,7 @@
 """v2 profile area (design D9): athlete data, settings, records, year stats, account
 deletion and AI credits.
 
-No database here: the pure rules (records, streaks, settings merge, credit periods and
+No database here except for draft generation: the pure rules (records, streaks, settings merge, credit periods and
 counting) are tested directly, the SQL-backed functions through small fakes of
 `db.connect`, and the routes through the app with the auth dependency overridden. The
 same code against a real Postgres is in `test_account_profile_db.py`.
@@ -18,8 +18,9 @@ from fastapi.testclient import TestClient
 from psycopg import sql
 from pydantic import ValidationError
 
-from training_plan import account, admins, athlete, credits
-from training_plan.api import routes_account, routes_plan, routes_programs, schemas
+from tests.test_programs import local_store  # noqa: F401 - isolated PostgreSQL schema
+from training_plan import account, admins, athlete, credits, programs
+from training_plan.api import routes_account, routes_plan, schemas
 from training_plan.api.auth import current_user_email, current_user_id
 from training_plan.plan_rules import RuleContext
 
@@ -51,6 +52,9 @@ NEW_ROUTES = [
     ("put", "/profile/athlete", {}),
     ("get", "/settings", None),
     ("patch", "/settings", {}),
+    ("get", "/settings/zones", None),
+    ("patch", "/settings/zones", {}),
+    ("get", "/account/export", None),
     ("get", "/profile/records", None),
     ("get", "/profile/stats", None),
     ("get", "/credits", None),
@@ -83,6 +87,7 @@ def test_athlete_data_every_field_is_optional():
     assert schemas.AthleteDataIn().model_dump() == {
         "birth_year": None, "height_cm": None, "weight_kg": None, "sex": None,
         "experience": None, "runs_per_week": None, "injuries": [],
+        "weekly_minutes": None, "recent_distance_km": None, "recent_seconds": None, "recent_date": None,
     }
 
 
@@ -181,12 +186,16 @@ def test_settings_routes_default_then_patch(client, monkeypatch):
         return store[user_id]
 
     monkeypatch.setattr(athlete, "update_settings", update)
-    assert client.get("/settings").json() == athlete.DEFAULTS
+    expected = {key: value for key, value in athlete.DEFAULTS.items() if key != "zone_overrides"}
+    assert client.get("/settings").json() == expected
     response = client.patch("/settings", json={"theme": "grafite", "notifications": {"plan_changes": False}})
     assert response.status_code == 200
     body = response.json()
     assert body["theme"] == "grafite" and body["notifications"]["plan_changes"] is False
     assert body["notifications"]["reminder"] is True and body["units"] == "km"
+    assert client.patch("/settings", json={"display_name": "  Ada  "}).json()["display_name"] == "Ada"
+    assert client.patch("/settings", json={"units": "mi"}).json()["display_name"] == "Ada"
+    assert client.patch("/settings", json={"display_name": None}).json()["display_name"] is None
 
 
 @pytest.mark.parametrize(
@@ -199,11 +208,119 @@ def test_settings_routes_default_then_patch(client, monkeypatch):
         {"notifications": {"reminder_time": "7:30"}},
         {"notifications": {"sms": True}},
         {"user_id": "other"},
+        {"display_name": "   "},
+        {"display_name": "a" * 81},
     ],
 )
 def test_settings_patch_rejects_invalid_values(client, monkeypatch, patch):
     monkeypatch.setattr(athlete, "update_settings", lambda *a: pytest.fail("must not save"))
     assert client.patch("/settings", json=patch).status_code == 422
+
+
+@pytest.mark.parametrize("upper", [360, 540 / 1.609344])
+def test_zone_settings_keep_and_reset_each_metric(client, monkeypatch, upper):
+    settings = athlete.merge_settings(None)
+
+    def update(user_id, patch):
+        nonlocal settings
+        assert user_id == "user-a"
+        settings = athlete.merge_settings(settings, patch)
+        return settings
+
+    invalidations = []
+    coach = routes_account.routes_coach
+    monkeypatch.setattr(athlete, "get_settings", lambda user_id: settings)
+    monkeypatch.setattr(athlete, "update_settings", update)
+    monkeypatch.setattr(coach, "_automatic_zones", lambda u: coach.intensity.Zones.from_threshold(170))
+    monkeypatch.setattr(coach.history, "streams_version", lambda u: (0, None))
+    monkeypatch.setattr(coach.history, "streams_between", lambda *args: [])
+    monkeypatch.setattr(routes_account.cache, "invalidate_user", invalidations.append)
+    assert client.get("/settings/zones").json() == {
+        "hr": {"mode": "auto", "bounds": [136, 148, 160, 170]},
+        "pace": {"mode": "auto", "bounds": None},
+    }
+
+    hr, pace = [120, 140, 155, 175], [upper, 330, 300, 270]
+    client.patch("/settings/zones", json={"hr_upper_bpm": hr})
+    saved = client.patch("/settings/zones", json={"pace_upper_sec_per_km": pace})
+    assert saved.status_code == 200 and saved.json()["pace"]["bounds"] == pace
+    if isinstance(upper, float):
+        assert round(saved.json()["pace"]["bounds"][0] * 1.609344) == 540
+    assert client.get("/settings/zones").json() == {
+        "hr": {"mode": "manual", "bounds": hr}, "pace": {"mode": "manual", "bounds": pace},
+    }
+    assert client.patch("/settings/zones", json={"hr_upper_bpm": None}).json()["pace"]["bounds"] == pace
+    assert client.patch("/settings/zones", json={"pace_upper_sec_per_km": None}).json()["pace"]["mode"] == "auto"
+    assert invalidations == ["user-a"] * 4
+
+
+@pytest.mark.parametrize("upper", [360, 540 / 1.609344])
+def test_coach_recalibration_uses_manual_zones_without_provider(client, monkeypatch, upper):
+    coach = routes_account.routes_coach
+    settings = athlete.merge_settings(None, {"zone_overrides": {
+        "hr_upper_bpm": [120, 140, 155, 175], "pace_upper_sec_per_km": [upper, 330, 300, 270],
+    }})
+    monkeypatch.setattr(athlete, "get_settings", lambda user_id: settings)
+    monkeypatch.setattr(coach.history, "streams_between", lambda *args: [])
+    monkeypatch.setattr(coach, "_automatic_zones", lambda u: pytest.fail("manual HR must bypass automatic lookup"))
+    response = client.get("/coach/zones/recalibrate")
+    assert response.status_code == 200
+    assert response.json()["current_lthr"] == 175
+    assert response.json()["zones"][1]["pace_max_sec"] == upper
+    assert response.json()["zones"][4]["hr_max"] is None
+
+
+@pytest.mark.parametrize("patch", [
+    {"hr_upper_bpm": [1, 2, 3]},
+    {"hr_upper_bpm": [1, 2, 3, 251]},
+    {"hr_upper_bpm": [1, 2, 2, 250]},
+    {"hr_upper_bpm": [True, 2, 3, 250]},
+    {"pace_upper_sec_per_km": [3601, 600, 300, 200]},
+    {"pace_upper_sec_per_km": [500, 300, 350, 200]},
+    {"pace_upper_sec_per_km": [500, 300, 200, 0]},
+    {"pace_upper_sec_per_km": [500, 300, "200", 100]},
+    {"pace_upper_sec_per_km": [500, 300, 200, True]},
+])
+def test_zone_settings_reject_invalid_bounds(client, monkeypatch, patch):
+    monkeypatch.setattr(athlete, "update_settings", lambda *a: pytest.fail("must not save"))
+    assert client.patch("/settings/zones", json=patch).status_code == 422
+
+
+def test_account_export_is_downloaded_for_the_caller(client, monkeypatch):
+    def snapshot(user_id, email):
+        return {
+            "schema_version": 1, "exported_at": datetime(2026, 12, 26, tzinfo=UTC),
+            "profile": {"user_id": user_id, "email": email}, "data": {"plan_session": []},
+        }
+
+    monkeypatch.setattr(account, "export_snapshot", snapshot)
+    response = client.get("/account/export")
+    assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
+    assert response.headers["content-disposition"] == 'attachment; filename="passo-export.json"'
+    assert response.json()["profile"] == {"user_id": "user-a", "email": "a@example.com"}
+
+
+def test_account_export_sanitizes_snapshot_failure(client, monkeypatch):
+    def fail(*args):
+        raise RuntimeError("private connection details")
+
+    monkeypatch.setattr(account, "export_snapshot", fail)
+    response = client.get("/account/export")
+    assert response.status_code == 503
+    assert "private connection details" not in response.text
+
+
+def test_account_export_omits_structured_secrets_and_keeps_user_text():
+    assert account._export_value({
+        "nested": [{"AccessToken": "s1", "request_fingerprint": "s2", "state": "s3", "minutes": 2}],
+        "original_yaml": "sport: running\naccess_token: hidden",
+        "path": "/connect?code=secret-code&state=secret-state",
+        "thumbnail": b"demo",
+    }) == {
+        "nested": [{"minutes": 2}], "original_yaml": "sport: running\naccess_token: hidden",
+        "path": "/connect?code=secret-code&state=secret-state", "thumbnail": "ZGVtbw==",
+    }
 
 
 class _SettingsConn:
@@ -384,6 +501,7 @@ def test_the_last_email_admin_cannot_delete_themselves(monkeypatch):
 
 
 def test_an_admin_with_another_admin_can_delete(monkeypatch):
+    monkeypatch.setattr(account, "is_deleted", lambda user_id: False)
     monkeypatch.setenv("PASSO_ADMIN_USER_IDS", "boss")
     monkeypatch.setattr(admins, "is_admin", lambda user_id, email: True)
     monkeypatch.setattr(admins, "list_admins", lambda: [{"email": "a@example.com"}])
@@ -414,13 +532,17 @@ class _DeleteCursor:
             table = next(p for p in query._obj if isinstance(p, sql.Identifier))._obj[0]
             self.deletes.append((table, params))
             self.rowcount = 2
-            return
+            return self
         text = " ".join(query.split())
         self.statements.append((text, params))
         self.rowcount = 1
+        return self
 
     def fetchall(self):
         return [(t,) for t in self.tables]
+
+    def fetchone(self):
+        return None
 
 
 def test_delete_rows_removes_every_user_table_for_the_caller_only(monkeypatch):
@@ -429,7 +551,7 @@ def test_delete_rows_removes_every_user_table_for_the_caller_only(monkeypatch):
     deleted = account.delete_rows("user-a", email="a@example.com", was_admin=True)
     assert [t for t, _ in cur.deletes] == ["activity", "garmin_credentials", "strava_credentials", "user_settings"]
     assert all(params == ["user-a"] for _, params in cur.deletes)
-    assert cur.statements[2][0] == " ".join(account.USER_TABLES_SQL.split())
+    assert any(query == " ".join(account.USER_TABLES_SQL.split()) for query, _ in cur.statements)
     assert any(s.startswith("DELETE FROM app_admins") and p == ["a@example.com"] for s, p in cur.statements)
     audit = [p for s, p in cur.statements if s.startswith("INSERT INTO account_deletion_audit")]
     assert audit and audit[0][0] == "user-a" and audit[0][1] is True
@@ -451,11 +573,18 @@ def test_delete_rows_locks_rechecks_then_defers_constraints(monkeypatch):
     cur.execute = lambda q, p=None: (order.append(q if isinstance(q, str) else "DELETE"), orig(q, p))[1]
     monkeypatch.setattr(account.db, "connect", lambda: cur)
     account.delete_rows("user-a", email=None, was_admin=False, recheck=lambda: order.append("recheck"))
-    assert order[:4] == ["SELECT pg_advisory_xact_lock(%s)", "recheck", "SET CONSTRAINTS ALL DEFERRED", account.USER_TABLES_SQL]
-    assert cur.statements[0] == ("SELECT pg_advisory_xact_lock(%s)", [account.DELETE_LOCK_KEY])
+    first_lock = order.index("SELECT pg_advisory_xact_lock(%s)")
+    user_locks = [i for i, query in enumerate(order) if query.startswith("SELECT pg_advisory_xact_lock(hashtextextended")]
+    assert first_lock < min(user_locks) <= max(user_locks) < order.index("recheck")
+    assert order.index("recheck") < order.index("SET CONSTRAINTS ALL DEFERRED") < order.index("DELETE")
+    assert cur.statements[first_lock] == ("SELECT pg_advisory_xact_lock(%s)", [account.DELETE_LOCK_KEY])
 
 
 def test_delete_account_rechecks_the_last_admin_under_the_lock(monkeypatch):
+    from contextlib import nullcontext
+    from training_plan import garmin_push
+
+    monkeypatch.setattr(garmin_push, "sync_lock", lambda _: nullcontext(True))
     monkeypatch.setenv("PASSO_ADMIN_USER_IDS", "user-a")
     monkeypatch.setattr(admins, "is_admin", lambda user_id, email: True)
     state = {"others": [{"email": "b@example.com"}]}
@@ -713,7 +842,7 @@ TARGET = {
 
 @pytest.fixture
 def variant_env(monkeypatch, no_admins, credit_db):
-    monkeypatch.setattr(routes_plan.plan_store, "list_sessions", lambda _u: [])
+    monkeypatch.setattr(routes_plan.plan_store, "list_sessions", lambda _u, **k: [])
     monkeypatch.setattr(routes_plan, "_zones", lambda _u: None)
     monkeypatch.setattr(routes_plan.plan_rules, "gather_context",
                         lambda _u, t, threshold_available=False: (RuleContext(2, 150.0, 90.0, t), []))
@@ -746,7 +875,7 @@ def test_a_rule_based_variant_spends_nothing(client, variant_env, monkeypatch):
 
 
 def test_a_failing_variant_spends_nothing(client, variant_env, monkeypatch):
-    def boom(_u):
+    def boom(_u, **k):
         raise RuntimeError("store down")
 
     monkeypatch.setattr(routes_plan.plan_store, "list_sessions", boom)
@@ -787,22 +916,40 @@ def test_validation_errors_do_not_touch_credits(client, variant_env, credit_db):
 
 
 # ---- AI credits on /plan/drafts/{id}/generate ---------------------------------------------
+#
+# The credit is reserved and settled inside the same transactions as the draft
+# (docs/DB_FIRST_SPEC.md, "Scrittura e pubblicazione" 5), so these run the real domain
+# service on a local PostgreSQL and replace only the model.
 
 
 @pytest.fixture
-def draft_env(monkeypatch, no_admins, credit_db):
+def draft_env(monkeypatch, no_admins, local_store):
     state = {"written_by": "ai"}
-    monkeypatch.setattr(routes_programs.programs, "begin_generation",
-                        lambda u, d, rev: {"id": d, "status": "generating", "job_token": "tok"})
-    monkeypatch.setattr(routes_programs.programs, "generate_draft", lambda u, d, tok: state["written_by"])
+
+    def propose(_user_id, _draft, _context):
+        if state["written_by"] is None:
+            raise programs.PlanningError("Il modello non ha risposto", 503)
+        day = (date.today() + timedelta(days=1)).isoformat()
+        session = {"date": day, "sport": "running", "title": "Corsa", "steps": []}
+        return [session], None, {"source": state["written_by"], "start": day, "end": day, "fallback_reason": None}
+
+    monkeypatch.setattr(programs, "_propose_program", propose)
     return state
 
 
+def _ai_draft():
+    return programs.create_draft("user-a", {"name": "Piano AI", "source": "ai",
+                                            "inputs": {"user_prompt": "Tre corse", "sports": ["running"]}})["id"]
+
+
+def _generate(client, draft_id, revision=1):
+    return client.post(f"/plan/drafts/{draft_id}/generate", json={"expected_revision": revision})
+
+
 def test_an_ai_plan_spends_the_months_plan(client, draft_env):
-    response = client.post("/plan/drafts/d1/generate", json={"expected_revision": 1})
-    assert response.status_code == 202
+    assert _generate(client, _ai_draft()).status_code == 202
     assert credits.used("user-a", "plan") == 1
-    second = client.post("/plan/drafts/d2/generate", json={"expected_revision": 1})
+    second = _generate(client, _ai_draft())
     assert second.status_code == 429
     assert (second.json()["code"], second.json()["kind"]) == ("quota_finita", "plan")
     assert datetime.fromisoformat(second.json()["resets_at"]).day == 1
@@ -811,14 +958,15 @@ def test_an_ai_plan_spends_the_months_plan(client, draft_env):
 @pytest.mark.parametrize("written_by", ["regole", None])
 def test_a_plan_written_by_the_rules_or_failed_is_free(client, draft_env, written_by):
     draft_env["written_by"] = written_by
-    assert client.post("/plan/drafts/d1/generate", json={"expected_revision": 1}).status_code == 202
+    draft_id = _ai_draft()
+    assert _generate(client, draft_id).status_code == 202
+    assert programs.get_draft("user-a", draft_id)["status"] == ("failed" if written_by is None else "draft")
     assert credits.used("user-a", "plan") == 0
 
 
-def test_a_draft_that_cannot_start_gives_the_credit_back(client, draft_env, monkeypatch):
-    def refuse(*_a):
-        raise routes_programs.programs.PlanningError("Questa bozza non può essere generata", 409)
-
-    monkeypatch.setattr(routes_programs.programs, "begin_generation", refuse)
-    assert client.post("/plan/drafts/d1/generate", json={"expected_revision": 1}).status_code == 409
+def test_a_draft_that_cannot_start_gives_the_credit_back(client, draft_env):
+    imported = programs.create_draft("user-a", {"name": "File", "source": "import", "sessions": [
+        {"date": date.today().isoformat(), "sport": "running", "title": "Corsa", "steps": []}]})
+    assert _generate(client, imported["id"]).status_code == 409
+    assert _generate(client, _ai_draft(), revision=7).status_code == 409
     assert credits.used("user-a", "plan") == 0

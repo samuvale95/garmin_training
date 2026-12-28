@@ -26,10 +26,10 @@ MIN_EFFORT_SECONDS = 1200  # 20 minutes minimum for sustained threshold estimati
 class ZoneBoundary:
     zone_number: int
     name: str
-    hr_min: int
-    hr_max: int
-    pace_min_sec: int  # faster pace (fewer seconds/km)
-    pace_max_sec: int  # slower pace (more seconds/km)
+    hr_min: int | None
+    hr_max: int | None
+    pace_min_sec: int | float | None  # faster pace (fewer seconds/km)
+    pace_max_sec: int | float | None  # slower pace (more seconds/km)
     hr_range_formatted: str
     pace_range_formatted: str
     description: str
@@ -75,11 +75,10 @@ class ZoneRecalibrationResult:
     supporting_workouts: list[SupportingWorkout] = field(default_factory=list)
 
 
-def format_pace(sec_per_km: int | None) -> str:
+def format_pace(sec_per_km: int | float | None) -> str:
     if sec_per_km is None or sec_per_km <= 0:
         return "—"
-    m = sec_per_km // 60
-    s = sec_per_km % 60
+    m, s = divmod(round(sec_per_km), 60)
     return f"{m}:{s:02d}/km"
 
 
@@ -143,29 +142,31 @@ def _find_best_20min_effort(
     return None
 
 
+def automatic_hr_bounds(lthr: int) -> list[int]:
+    return [round(lthr * fraction) for fraction in (0.80, 0.87, 0.94, 1.0)]
+
+
+def automatic_pace_bounds(threshold_pace_sec: int) -> list[int]:
+    return [threshold_pace_sec + offset for offset in (45, 25, 10, -5)]
+
+
 def calculate_5_zones(lthr: int, threshold_pace_sec: int) -> list[ZoneBoundary]:
     """Build the standard 5-zone model from LTHR and Threshold Pace."""
     # Z1: Recupero (< 80% LTHR, > Pace + 45s)
-    z1_hr_max = int(round(lthr * 0.80))
-    z1_pace_min = threshold_pace_sec + 45
+    z1_hr_max, z2_hr_max, z3_hr_max, z4_hr_max = automatic_hr_bounds(lthr)
+    z1_pace_min, z2_pace_min, z3_pace_min, z4_pace_min = automatic_pace_bounds(threshold_pace_sec)
     z1_pace_max = threshold_pace_sec + 90
     
     # Z2: Aerobico / Base (80% - 87% LTHR, Pace + 25s a + 45s)
     z2_hr_min = z1_hr_max + 1
-    z2_hr_max = int(round(lthr * 0.87))
-    z2_pace_min = threshold_pace_sec + 25
     z2_pace_max = z1_pace_min
     
     # Z3: Tempo / Ritmo Maratona (87% - 94% LTHR, Pace + 10s a + 25s)
     z3_hr_min = z2_hr_max + 1
-    z3_hr_max = int(round(lthr * 0.94))
-    z3_pace_min = threshold_pace_sec + 10
     z3_pace_max = z2_pace_min
     
     # Z4: Soglia Anaerobica (94% - 100% LTHR, Pace - 5s a + 10s)
     z4_hr_min = z3_hr_max + 1
-    z4_hr_max = lthr
-    z4_pace_min = threshold_pace_sec - 5
     z4_pace_max = z3_pace_min
     
     # Z5: VO2max / Massimale (> 100% LTHR, Pace < - 5s)
@@ -233,11 +234,48 @@ def calculate_5_zones(lthr: int, threshold_pace_sec: int) -> list[ZoneBoundary]:
     ]
 
 
+def apply_zone_settings(
+    result: ZoneRecalibrationResult, *, hr_bounds: Sequence[int] | None,
+    pace_bounds: Sequence[int | float] | None, automatic_lthr: int | None = None,
+) -> None:
+    if hr_bounds is None and pace_bounds is None:
+        return
+    lthr = result.estimated_lthr or automatic_lthr
+    threshold_pace = result.estimated_threshold_pace_sec
+    result.zones = calculate_5_zones(lthr or 170, threshold_pace or 300)
+    for index, zone in enumerate(result.zones):
+        if hr_bounds is not None:
+            zone.hr_min = 1 if index == 0 else hr_bounds[index - 1] + 1
+            zone.hr_max = hr_bounds[index] if index < 4 else None
+            if zone.hr_max is None:
+                zone.hr_range_formatted = f"> {hr_bounds[-1]} bpm"
+            elif index == 0:
+                zone.hr_range_formatted = f"≤ {zone.hr_max} bpm"
+            else:
+                zone.hr_range_formatted = f"{zone.hr_min}–{zone.hr_max} bpm"
+        elif lthr is None:
+            zone.hr_min = zone.hr_max = None
+            zone.hr_range_formatted = "—"
+        if pace_bounds is not None:
+            zone.pace_min_sec = pace_bounds[index] + 1 if index < 4 else 1
+            zone.pace_max_sec = pace_bounds[index - 1] if index > 0 else None
+            if zone.pace_max_sec is None:
+                zone.pace_range_formatted = f"> {format_pace(pace_bounds[0])}"
+            elif index == 4:
+                zone.pace_range_formatted = f"≤ {format_pace(zone.pace_max_sec)}"
+            else:
+                zone.pace_range_formatted = f"{format_pace(zone.pace_max_sec)} – {format_pace(zone.pace_min_sec)}"
+        elif threshold_pace is None:
+            zone.pace_min_sec = zone.pace_max_sec = None
+            zone.pace_range_formatted = "—"
+
+
 def recalibrate_zones(
     user_id: str,
     current_zones: Zones | None = None,
     lookback_days: int = LOOKBACK_DAYS_ZONES,
     today: date_type | None = None,
+    current_threshold_pace_sec: int | None = None,
 ) -> ZoneRecalibrationResult:
     """Analyze running stream history to estimate actual LTHR and Threshold Pace."""
     now = today or date_type.today()
@@ -289,7 +327,10 @@ def recalibrate_zones(
             current_lthr=current_lthr,
             estimated_lthr=None,
             diff_lthr_bpm=None,
-            current_threshold_pace_sec=None,
+            current_threshold_pace_sec=current_threshold_pace_sec,
+            current_threshold_pace_formatted=(
+                format_pace(current_threshold_pace_sec) if current_threshold_pace_sec is not None else None
+            ),
             estimated_threshold_pace_sec=None,
             diff_pace_sec=None,
         )
@@ -342,13 +383,8 @@ def recalibrate_zones(
     # Compute difference with current baseline
     diff_hr = (estimated_lthr - current_lthr) if current_lthr else None
     
-    # Current threshold pace proxy: 5:00/km if unknown
-    current_pace_sec = None
-    diff_pace = None
-    if current_zones:
-        # Z4 is threshold
-        # Approximate current threshold pace around 4:30 if not known
-        current_pace_sec = 270
+    current_pace_sec = current_threshold_pace_sec
+    diff_pace = estimated_pace_sec - current_pace_sec if current_pace_sec is not None else None
 
     zones_list = calculate_5_zones(estimated_lthr, estimated_pace_sec)
 

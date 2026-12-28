@@ -167,6 +167,7 @@ class BodySnapshot:
     hrv_norm: BiometricNorm | None = None
     overnight_reliability: str = "affidabile"
     overnight_reliability_note: str | None = None
+    garmin_connected: bool = True
 
 
 @dataclass

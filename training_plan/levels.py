@@ -80,6 +80,11 @@ LEVEL_MEANINGS = {
 }
 
 
+def level_label(level: int) -> str:
+    """The level as the profile writes it: messages name it, never number it."""
+    return LEVEL_NAMES[max(1, min(3, level))].capitalize()
+
+
 @dataclass
 class DayTraining:
     """One day's totals, from canonical sessions of at least `MIN_SESSION_MINUTES`."""

@@ -16,6 +16,7 @@ from .garmin_sync import (
     ChangedSession,
     CompletedActivity,
     DeleteResult,
+    GarminMutationError,
     GarminSync,
     PlanDiff,
     ScheduledWorkout,
@@ -94,11 +95,39 @@ def preview_plan_sync(
     return PlanPreview(to_create=diff.to_create, diff=diff, sync=sync)
 
 
+def preview_database_sync(user_id: str, sync: GarminSync, *, check_content: bool = False) -> PlanDiff:
+    """Preview the same active database sessions and verified links used by the job."""
+    from . import garmin_push
+
+    return garmin_push.preview(user_id, sync, check_content=check_content)
+
+
 def apply_plan_sync(
-    preview: PlanPreview, changed: list[ChangedSession] = ()
+    preview: PlanPreview, changed: list[ChangedSession] = (), *, confirm_external_ids: list[int] | None = None,
+    user_id: str | None = None,
 ) -> list[SyncResult]:
-    """Perform the writes a preview described: replace `changed`, then create the rest."""
-    return preview.sync.replace_all(list(changed)) + preview.sync.sync_all(preview.to_create)
+    """Perform the writes a preview described: replace `changed`, then create the rest.
+
+    `user_id` names the database owner of the calendar. Moves of their Passo workouts then
+    run under the reconciler's lock and are recorded in the same durable link state.
+    """
+    def write(**options):
+        return (preview.sync.replace_all(list(changed), confirm_external_ids=confirm_external_ids, **options)
+                + preview.sync.sync_all(preview.to_create))
+
+    if user_id is None:
+        return write()
+    from . import garmin_push
+
+    with garmin_push.sync_lock(user_id) as acquired:
+        if not acquired:
+            raise GarminMutationError(409, "sync_running", "Un invio a Garmin è già in corso")
+        garmin_push.claim_legacy(user_id, {change.workout.workout_id for change in changed}, preview.sync)
+        return write(
+            track=garmin_push.move_tracker(user_id, preview.sync),
+            apply_owned=lambda change, source, definition: garmin_push.apply_owned_change(
+                user_id, preview.sync, change, source, definition),
+        )
 
 
 def list_workouts(
@@ -148,6 +177,6 @@ def preview_deletion(
     return DeletionPreview(selected=selected, sync=sync)
 
 
-def apply_deletion(preview: DeletionPreview) -> list[DeleteResult]:
+def apply_deletion(preview: DeletionPreview, *, confirm_external_ids: list[int] | None = None) -> list[DeleteResult]:
     """Delete exactly the workouts a preview selected."""
-    return preview.sync.delete_all(preview.selected)
+    return preview.sync.delete_all(preview.selected, confirm_external_ids=confirm_external_ids)

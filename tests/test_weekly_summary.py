@@ -34,7 +34,7 @@ def test_three_of_four_planned_days():
     s = build(planned=[planned(d) for d in plan_days], days=[trained(d) for d in plan_days[:3]])
     assert (s.planned_sessions, s.planned_days, s.planned_days_trained) == (4, 4, 3)
     assert s.planned_minutes == 160 and s.done_minutes == 120
-    assert "3 giorni su 4" in s.headline
+    assert (s.planned_sessions_done, "del piano" in s.headline) == (0, False)  # days trained are not sessions done
     assert any("1 senza allenamento" in h for h in s.highlights)
 
 

@@ -7,7 +7,7 @@ from datetime import date, timedelta
 from fastapi import APIRouter, Depends
 from fastapi.concurrency import run_in_threadpool
 
-from .. import checkin, db, history, intensity, levels, llm, nutrition, plan_store, weekly_summary
+from .. import checkin, db, history, intensity, levels, llm, nutrition, plan_store, programs, weekly_summary
 from ..plan_skeleton import SkeletonWeek
 from . import schemas
 from .auth import current_user_id
@@ -54,8 +54,9 @@ def _summary(user_id: str, monday: date | None) -> weekly_summary.WeekSummary:
             min_minutes=levels.MIN_SESSION_MINUTES,
         )
     ]
-    stored_skeleton = db.get_skeleton(user_id)
-    planned = plan_store.list_sessions(user_id)
+    default_plan = db.get_plan(user_id, plan_id="default")
+    stored_skeleton = db.get_skeleton(user_id) if default_plan and default_plan.is_active else None
+    planned = plan_store.list_sessions(user_id, only_active=True)
     food_days, carb_short = _food(user_id, monday, sunday, planned)
     all_checkins = checkin.get_range(user_id, monday - timedelta(weeks=weekly_summary.STREAK_WEEKS), today)
     return weekly_summary.build_summary(
@@ -69,6 +70,7 @@ def _summary(user_id: str, monday: date | None) -> weekly_summary.WeekSummary:
         all_checkins=all_checkins,
         food_days=food_days,
         carb_short_days=carb_short,
+        done_ids=programs.completed_session_ids(user_id),
     )
 
 

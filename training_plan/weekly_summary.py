@@ -7,9 +7,9 @@ answer, and every figure in it is a count over those rows.
 
 Two choices worth knowing:
 
-- **Planned days trained, not sessions matched.** A session moved or swapped still counts
-  if the day was trained -- matching titles would punish the flexibility the app promises
-  (§0.5).
+- **A plan is done by its sessions.** Which ones were is the shared rule's answer
+  (`programs.completed_session_ids`): other activities are listed and counted, but never
+  make a week complete. A moved session is matched on the day it was moved to.
 - **The streak is `progress`'s**: on the history, not the plan (a user with no plan
   builds the habit too), protected by salva-serie tokens and by reported pain, and the
   week in progress only joins it once it is active.
@@ -21,7 +21,7 @@ from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date as date_type
 from datetime import timedelta
-from typing import TYPE_CHECKING, Sequence
+from typing import TYPE_CHECKING, AbstractSet, Sequence
 
 from .checkin import CheckIn
 from .levels import ACTIVE_WEEK_SESSIONS
@@ -71,6 +71,8 @@ class WeekSummary:
     # None without a plan for the week: "no plan" is not "zero of zero".
     planned_days_trained: int | None
     planned_days: int
+    # Of the week's planned sessions, those a recorded activity ticks off.
+    planned_sessions_done: int
     done_sessions: int
     done_minutes: int
     days_trained: int
@@ -119,6 +121,7 @@ def build_summary(
     all_checkins: Sequence[CheckIn] | None = None,
     food_days: int = 0,
     carb_short_days: Sequence[date_type] = (),
+    done_ids: AbstractSet[str] = frozenset(),
 ) -> WeekSummary:
     """`all_checkins` spans the streak's weeks (pain protects a week), `checkins` this one."""
     from . import progress
@@ -130,6 +133,7 @@ def build_summary(
         planned=planned,
         checkins=all_checkins if all_checkins is not None else checkins,
         reached_level=reached_level,
+        done_ids=done_ids,
     )
     sunday = monday + timedelta(days=6)
     in_week = [s for s in planned if monday.isoformat() <= s["date"] <= sunday.isoformat()]
@@ -150,6 +154,7 @@ def build_summary(
         planned_minutes=round(sum(_planned_minutes(s) for s in in_week)),
         planned_days_trained=len(planned_days & trained) if in_week else None,
         planned_days=len(planned_days),
+        planned_sessions_done=sum(1 for s in in_week if s.get("id") in done_ids),
         done_sessions=sum(d.sessions for d in week_days),
         done_minutes=round(sum(d.run_minutes for d in week_days)),
         days_trained=len(trained),
@@ -184,10 +189,11 @@ def _headline(s: WeekSummary) -> str:
     # What was done first, the plan second: "0 giorni su 2 del piano" as the opening line
     # read as a failure in a week full of runs that just landed on other days.
     done = f"{when}: {s.done_sessions} {'allenamento' if s.done_sessions == 1 else 'allenamenti'}, {s.done_minutes} minuti di corsa"
-    if s.planned_days_trained is not None and s.planned_days:
-        if s.planned_days_trained == 0:
-            return f"{done}, in giorni diversi da quelli del piano."
-        return f"{done} · {s.planned_days_trained} giorni su {s.planned_days} del piano."
+    if s.planned_sessions_done:
+        noun = "seduta" if s.planned_sessions_done == 1 else "sedute"
+        return f"{done} · {s.planned_sessions_done} {noun} su {s.planned_sessions} del piano."
+    if s.planned_days_trained == 0:
+        return f"{done}, in giorni diversi da quelli del piano."
     return f"{done}."
 
 
@@ -203,12 +209,15 @@ def _highlights(s: WeekSummary) -> list[str]:
         out.append(f"{s.streak_weeks}ª settimana di fila con almeno {ACTIVE_WEEK_SESSIONS} allenamenti.")
     elif s.streak_weeks == 1:
         out.append(f"Settimana attiva: almeno {ACTIVE_WEEK_SESSIONS} allenamenti. La serie comincia qui.")
-    if s.planned_days_trained is not None and s.planned_days:
-        missed = s.planned_days - s.planned_days_trained
-        if missed == 0 and s.complete:
-            out.append(f"Tutti i {s.planned_days} giorni del piano fatti.")
-        elif missed > 0 and s.complete:
+    if s.planned_sessions and s.complete:
+        missed = s.planned_days - (s.planned_days_trained or 0)
+        if s.planned_sessions_done == s.planned_sessions:
+            out.append("La seduta del piano è fatta." if s.planned_sessions == 1
+                       else f"Tutte le {s.planned_sessions} sedute del piano fatte.")
+        elif missed > 0:
             out.append(f"{s.planned_days_trained} giorni su {s.planned_days} del piano, {missed} senza allenamento.")
+        else:
+            out.append(f"Sedute del piano fatte: {s.planned_sessions_done} su {s.planned_sessions}.")
     hard = s.efforts.get("dura", 0) + s.efforts.get("troppo", 0)
     easy = s.efforts.get("facile", 0) + s.efforts.get("giusta", 0)
     if s.efforts.get("troppo"):
@@ -226,10 +235,9 @@ def _highlights(s: WeekSummary) -> list[str]:
 def facts(s: WeekSummary) -> dict:
     """What the model may phrase: the figures and the highlights, nothing else."""
     return {
-        "settimana_completa": s.complete,
+        "settimana_conclusa": s.complete,
         "sedute_pianificate": s.planned_sessions,
-        "giorni_del_piano_allenati": s.planned_days_trained,
-        "giorni_del_piano": s.planned_days,
+        "sedute_pianificate_fatte": s.planned_sessions_done,
         "allenamenti_fatti": s.done_sessions,
         "minuti_di_corsa": s.done_minutes,
         "settimane_attive_di_fila": s.streak_weeks,

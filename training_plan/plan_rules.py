@@ -17,11 +17,12 @@ output and a label is exactly what a model gets wrong.
 
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date as date_type
 from datetime import timedelta
 from typing import TYPE_CHECKING, Sequence
 
+from .levels import level_label
 from .models import RepeatBlock, Step, TrainingSession, avg_pace_sec_per_km, flatten_steps, session_duration_minutes
 from .models import session_fallback_pace, step_duration_minutes
 from .nutrition import QUALITY_PACE_DELTA_SEC_PER_KM, has_quality_work
@@ -104,6 +105,12 @@ class RuleContext:
     recent_weekly_minutes: float | None
     recent_longest_run: float | None
     today: date_type
+    # Running minutes of weeks before the sessions being checked, by Monday: a window
+    # appended to a program is compared with them as if it held them (`renewal`).
+    done_weeks: dict = field(default_factory=dict)
+    # Days of the athlete's races. The race is the goal, not training: its minutes are
+    # not volume, long run or load to be kept inside the limits.
+    race_days: frozenset = frozenset()
 
 
 @dataclass
@@ -134,7 +141,7 @@ class _Planned:
 def _hard_minutes(session: TrainingSession) -> float:
     """Minutes of work meaningfully faster than the session's own easy pace, or unpaced
     efforts -- the raw count, before deciding whether they make the session hard."""
-    steps = flatten_steps(session.steps)
+    steps = flatten_steps(session.effective_steps)
     easy_pace = session_fallback_pace(steps)
     return sum(step_duration_minutes(step, easy_pace) for step in steps if _is_hard_step(step, easy_pace))
 
@@ -168,7 +175,7 @@ def easy_and_hard_minutes(session: TrainingSession) -> tuple[float, float]:
     interval session is mostly warm-up, jog recoveries and cool-down, and counting all
     of it as hard would make every polarized plan look like a grey-zone one.
     """
-    steps = flatten_steps(session.steps)
+    steps = flatten_steps(session.effective_steps)
     total = sum(step_duration_minutes(step, session_fallback_pace(steps)) for step in steps)
     if session_kind(session) != KIND_QUALITY:
         return total, 0.0
@@ -190,11 +197,12 @@ def _monday(day: date_type) -> date_type:
     return day - timedelta(days=day.weekday())
 
 
-def _prepare(sessions: Sequence[TrainingSession], ids: Sequence[str | None] | None) -> list[_Planned]:
+def _prepare(sessions: Sequence[TrainingSession], ids: Sequence[str | None] | None,
+             race_days: frozenset = frozenset()) -> list[_Planned]:
     planned = []
     for index, session in enumerate(sessions):
         kind = session_kind(session)
-        running = session.sport == RUNNING
+        running = session.sport == RUNNING and session.date not in race_days
         easy, hard = easy_and_hard_minutes(session) if running else (0.0, 0.0)
         ref = (ids[index] if ids and ids[index] else None) or session.date.isoformat()
         planned.append(_Planned(session, ref, kind, easy + hard if running else 0.0, easy))
@@ -245,11 +253,11 @@ def volume_limit(base: float | None, ctx: RuleContext) -> tuple[float, str]:
     growth = RULES["volume_growth"].limit(level)
     allowance = VOLUME_ALLOWANCE[level - 1]
     if base is None:
-        return allowance, f"il massimo per iniziare al livello {level}"
+        return allowance, f"il massimo per iniziare al livello {level_label(level)}"
     limit = max(base * (1 + growth), base + MIN_VOLUME_STEP)
     if ctx.recent_weekly_minutes is None:
         limit = max(limit, allowance)
-    return limit, f"+{round(growth * 100)}% su {round(base)} minuti, livello {level}"
+    return limit, f"+{round(growth * 100)}% su {round(base)} minuti, livello {level_label(level)}"
 
 
 def volume_base(ctx: RuleContext, earlier: dict[date_type, float], monday: date_type) -> float | None:
@@ -261,9 +269,12 @@ def volume_base(ctx: RuleContext, earlier: dict[date_type, float], monday: date_
     It does not compound: each week still grows only by the limit over a week already
     planned.
     """
+    known = dict(ctx.done_weeks)
+    for week, minutes in earlier.items():
+        known[week] = max(minutes, known.get(week, 0.0))
     recent = [
         minutes
-        for week, minutes in earlier.items()
+        for week, minutes in known.items()
         if monday - timedelta(weeks=BUILD_WEEKS) <= week < monday and minutes > 0
     ]
     return max(filter(None, (*recent, ctx.recent_weekly_minutes)), default=None)
@@ -303,7 +314,7 @@ def _hard_per_week(weeks, ctx: RuleContext) -> list[Violation]:
                 _v(
                     "hard_per_week",
                     level,
-                    f"La settimana del {_fmt_day(monday)} ha {len(hard)} sedute dure: al livello {level} "
+                    f"La settimana del {_fmt_day(monday)} ha {len(hard)} sedute dure: al livello {level_label(level)} "
                     f"il massimo è {int(limit)}.",
                     len(hard),
                     limit,
@@ -328,7 +339,7 @@ def _rest_days(weeks, ctx: RuleContext, start: date_type, end: date_type) -> lis
                     "rest_days",
                     level,
                     f"La settimana del {_fmt_day(monday)} ha {rest} giorni senza allenamento: al livello "
-                    f"{level} ne servono almeno {int(limit)}.",
+                    f"{level_label(level)} ne servono almeno {int(limit)}.",
                     rest,
                     limit,
                     items,
@@ -352,7 +363,7 @@ def _easy_share(planned, ctx: RuleContext) -> list[Violation]:
         _v(
             "easy_share",
             level,
-            f"Solo il {round(share * 100)}% del tempo di corsa pianificato è facile: al livello {level} "
+            f"Solo il {round(share * 100)}% del tempo di corsa pianificato è facile: al livello {level_label(level)} "
             f"il riferimento è almeno il {round(limit * 100)}%.",
             share,
             limit,
@@ -365,7 +376,7 @@ def long_run_limit(ctx: RuleContext) -> tuple[float, str]:
     """The longest run allowed, and where the limit comes from. Public for the generator."""
     level = ctx.effective_level
     if ctx.recent_longest_run is None:
-        return LONG_RUN_ALLOWANCE[level - 1], f"il massimo per iniziare al livello {level}"
+        return LONG_RUN_ALLOWANCE[level - 1], f"il massimo per iniziare al livello {level_label(level)}"
     growth = RULES["long_run_growth"].limit(level)
     limit = max(ctx.recent_longest_run * (1 + growth), ctx.recent_longest_run + MIN_LONG_RUN_STEP)
     return limit, (
@@ -418,7 +429,7 @@ def _hard_in_a_row(planned, ctx: RuleContext) -> list[Violation]:
                 _v(
                     "hard_in_a_row",
                     level,
-                    f"{len(streak)} giorni duri di fila ({days}): al livello {level} il massimo è {int(limit)}.",
+                    f"{len(streak)} giorni duri di fila ({days}): al livello {level_label(level)} il massimo è {int(limit)}.",
                     len(streak),
                     limit,
                     involved,
@@ -443,7 +454,7 @@ def _hard_after_long(planned, ctx: RuleContext) -> list[Violation]:
                 _v(
                     "hard_after_long",
                     level,
-                    f"Seduta dura {_fmt_day(next_day)}, il giorno dopo il lungo: al livello {level} serve un "
+                    f"Seduta dura {_fmt_day(next_day)}, il giorno dopo il lungo: al livello {level_label(level)} serve un "
                     "giorno facile o di riposo in mezzo.",
                     1,
                     0,
@@ -479,10 +490,10 @@ def _deload(weeks, ctx: RuleContext, start: date_type, end: date_type) -> list[V
     return out
 
 
-def _acwr_limits(planned: list[_Planned], ctx: RuleContext) -> list[Violation]:
+def _acwr_limits(planned: list[_Planned], ctx: RuleContext, since: date_type | None) -> list[Violation]:
     from . import plan_limits
 
-    assessment = plan_limits.find_peak_acwr(planned, ctx.recent_weekly_minutes)
+    assessment = plan_limits.find_peak_acwr(planned, ctx.recent_weekly_minutes, since=since)
     level = ctx.effective_level
     if assessment.status == plan_limits.STATUS_EXCESSIVE:
         ratio = assessment.acwr or 1.50
@@ -611,18 +622,23 @@ def validate(
     start: date_type | None = None,
     end: date_type | None = None,
     only_move_warnings: bool = False,
+    since: date_type | None = None,
 ) -> list[Violation]:
     """Every rule `sessions` break for this user, in rule order.
 
     `start`/`end` bound the window; the rules about whole weeks (rest days, deload) look
     only at weeks it covers entirely. By default the window is the sessions' own span.
+
+    `since` is the first day that can still change. Earlier sessions are history: they
+    feed the bases a week is compared against, but raise nothing.
     """
     if not sessions:
         return []
-    planned = _prepare(sessions, ids)
+    planned = _prepare(sessions, ids, context.race_days)
     start = start or planned[0].session.date
     end = end or planned[-1].session.date
     weeks = _weeks(planned)
+    open_days = [item for item in planned if since is None or item.session.date >= since]
 
     violations = [
         *_volume_growth(weeks, context),
@@ -630,13 +646,15 @@ def validate(
         *_hard_after_long(planned, context),
         *_hard_per_week(weeks, context),
         *_rest_days(weeks, context, start, end),
-        *_easy_share(planned, context),
-        *_long_run_growth(planned, context),
+        *_easy_share(open_days, context),
+        *_long_run_growth(open_days, context),
         *_deload(weeks, context, start, end),
-        *_acwr_limits(planned, context),
+        *_acwr_limits(planned, context, since),
         *_strength_before_hard(planned, context),
         *_strength_in_a_row(planned, context),
     ]
+    if since is not None:
+        violations = [v for v in violations if any(day >= since for day in v.dates)]
     if only_move_warnings:
         violations = [v for v in violations if v.warn_on_move]
     return violations
@@ -709,7 +727,7 @@ def gather_context(
         running_sports=intensity.RUNNING_SPORTS,
     )
     context = context_from_days(level_days, today=today, effective_level=assessment.effective_level, longest=longest)
-    return context, level_days
+    return replace(context, race_days=history.race_days(user_id)), level_days
 
 
 def build_context(user_id: str, today: date_type, *, threshold_available: bool) -> RuleContext:

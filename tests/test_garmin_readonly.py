@@ -34,4 +34,6 @@ def test_readonly_simulates_writes_and_passes_reads(monkeypatch):
     inner.delete_workout.assert_not_called()
     inner.connectapi.assert_not_called()
     client.connectapi("/workout-service/workout/types")
-    inner.connectapi.assert_called_once()
+    # No `method`: the real `Garmin.connectapi(path, **kwargs)` is always a GET and
+    # raises TypeError when handed one.
+    inner.connectapi.assert_called_once_with("/workout-service/workout/types")

@@ -60,7 +60,9 @@ def test_the_taper_is_measured_on_the_highest_week():
     weeks = build_skeleton(inputs(goal=marathon(10)))
     peak = max(w.target_minutes for w in weeks[:-2])
     assert weeks[-2].target_minutes == int(peak * 0.75 / 5 + 0.5) * 5
-    assert weeks[-1].target_minutes == int(peak * 0.5 / 5 + 0.5) * 5
+    # The race week's figure is the training besides the race: half the peak, 90 minutes at most.
+    assert weeks[-1].target_minutes == min(int(peak * 0.5 / 5 + 0.5) * 5, 90)
+    assert 1 <= weeks[-1].running_days <= 3 and weeks[-1].long_run_minutes <= 35
     assert weeks[-1].quality_sessions == 0
 
 

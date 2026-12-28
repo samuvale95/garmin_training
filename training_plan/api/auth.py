@@ -1,4 +1,7 @@
-"""Verifies the Supabase-issued JWT every request carries, and nothing else.
+"""Verifies the Supabase-issued JWT every REST request carries, and nothing else.
+
+Personal MCP tokens are a separate credential, valid on `/mcp` only (`mcp_server.py`)
+and refused here.
 
 Newer Supabase projects (this one included) sign access tokens with a per-project
 asymmetric key (ES256), not the legacy shared HS256 secret -- the project's JWKS
@@ -11,11 +14,15 @@ e.g. after key rotation) while working with the key type this project actually u
 
 from __future__ import annotations
 
+import logging
 import os
 import uuid
 
 import jwt
 from fastapi import Depends, Header
+
+from .. import account
+from ..mcp_tokens import TOKEN_PREFIX as MCP_TOKEN_PREFIX
 
 # Supabase's default audience for access tokens; rejecting anything else keeps a token
 # minted for a different purpose (e.g. a Supabase service-role key) from passing here.
@@ -49,9 +56,11 @@ def dev_test_claims(token: str) -> dict | None:
     return {"sub": f"{DEV_TEST_SUB_PREFIX}{raw}", "email": f"dev-test-{raw[:8]}@example.invalid"}
 
 
+logger = logging.getLogger(__name__)
+
+
 class AuthError(Exception):
-    """Raised for a missing, malformed, or invalid Supabase session -- mapped to 401 by
-    `app.py`'s exception handler, the same way `GarminSyncError`/`StravaAuthError` are."""
+    """Raised for a missing, malformed, or invalid Passo session."""
 
 
 _jwks_client: jwt.PyJWKClient | None = None
@@ -73,6 +82,9 @@ def current_claims(authorization: str | None = Header(default=None)) -> dict:
     FastAPI caches a dependency per request, so `current_user_id` and
     `current_user_email` below share one verification.
     """
+    # First, so that not even the development bypass lets an MCP token act as a session.
+    if authorization and MCP_TOKEN_PREFIX in authorization:
+        raise AuthError("Un token MCP vale solo per /mcp")
     # Local-dev escape hatch: skips Google sign-in entirely when there's no Supabase
     # project configured yet. Only kicks in when someone deliberately sets this var --
     # it must never be set in a deployed environment, since it accepts every request
@@ -97,13 +109,17 @@ def current_claims(authorization: str | None = Header(default=None)) -> dict:
         signing_key = _jwks_client_instance().get_signing_key_from_jwt(token)
         payload = jwt.decode(token, signing_key.key, algorithms=_ALLOWED_ALGORITHMS, audience=SUPABASE_AUD)
     except jwt.PyJWKClientError as exc:
-        raise AuthError(f"Could not resolve signing key: {exc}") from exc
+        logger.warning("Chiave di firma non risolta: %s", type(exc).__name__)
+        raise AuthError("Could not resolve signing key") from exc
     except jwt.InvalidTokenError as exc:
-        raise AuthError(f"Invalid session: {exc}") from exc
+        logger.info("Sessione rifiutata: %s", type(exc).__name__)
+        raise AuthError("Invalid session") from exc
 
     user_id = payload.get("sub")
     if not isinstance(user_id, str) or not user_id:
         raise AuthError("Token has no subject")
+    if account.is_deleted(user_id):
+        raise account.AccountDeleted()
     email = payload.get("email")
     return {"sub": user_id, "email": email if isinstance(email, str) and email else None}
 

@@ -7,10 +7,13 @@ import time
 from dataclasses import asdict
 from datetime import date, datetime, timedelta
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
 from fastapi.concurrency import run_in_threadpool
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from fastapi.routing import APIRoute
 
-from .. import db, energy, history
+from .. import db, energy, history, programs
 from . import garmin_session, schemas
 from .auth import current_user_id
 from .cache import TTL_GARMIN_DAY_ENERGY, TTL_PAST_RANGE, cache
@@ -18,7 +21,39 @@ from .routes_nutrition import _resolve_profile, _resolve_weight
 
 logger = logging.getLogger(__name__)
 
-router = APIRouter()
+_BAD_FIELD = {
+    "duration_min": "La durata deve essere un numero di minuti maggiore di zero, fino a 10.000.",
+    "distance_km": "La distanza deve essere un numero non negativo, fino a 10.000 km.",
+    "rpe": "Lo sforzo percepito va da 1 a 10.",
+    "day": "La data non è valida.",
+}
+
+
+def _refused(status: int, message: str) -> JSONResponse:
+    return JSONResponse(status_code=status, content=schemas.ErrorResponse(
+        category="validation_failed", message=message).model_dump())
+
+
+class _EnergyRoute(APIRoute):
+    """A refused hand-entered workout is answered in words. The default answer repeats the
+    input, which fails on Infinity and NaN: not numbers JSON can write back."""
+
+    def get_route_handler(self):
+        handler = super().get_route_handler()
+
+        async def route(request: Request) -> Response:
+            try:
+                return await handler(request)
+            except RequestValidationError as exc:
+                if not self.path.startswith("/activities/manual"):
+                    raise
+                fields = [error["loc"][-1] for error in exc.errors()]
+                return _refused(422, next((_BAD_FIELD[f] for f in fields if f in _BAD_FIELD), "Controlla i dati dell’attività."))
+
+        return route
+
+
+router = APIRouter(route_class=_EnergyRoute)
 
 MAX_RANGE_DAYS = 62
 
@@ -70,16 +105,48 @@ async def list_activities(
     def run() -> schemas.ActivitiesListResponse:
         weight = _weight(user_id)
         rows = history.activities_between(user_id, start, end)
+        sessions = programs.activity_sessions(user_id, start, end) if rows else {}
         return schemas.ActivitiesListResponse(
             activities=[
                 schemas.StoredActivityOut(
-                    activity_id=row["activity_id"], day=row["day"], **asdict(energy.activity_energy(row, weight))
+                    activity_id=row["activity_id"], day=row["day"], **asdict(energy.activity_energy(row, weight)),
+                    plan_session_id=sessions.get((row["source"], row["activity_id"])),
+                    rpe=row.get("rpe"),
+                    notes=row.get("notes"),
                 )
                 for row in rows
             ]
         )
 
     return await run_in_threadpool(run)
+
+
+def _manual_values(payload: schemas.ManualActivityIn, weight: float) -> dict:
+    """The row a hand-entered workout is stored as, the same when created and when edited."""
+    family = history.sport_family(payload.sport)
+    base_rate = energy.KCAL_PER_KG_PER_HOUR.get(family, energy.DEFAULT_KCAL_PER_KG_PER_HOUR)
+    rpe_mult = max(0.5, min(1.5, 0.6 + 0.08 * (payload.rpe or 6)))
+    return {
+        "sport": payload.sport,
+        "title": payload.title.strip() or energy.FAMILY_LABELS.get(family, family).capitalize(),
+        "distance_km": payload.distance_km,
+        "duration_min": payload.duration_min,
+        "calories": round(base_rate * rpe_mult * weight * (payload.duration_min / 60.0)),
+        "calories_source": "manual",
+        "start_time": datetime.combine(payload.day, datetime.min.time().replace(hour=18)),
+        "summary": {"rpe": payload.rpe, "notes": payload.notes, "manual": True},
+    }
+
+
+def _manual_response(activity_id: int, day: date, values: dict, weight: float) -> schemas.ManualActivityResponse:
+    act = energy.activity_energy({"activity_id": activity_id, "day": day, **values}, weight)
+    return schemas.ManualActivityResponse(activity=schemas.StoredActivityOut(
+        activity_id=activity_id,
+        day=day,
+        **{**asdict(act), "source": "manual"},
+        rpe=values["summary"]["rpe"],
+        notes=values["summary"]["notes"],
+    ))
 
 
 @router.post("/activities/manual", response_model=schemas.ManualActivityResponse)
@@ -91,40 +158,30 @@ async def create_manual_activity(
     def run() -> schemas.ManualActivityResponse:
         weight = _weight(user_id)
         activity_id = int(time.time() * 1000000) % 9000000000000000
-        family = history.sport_family(payload.sport)
-        base_rate = energy.KCAL_PER_KG_PER_HOUR.get(family, energy.DEFAULT_KCAL_PER_KG_PER_HOUR)
-        rpe_mult = max(0.5, min(1.5, 0.6 + 0.08 * (payload.rpe or 6)))
-        kcal = round(base_rate * rpe_mult * weight * (payload.duration_min / 60.0))
-        start_time = datetime.combine(payload.day, datetime.min.time().replace(hour=18))
+        values = _manual_values(payload, weight)
+        history.save_activity(user_id, "manual", activity_id, payload.day, values)
+        return _manual_response(activity_id, payload.day, values, weight)
 
-        row_values = {
-            "sport": payload.sport,
-            "title": payload.title.strip() or energy.FAMILY_LABELS.get(family, family).capitalize(),
-            "distance_km": payload.distance_km,
-            "duration_min": payload.duration_min,
-            "calories": kcal,
-            "calories_source": "manual",
-            "start_time": start_time,
-            "summary": {"rpe": payload.rpe, "notes": payload.notes, "manual": True},
-        }
+    return await run_in_threadpool(run)
 
-        history.save_activity(user_id, "manual", activity_id, payload.day, row_values)
-        saved_row = {"activity_id": activity_id, "day": payload.day, **row_values}
-        act_energy = energy.activity_energy(saved_row, weight)
-        out = schemas.StoredActivityOut(
-            activity_id=activity_id,
-            day=payload.day,
-            title=act_energy.title,
-            sport=act_energy.sport,
-            family=act_energy.family,
-            label=act_energy.label,
-            start_time=act_energy.start_time,
-            minutes=act_energy.minutes,
-            distance_km=act_energy.distance_km,
-            kcal=act_energy.kcal,
-            source="manual",
-        )
-        return schemas.ManualActivityResponse(activity=out)
+
+@router.put("/activities/manual/{activity_id}", response_model=schemas.ManualActivityResponse)
+async def update_manual_activity(
+    activity_id: int, payload: schemas.ManualActivityIn, user_id: str = Depends(current_user_id)
+):
+    """Rewrite a hand-entered workout. Which session it ticks off is decided on read."""
+
+    def run():
+        weight = _weight(user_id)
+        values = _manual_values(payload, weight)
+        if history.update_manual_activity(user_id, activity_id, payload.day, values):
+            return _manual_response(activity_id, payload.day, values, weight)
+        # Only this user's rows are looked at: someone else's id is simply not found.
+        if history.get_activity(user_id, activity_id):
+            status, message = 409, "Questa attività arriva da Garmin o Strava: si può modificare solo lì."
+        else:
+            status, message = 404, "Attività manuale non trovata: potrebbe essere stata eliminata."
+        return _refused(status, message)
 
     return await run_in_threadpool(run)
 
@@ -132,14 +189,15 @@ async def create_manual_activity(
 @router.delete("/activities/manual/{activity_id}", response_model=schemas.DeletePlanResponse)
 async def delete_manual_activity_endpoint(
     activity_id: int, user_id: str = Depends(current_user_id)
-) -> schemas.DeletePlanResponse:
+):
     """Delete a manually entered activity."""
 
-    def run() -> schemas.DeletePlanResponse:
-        deleted = history.delete_manual_activity(user_id, activity_id)
-        if not deleted:
-            raise HTTPException(status_code=404, detail="Attività manuale non trovata")
-        return schemas.DeletePlanResponse(deleted=True)
+    def run():
+        if history.delete_manual_activity(user_id, activity_id):
+            return schemas.DeletePlanResponse(ok=True)
+        if history.get_activity(user_id, activity_id):
+            return _refused(404, "Questa attività arriva da Garmin o Strava: si può eliminare solo lì.")
+        return _refused(404, "Attività manuale non trovata: è già stata eliminata.")
 
     return await run_in_threadpool(run)
 

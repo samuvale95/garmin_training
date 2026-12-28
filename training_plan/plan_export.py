@@ -1,7 +1,7 @@
 """Export the training plan enriched with actual execution metrics, athlete status, and loads.
 
 Round-trip compatible: the exported YAML can be fed to an external LLM or edited by hand
-and re-imported directly via `POST /plan/import`. The parser (`parser.py`) preserves the
+and re-imported as a draft via `POST /plan/drafts`. The parser (`parser.py`) preserves the
 planned sessions and goal while ignoring read-only context blocks.
 """
 
@@ -15,7 +15,7 @@ import yaml
 
 from . import db, history, intensity, levels, plan_limits, plan_rules, plan_store, prescription
 from .models import session_distance_km, session_duration_minutes
-from .parser import serialize_plan
+from .parser import goal_entry, session_entry
 
 
 def _format_pace(sec_per_km: float | None) -> str | None:
@@ -27,6 +27,24 @@ def _format_pace(sec_per_km: float | None) -> str | None:
 
 def _monday(d: date) -> date:
     return d - timedelta(days=d.weekday())
+
+
+def _file_session(stored: dict[str, Any]) -> dict[str, Any]:
+    """A stored session in the plan file's own format, so that the export reads back."""
+    from .api.schemas import TrainingSessionIn
+
+    try:
+        return session_entry(TrainingSessionIn.model_validate(stored).to_model())
+    except ValueError:
+        # Rows written before the stored shape was canonical are already file-shaped.
+        return {key: value for key, value in stored.items() if key not in ("id", "plan_id", "origin", "locked")}
+
+
+def _file_goal(stored: dict[str, Any] | None) -> dict[str, Any] | None:
+    from .api.schemas import stored_goal
+
+    goal = stored_goal(stored)
+    return goal_entry(goal) if goal else None
 
 
 def build_enriched_plan_dict(user_id: str, plan_id: str | None = None) -> dict[str, Any]:
@@ -122,7 +140,9 @@ def build_enriched_plan_dict(user_id: str, plan_id: str | None = None) -> dict[s
     enriched_sessions: list[dict[str, Any]] = []
 
     for s in raw_sessions:
-        s_copy = dict(s)
+        s_copy = _file_session(s)
+        if s.get("warning"):
+            s_copy["avviso"] = s["warning"]  # ignored on import; the account export has the originals
         s_date = date.fromisoformat(s_copy["date"])
         s_sport = s_copy.get("sport") or "running"
 
@@ -195,7 +215,7 @@ def build_enriched_plan_dict(user_id: str, plan_id: str | None = None) -> dict[s
         "athlete_context": athlete_context,
         "weekly_load_summary": list(weekly_summary.values()),
         "unplanned_activities": unplanned,
-        "goal": plan.goal if plan and plan.goal else None,
+        "goal": _file_goal(plan.goal if plan else None),
         "sessions": enriched_sessions,
     }
 

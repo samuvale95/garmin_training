@@ -9,6 +9,8 @@ from fastapi import APIRouter, Depends
 from fastapi.concurrency import run_in_threadpool
 
 from .. import aerobic_efficiency, body_insights, checkin, correlations, db, fitness_fatigue, history, llm, models, plan_store, readiness
+from ..garmin_labels import readiness_level_label
+from ..garmin_sync import GarminMissingCredentials
 from . import garmin_session, schemas
 from .auth import current_user_id
 from .cache import (
@@ -18,20 +20,21 @@ from .cache import (
     TTL_READINESS_NARRATIVE,
     cache,
 )
+from .user_tokenstore import GarminCredentialsUnavailable, GarminReconnectRequired
 
 logger = logging.getLogger(__name__)
 
 router = APIRouter()
+_GARMIN_DISCONNECTED = (GarminMissingCredentials, GarminCredentialsUnavailable, GarminReconnectRequired)
 
 
 def body_metrics_or_empty(user_id: str) -> dict:
     """Garmin's view of the user's body -- weight, height, age -- cached, degrading to
     an empty dict.
 
-    Shared with the fuelling routes, which scale their targets by the weight. Unlike
-    every other endpoint in this module, a missing Garmin session here is a *supported*
-    state rather than a 401: the nutrition screen falls back to a reference weight and
-    says so, and the settings screen offers to take the weight by hand.
+    Shared with the fuelling routes, which scale their targets by the weight.
+    Without Garmin the nutrition screen uses a reference weight and settings
+    offers manual entry.
     """
     try:
         return cache.get_or_call(
@@ -49,6 +52,52 @@ def body_metrics_or_empty(user_id: str) -> dict:
         return {}
 
 
+def _stored_wellness(user_id: str, start: date, end: date) -> dict[date, dict]:
+    try:
+        return {row["day"]: row for row in history.wellness_between(user_id, start, end)}
+    except Exception:
+        logger.warning("Stored wellness data unavailable", exc_info=True)
+        return {}
+
+
+def _stored_body_snapshot(user_id: str) -> body_insights.BodySnapshot:
+    day = date.today()
+    rows = _stored_wellness(user_id, day - timedelta(days=60), day)
+    today = rows.get(day, {})
+    sleep = None
+    if today.get("sleep_total_min") is not None:
+        sleep = body_insights.SleepPhases(
+            deep_minutes=today.get("sleep_deep_min"),
+            light_minutes=today.get("sleep_light_min"),
+            rem_minutes=today.get("sleep_rem_min"),
+            awake_minutes=today.get("sleep_awake_min"),
+            total_minutes=today["sleep_total_min"],
+            score=today.get("sleep_score"),
+        )
+    hrv = today.get("hrv_ms")
+    overnight = sleep is not None or hrv is not None
+    reliability, note = body_insights.evaluate_overnight_reliability(sleep, hrv, overnight)
+    trend_days = [day - timedelta(days=offset) for offset in range(6, -1, -1)]
+    trend = [(trend_day, rows.get(trend_day, {}).get("hrv_ms")) for trend_day in trend_days]
+    return body_insights.BodySnapshot(
+        date=day,
+        has_overnight_data=overnight,
+        readiness_score=today.get("readiness_score"),
+        readiness_level=readiness_level_label(today.get("readiness_level")),
+        sleep=sleep,
+        hrv_last_night_ms=hrv,
+        hrv_seven_day=trend if any(value is not None for _, value in trend) else [],
+        resting_heart_rate=today.get("resting_hr"),
+        battery_percent=today.get("body_battery"),
+        stress_level=today.get("stress_avg"),
+        rhr_norm=body_insights.compute_biometric_norm([row.get("resting_hr") for row in rows.values()]),
+        hrv_norm=body_insights.compute_biometric_norm([row.get("hrv_ms") for row in rows.values()]),
+        overnight_reliability=reliability,
+        overnight_reliability_note=note,
+        garmin_connected=False,
+    )
+
+
 def _body_snapshot(user_id: str, refresh: bool = False) -> body_insights.BodySnapshot:
     """Today's snapshot, computed at most once per TTL.
 
@@ -56,14 +105,17 @@ def _body_snapshot(user_id: str, refresh: bool = False) -> body_insights.BodySna
     need exactly the same answer -- the conflict endpoint used to recompute the whole
     thing, doubling the cost of the Oggi screen for data Garmin only updates overnight.
     """
-    snapshot = cache.get_or_call(
-        "body:today",
-        user_id,
-        None,
-        TTL_BODY_TODAY,
-        lambda: garmin_session.run(user_id, lambda sync: body_insights.fetch_body_snapshot(sync=sync)),
-        refresh=refresh,
-    )
+    try:
+        snapshot = cache.get_or_call(
+            "body:today",
+            user_id,
+            None,
+            TTL_BODY_TODAY,
+            lambda: garmin_session.run(user_id, lambda sync: body_insights.fetch_body_snapshot(sync=sync)),
+            refresh=refresh,
+        )
+    except _GARMIN_DISCONNECTED:
+        return _stored_body_snapshot(user_id)
     if snapshot.rhr_norm is None and snapshot.hrv_norm is None:
         rhr_norm, hrv_norm = body_insights.compute_user_biometric_norms(user_id, snapshot.date)
         snapshot.rhr_norm = rhr_norm
@@ -79,8 +131,29 @@ async def body_today(refresh: bool = False, user_id: str = Depends(current_user_
 
 @router.get("/body/load", response_model=schemas.LoadSnapshotResponse)
 async def body_load(refresh: bool = False, user_id: str = Depends(current_user_id)) -> schemas.LoadSnapshotResponse:
-    snapshot = await run_in_threadpool(
-        lambda: cache.get_or_call(
+    snapshot = await run_in_threadpool(_load_snapshot, user_id, refresh)
+    return schemas.LoadSnapshotResponse.from_model(snapshot)
+
+
+def _stored_load_snapshot(user_id: str) -> body_insights.LoadSnapshot:
+    day = date.today()
+    monday = day - timedelta(days=day.weekday())
+    starts = [monday - timedelta(weeks=offset) for offset in range(4, -1, -1)]
+    rows = _stored_wellness(user_id, starts[0], day)
+    today = rows.get(day, {})
+    return body_insights.LoadSnapshot(
+        weeks=[
+            body_insights.WeeklyLoad(start, rows.get(start, {}).get("acute_load"), start == monday)
+            for start in starts
+        ],
+        acute_chronic_ratio=today.get("acwr"),
+        vo2max=today.get("vo2max"),
+    )
+
+
+def _load_snapshot(user_id: str, refresh: bool = False) -> body_insights.LoadSnapshot:
+    try:
+        return cache.get_or_call(
             "body:load",
             user_id,
             None,
@@ -88,14 +161,14 @@ async def body_load(refresh: bool = False, user_id: str = Depends(current_user_i
             lambda: garmin_session.run(user_id, lambda sync: body_insights.fetch_load_snapshot(sync=sync)),
             refresh=refresh,
         )
-    )
-    return schemas.LoadSnapshotResponse.from_model(snapshot)
+    except _GARMIN_DISCONNECTED:
+        return _stored_load_snapshot(user_id)
 
 
 def _load_user_sessions(user_id: str) -> list[models.TrainingSession]:
     sessions: list[models.TrainingSession] = []
     try:
-        raw_list = plan_store.list_sessions(user_id)
+        raw_list = plan_store.list_sessions(user_id, only_active=True)
         for item in raw_list:
             try:
                 sessions.append(schemas.TrainingSessionIn.model_validate(item).to_model())
@@ -119,7 +192,7 @@ def _load_user_sessions(user_id: str) -> list[models.TrainingSession]:
 def _load_user_goal(user_id: str) -> models.RaceGoal | None:
     try:
         plan = db.get_plan(user_id)
-        if plan and plan.goal:
+        if plan and plan.is_active and plan.goal:
             return schemas.RaceGoalIn.model_validate(plan.goal).to_model()
     except Exception:
         logger.warning("Could not load goal for user %s", user_id, exc_info=True)
@@ -173,7 +246,7 @@ async def body_metrics(refresh: bool = False, user_id: str = Depends(current_use
     return schemas.BodyMetricsResponse(**metrics)
 
 
-def _load_ratio_or_none(user_id: str) -> float | None:
+def _load_ratio_or_none(user_id: str, garmin_connected: bool) -> float | None:
     """The acute:chronic ratio, or nothing.
 
     Its own Garmin read, cached for half an hour like the load screen's -- and wrapped,
@@ -181,13 +254,7 @@ def _load_ratio_or_none(user_id: str) -> float | None:
     did. One missing signal narrows the answer; an exception loses it entirely.
     """
     try:
-        snapshot = cache.get_or_call(
-            "body:load",
-            user_id,
-            None,
-            TTL_BODY_LOAD,
-            lambda: garmin_session.run(user_id, lambda sync: body_insights.fetch_load_snapshot(sync=sync)),
-        )
+        snapshot = _load_snapshot(user_id) if garmin_connected else _stored_load_snapshot(user_id)
         return snapshot.acute_chronic_ratio
     except Exception:  # noqa: BLE001 - a missing load reading is a narrower verdict, not an error
         logger.warning("load snapshot unavailable for the day verdict, degrading", exc_info=True)
@@ -217,7 +284,7 @@ async def body_readiness(
     `/body/readiness/narrative`.
     """
     snapshot = await run_in_threadpool(_body_snapshot, user_id)
-    ratio = await run_in_threadpool(_load_ratio_or_none, user_id)
+    ratio = await run_in_threadpool(_load_ratio_or_none, user_id, snapshot.garmin_connected)
     reported = await run_in_threadpool(_reported_signals, user_id, payload.date)
     verdict = readiness.assess_day(
         snapshot,
@@ -227,7 +294,7 @@ async def body_readiness(
         today=payload.date,
         reported=reported,
     )
-    return schemas.DayVerdictResponse.from_model(verdict)
+    return schemas.DayVerdictResponse.from_model(verdict, garmin_connected=snapshot.garmin_connected)
 
 
 @router.post("/body/readiness/narrative", response_model=schemas.NarrativeResponse)
@@ -241,7 +308,7 @@ async def body_readiness_narrative(
     sentence changes exactly when what it describes changes.
     """
     snapshot = await run_in_threadpool(_body_snapshot, user_id)
-    ratio = await run_in_threadpool(_load_ratio_or_none, user_id)
+    ratio = await run_in_threadpool(_load_ratio_or_none, user_id, snapshot.garmin_connected)
     goal = payload.goal.to_model() if payload.goal else None
     reported = await run_in_threadpool(_reported_signals, user_id, payload.date)
     verdict = readiness.assess_day(

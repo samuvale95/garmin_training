@@ -294,10 +294,11 @@ CHOICES = ("confermo", "adatta", "annulla")
 
 
 def ensure_schema() -> None:
-    from . import db
+    from . import admins, db
 
     with db.connect() as conn:
         conn.execute(DECISION_SCHEMA)
+        admins.restrict_api_tables(conn, "move_decision")
 
 
 def record_decision(user_id: str, session_id: str, new_date: date_type, choice: str, warnings: list[dict]) -> None:

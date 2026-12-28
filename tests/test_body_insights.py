@@ -76,6 +76,9 @@ class FakeGarminSync:
     def login(self):
         pass
 
+    def connection_status(self) -> dict:
+        return {"connected": True}
+
     @property
     def client(self):
         return self.client_cls()

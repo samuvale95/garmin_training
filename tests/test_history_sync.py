@@ -94,29 +94,18 @@ async def test_a_granted_claim_starts_one_background_sync(monkeypatch):
 
 def test_a_strava_failure_does_not_undo_the_garmin_half(monkeypatch):
     """Strava is optional: its half failing is recorded, and the duplicate pass still runs."""
-    import contextlib
-
     resolved = []
     monkeypatch.setattr(history, "ensure_schema", lambda: None)
     monkeypatch.setattr(history, "resolve_duplicates", lambda user_id, start, end: resolved.append(True))
-    monkeypatch.setattr(
-        backfill.user_tokenstore, "materialized_garmin_tokenstore", lambda user_id: contextlib.nullcontext("/tmp")
-    )
 
     class FakeGarmin:
-        def __init__(self, tokenstore):
-            pass
-
-        def login(self):
-            pass
-
         def get_activity_streams(self, activity_id):
             return None
 
         def get_activity_hr_source(self, activity_id):
             return None
 
-    monkeypatch.setattr(backfill, "GarminSync", FakeGarmin)
+    monkeypatch.setattr(backfill.garmin_session, "run", lambda user_id, work: work(FakeGarmin()))
     monkeypatch.setattr(
         backfill, "backfill_garmin_activities", lambda *a, **kw: backfill.BackfillReport(activities_written=3)
     )
@@ -133,3 +122,36 @@ def test_a_strava_failure_does_not_undo_the_garmin_half(monkeypatch):
     assert report.activities_written == 3
     assert report.errors == ["strava: ConnectionResetError"]
     assert resolved == [True]
+
+
+def test_a_failure_saving_completion_releases_the_history_lease(monkeypatch):
+    released = []
+    monkeypatch.setattr(backfill, "run", _run_returning(backfill.BackfillReport()))
+    monkeypatch.setattr(history, "release_sync", lambda user_id, note=None: released.append((user_id, note)))
+
+    def fail(*args, **kwargs):
+        raise RuntimeError("completion write failed")
+
+    monkeypatch.setattr(history, "set_progress", fail)
+    with pytest.raises(RuntimeError, match="completion write failed"):
+        backfill.sync_user("u", "full")
+    assert released == [("u", "full: failed")]
+
+
+@pytest.mark.anyio
+async def test_a_failure_starting_background_sync_releases_the_history_lease(monkeypatch):
+    released = []
+    monkeypatch.setattr(history, "claim_sync", lambda user_id, **kwargs: True)
+    monkeypatch.setattr(backfill, "sync_mode", lambda user_id: "full")
+    monkeypatch.setattr(history, "release_sync", lambda user_id, note=None: released.append(user_id))
+
+    def fail():
+        raise RuntimeError("could not start thread")
+
+    from types import SimpleNamespace
+    monkeypatch.setattr(routes_history, "threading", SimpleNamespace(
+        Thread=lambda **kwargs: SimpleNamespace(start=fail),
+    ))
+    with pytest.raises(RuntimeError, match="could not start thread"):
+        await routes_history.history_sync(user_id="u")
+    assert released == ["u"]

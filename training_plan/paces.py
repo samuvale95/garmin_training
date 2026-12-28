@@ -30,7 +30,7 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from typing import Sequence
+from typing import Literal, Sequence
 
 from training_plan.hr_cleaning import clean_heart_rate_stream
 
@@ -61,6 +61,7 @@ class PaceEstimate:
     # single number -- and a range is what a workout step actually wants.
     faster_sec_per_km: int
     slower_sec_per_km: int
+    source: Literal["misurato", "manual"] = "misurato"
 
     def as_range(self) -> tuple[int, int]:
         return self.slower_sec_per_km, self.faster_sec_per_km
@@ -135,11 +136,26 @@ class PaceProfile:
 
 
 def build_profile(
-    samples: Sequence[tuple[float | None, float | None]], *, aerobic_hr: int, threshold_hr: int
+    samples: Sequence[tuple[float | None, float | None]], *, aerobic_hr: int, threshold_hr: int,
+    manual_bounds: Sequence[int | float] | None = None,
 ) -> PaceProfile:
+    if manual_bounds is not None:
+        # Workout pace targets are expressed in whole seconds per km.
+        easy_upper, tempo_upper, threshold_upper, vo2_upper = map(round, manual_bounds)
+        return PaceProfile(
+            easy=_manual_estimate(aerobic_hr, tempo_upper + 1, easy_upper),
+            threshold=_manual_estimate(threshold_hr, vo2_upper + 1, threshold_upper),
+        )
     return PaceProfile(
         easy=pace_at_heart_rate(samples, aerobic_hr),
         threshold=pace_at_heart_rate(samples, threshold_hr),
+    )
+
+
+def _manual_estimate(heart_rate: int, faster: int, slower: int) -> PaceEstimate:
+    return PaceEstimate(
+        heart_rate=heart_rate, sec_per_km=round((faster + slower) / 2),
+        samples=0, faster_sec_per_km=faster, slower_sec_per_km=slower, source="manual",
     )
 
 

@@ -8,7 +8,7 @@ from datetime import date, timedelta
 from fastapi import APIRouter, Depends
 from fastapi.concurrency import run_in_threadpool
 
-from .. import checkin, history, intensity, levels, plan_store, progress
+from .. import checkin, history, intensity, levels, plan_store, programs, progress
 from . import schemas
 from .auth import current_user_id
 
@@ -30,9 +30,10 @@ def _progress(user_id: str) -> schemas.ProgressResponse:
     result = progress.build_progress(
         today=today,
         days=days,
-        planned=plan_store.list_sessions(user_id),
+        planned=plan_store.list_sessions(user_id, only_active=True),
         checkins=checkin.get_range(user_id, start, today),
         reached_level=level,
+        done_ids=programs.completed_session_ids(user_id),
     )
     return schemas.ProgressResponse(
         streak=result.streak,

@@ -8,12 +8,13 @@ so FastAPI can validate/serialize JSON at the HTTP boundary.
 from __future__ import annotations
 
 import base64
+import logging
 from datetime import date as date_type
 from datetime import datetime
-from typing import Any, Literal
+from typing import Annotated, Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, ValidationError, field_validator, model_validator
 
 from .. import (
     aerobic_efficiency,
@@ -36,8 +37,18 @@ from .. import (
     zone_recalibration,
 )
 
+logger = logging.getLogger(__name__)
 
-# ---- plan / steps --------------------------------------------------------------------------
+
+def _public_garmin_error(value: str | None) -> str | None:
+    """A failed write carries the provider's own text: it goes to the log, not to the client."""
+    if value is None:
+        return None
+    logger.warning("Operazione Garmin non riuscita: %s", value[:300])
+    return "Garmin non ha confermato l'operazione. Riprova."
+
+
+# ---- plan / steps--------------------------------------------------------------------------
 
 
 class PaceTargetOut(BaseModel):
@@ -205,6 +216,7 @@ class TrainingSessionIn(BaseModel):
     short_variant: ShortVariantIn | None = None
     is_short_active: bool = False
     pool_length_m: float | None = None
+    acknowledge_insufficient_data: bool = False
 
     def to_model(self) -> models.TrainingSession:
         return models.TrainingSession(
@@ -233,6 +245,8 @@ class TrainingSessionOut(BaseModel):
     origin: Literal["import", "manual", "ai"] | None = None
     locked: bool | None = None
     plan_id: str | None = None
+    # Set when the stored steps could not be read: `steps` is then empty.
+    warning: str | None = None
     priority: str = "flexible"
     min_duration_minutes: float | None = None
     short_variant: ShortVariantOut | None = None
@@ -319,6 +333,16 @@ class RaceGoalIn(BaseModel):
         )
 
 
+def stored_goal(raw: Any) -> models.RaceGoal | None:
+    """A goal read back from the database. One that cannot be read (old data) is no goal,
+    not a failed screen."""
+    try:
+        return RaceGoalIn.model_validate(raw).to_model() if raw else None
+    except ValidationError:
+        logger.warning("Obiettivo memorizzato non leggibile")
+        return None
+
+
 class ParsePlanResponse(BaseModel):
     sessions: list[TrainingSessionOut]
     goal: RaceGoalOut | None = None
@@ -364,7 +388,7 @@ class PlanOut(BaseModel):
     def from_model(cls, plan: db.UserPlan, sessions: list[dict]) -> "PlanOut":
         # The stored goal is the three stated facts; `phase` and `days_to_race` are
         # recomputed on every read, because both change with nothing but the date.
-        goal = RaceGoalIn.model_validate(plan.goal).to_model() if plan.goal else None
+        goal = stored_goal(plan.goal)
         return cls(
             id=plan.id,
             name=plan.name,
@@ -378,7 +402,18 @@ class PlanOut(BaseModel):
         )
 
 
+class RenewalOut(BaseModel):
+    """Whether a program goes on by itself and how far its sessions are written."""
+
+    status: Literal["on", "ask", "off", "done", "paused"]
+    detailed_until: date_type
+    race_date: date_type | None = None
+    # Set only when few days are left and the next weeks are not there yet.
+    message: str | None = None
+
+
 class PlanSummaryOut(BaseModel):
+    renewal: RenewalOut | None = None
     id: str
     name: str
     sports: list[str]
@@ -414,6 +449,11 @@ class SessionPatch(BaseModel):
     steps: list[SessionStepIn] | None = None
     locked: bool | None = None
     plan_id: str | None = None
+    priority: str | None = None
+    min_duration_minutes: float | None = None
+    short_variant: ShortVariantIn | None = None
+    is_short_active: bool | None = None
+    pool_length_m: float | None = None
 
     def changes(self) -> dict:
         sent = self.model_dump(mode="json", exclude_unset=True)
@@ -560,6 +600,11 @@ class ScheduledWorkoutOut(BaseModel):
         )
 
 
+class CalendarWorkoutOut(ScheduledWorkoutOut):
+    # Set on the entry Passo holds for one of the user's sessions.
+    passo_session_id: str | None = None
+
+
 class ChangedSessionOut(BaseModel):
     session: TrainingSessionOut
     workout: ScheduledWorkoutOut
@@ -604,7 +649,6 @@ class ChangedSessionIn(BaseModel):
 
 
 class DiffRequest(BaseModel):
-    sessions: list[TrainingSessionIn]
     check_content: bool = False
 
 
@@ -614,6 +658,7 @@ class DiffResponse(BaseModel):
     extra_on_garmin: list[ScheduledWorkoutOut]
     changed: list[ChangedSessionOut]
     content_checked: bool
+    to_remove: list[ScheduledWorkoutOut] = Field(default_factory=list)
 
     @classmethod
     def from_model(cls, diff: garmin_sync.PlanDiff) -> "DiffResponse":
@@ -630,8 +675,7 @@ class DiffResponse(BaseModel):
 
 
 class StartSyncRequest(BaseModel):
-    to_create: list[TrainingSessionIn] = Field(default_factory=list)
-    changed: list[ChangedSessionIn] = Field(default_factory=list)
+    """Legacy payload fields are ignored. The sync source is the persisted plan."""
 
 
 class StartSyncResponse(BaseModel):
@@ -646,7 +690,7 @@ class SyncItemResult(BaseModel):
     date: date_type
     sport: str
     title: str
-    kind: str  # "create" | "replace"
+    kind: Literal["create", "replace", "remove"]
     status: str  # "pending" | "ok" | "failed"
     error: str | None = None
 
@@ -708,7 +752,7 @@ class DisconnectResponse(BaseModel):
 
 
 class WorkoutsResponse(BaseModel):
-    workouts: list[ScheduledWorkoutOut]
+    workouts: list[CalendarWorkoutOut]
 
 
 class CompletedActivityOut(BaseModel):
@@ -746,29 +790,48 @@ class DeletionPreviewResponse(BaseModel):
     selected: list[ScheduledWorkoutOut]
 
 
-class DeletionApplyRequest(BaseModel):
+class GarminMutationConfirmation(BaseModel):
+    confirm_external_ids: list[Annotated[int, Field(strict=True, gt=0)]] = Field(default_factory=list)
+
+
+class DeletionApplyRequest(GarminMutationConfirmation):
     workouts: list[ScheduledWorkoutOut]
+    # The Passo sessions the user was told would leave the plan too.
+    confirm_passo_session_ids: list[str] = Field(default_factory=list)
 
 
 class DeleteResultOut(BaseModel):
     workout: ScheduledWorkoutOut
     success: bool
     error: str | None = None
+    # When the entry was a Passo session: it has left the database, `garmin_pending`
+    # says Garmin has yet to confirm and `warning` what to tell the user.
+    passo_session_id: str | None = None
+    garmin_pending: bool = False
+    warning: str | None = None
+
+    _public_error = field_validator("error")(_public_garmin_error)
 
 
 class DeletionApplyResponse(BaseModel):
     results: list[DeleteResultOut]
 
 
-class RescheduleWorkoutRequest(BaseModel):
+class RescheduleWorkoutRequest(GarminMutationConfirmation):
     workout: ScheduledWorkoutOut
     new_date: date_type
+    # The Passo sessions the user was told would move too.
+    confirm_passo_session_ids: list[str] = Field(default_factory=list)
 
 
 class RescheduleResultOut(BaseModel):
     workout: ScheduledWorkoutOut
     success: bool
     error: str | None = None
+    # As in DeleteResultOut, for a session moved in the database.
+    passo_session_id: str | None = None
+    garmin_pending: bool = False
+    warning: str | None = None
 
     @classmethod
     def from_model(cls, result: garmin_sync.RescheduleResult) -> "RescheduleResultOut":
@@ -854,6 +917,7 @@ class BodySnapshotResponse(BaseModel):
     hrv_norm: BiometricNormOut | None = None
     overnight_reliability: str = "affidabile"
     overnight_reliability_note: str | None = None
+    garmin_connected: bool = True
 
     @classmethod
     def from_model(cls, snapshot: "body_insights.BodySnapshot") -> "BodySnapshotResponse":
@@ -878,6 +942,7 @@ class BodySnapshotResponse(BaseModel):
             hrv_norm=BiometricNormOut.from_model(snapshot.hrv_norm),
             overnight_reliability=getattr(snapshot, "overnight_reliability", "affidabile"),
             overnight_reliability_note=getattr(snapshot, "overnight_reliability_note", None),
+            garmin_connected=snapshot.garmin_connected,
         )
 
 
@@ -1107,9 +1172,10 @@ class DayVerdictResponse(BaseModel):
     alternative: AlternativeOut | None = None
     phase: str | None = None
     has_data: bool = True
+    garmin_connected: bool = True
 
     @classmethod
-    def from_model(cls, verdict: "readiness.DayVerdict") -> "DayVerdictResponse":
+    def from_model(cls, verdict: "readiness.DayVerdict", *, garmin_connected: bool = True) -> "DayVerdictResponse":
         return cls(
             date=verdict.date,
             state=verdict.state,
@@ -1129,6 +1195,7 @@ class DayVerdictResponse(BaseModel):
             ),
             phase=verdict.phase,
             has_data=verdict.has_data,
+            garmin_connected=garmin_connected,
         )
 
 
@@ -1164,6 +1231,10 @@ class ConflictResponse(BaseModel):
 
 class StravaStatusResponse(BaseModel):
     connected: bool
+    # Strava refused the stored authorization: only connecting again fixes it.
+    needs_reconnect: bool = False
+    # Last successful read from Strava, ISO 8601 UTC.
+    last_sync_at: str | None = None
 
 
 class StravaAuthorizeResponse(BaseModel):
@@ -1171,7 +1242,8 @@ class StravaAuthorizeResponse(BaseModel):
 
 
 class StravaConnectRequest(BaseModel):
-    code: str
+    code: str = Field(min_length=1, max_length=2048)
+    state: str = Field(min_length=1, max_length=128)
 
 
 class StravaConnectResponse(BaseModel):
@@ -1188,6 +1260,7 @@ class StravaActivityMatchRequest(BaseModel):
 
 class StravaActivityMatchResponse(BaseModel):
     matched: bool
+    family: str | None = None
     activity_id: int | None = None
     title: str | None = None
     distance_km: float | None = None
@@ -1378,12 +1451,10 @@ class RecoveryWindowOut(BaseModel):
 
 
 class FuelTargetsRequest(BaseModel):
-    """The plan travels with the request, as it does for /body/conflict: the file lives
-    on the device and the server has no copy of it.
+    """Active Passo programs supply planned sessions. Accounts without a stored program
+    can provide sessions from their Garmin calendar.
 
-    `sessions` is the whole plan rather than just today's and tomorrow's, because the
-    back-to-back rule needs to see the day after tomorrow too -- and because filtering
-    client-side would put a rule that changes targets on the wrong side of the wire.
+    The back-to-back rule also uses sessions scheduled for the day after tomorrow.
     """
 
     date: date_type | None = None
@@ -1852,6 +1923,7 @@ class PaceEstimateOut(BaseModel):
     slower_sec_per_km: int
     faster_sec_per_km: int
     samples: int
+    source: Literal["misurato", "manual"] = "misurato"
 
     @classmethod
     def from_model(cls, estimate: "paces.PaceEstimate | None") -> "PaceEstimateOut | None":
@@ -1863,6 +1935,7 @@ class PaceEstimateOut(BaseModel):
             slower_sec_per_km=estimate.slower_sec_per_km,
             faster_sec_per_km=estimate.faster_sec_per_km,
             samples=estimate.samples,
+            source=estimate.source,
         )
 
 
@@ -2097,6 +2170,11 @@ class StoredActivityOut(BaseModel):
     distance_km: float | None
     kcal: int
     source: Literal["garmin", "strava", "stima", "manual"]
+    # The planned session this activity ticks off, when there is one.
+    plan_session_id: str | None = None
+    # Perceived effort and notes of a workout entered by hand.
+    rpe: int | None = None
+    notes: str | None = None
 
 
 class ActivitiesListResponse(BaseModel):
@@ -2107,8 +2185,9 @@ class ManualActivityIn(BaseModel):
     day: date_type
     sport: str
     title: str
-    duration_min: float = Field(gt=0)
-    distance_km: float | None = None
+    # The upper bounds only keep the derived figures storable.
+    duration_min: float = Field(gt=0, le=10_000, allow_inf_nan=False)
+    distance_km: float | None = Field(default=None, ge=0, le=10_000, allow_inf_nan=False)
     rpe: int = Field(default=6, ge=1, le=10)
     notes: str | None = None
 
@@ -2126,7 +2205,7 @@ class ActivityEnergyOut(BaseModel):
     minutes: float
     distance_km: float | None
     kcal: int
-    source: Literal["garmin", "strava", "stima"]
+    source: Literal["garmin", "strava", "stima", "manual"]
 
 
 class DayEnergyResponse(BaseModel):
@@ -2215,6 +2294,8 @@ class AdaptationOut(BaseModel):
 
 class AdaptationResponse(BaseModel):
     adaptation: AdaptationOut | None = None
+    # The calendar is about to run out and the next weeks are not written.
+    notice: str | None = None
 
 
 # ---- progress ---------------------------------------------------------------------------------
@@ -2277,6 +2358,7 @@ class WeekSummaryResponse(BaseModel):
     planned_minutes: int
     planned_days_trained: int | None
     planned_days: int
+    planned_sessions_done: int
     done_sessions: int
     done_minutes: int
     days_trained: int
@@ -2330,6 +2412,7 @@ class SkeletonWeekOut(BaseModel):
     running_days: int
     lighter: bool
     reason: str
+    phase_label: str | None = None
 
 
 class GeneratedWeekOut(BaseModel):
@@ -2394,7 +2477,71 @@ class GeneratePlanResponse(BaseModel):
 
 
 class SkeletonResponse(BaseModel):
+    """The whole path of a program; the detailed sessions reach `detailed_until`."""
+
     weeks: list[SkeletonWeekOut] | None = None
+    race_date: date_type | None = None
+    detailed_until: date_type | None = None
+    renewal: RenewalOut | None = None
+
+
+def _check_recent_time(distance_km: float | None, seconds: int | None, day: date_type | None) -> None:
+    if distance_km is None or seconds is None or day is None:
+        raise ValueError("Di un tempo recente servono distanza, tempo e data.")
+    if day > date_type.today():
+        raise ValueError("La data del tempo recente è nel futuro.")
+    if not 120 <= seconds / distance_km <= 1200:
+        raise ValueError("Tempo e distanza non sono plausibili: controlla i valori.")
+
+
+class RecentTimeIn(BaseModel):
+    distance_km: float = Field(ge=0.4, le=100)
+    seconds: int = Field(ge=60, le=100_000)
+    date: date_type
+
+    @model_validator(mode="after")
+    def plausible(self) -> "RecentTimeIn":
+        _check_recent_time(self.distance_km, self.seconds, self.date)
+        return self
+
+
+class PathPreviewRequest(BaseModel):
+    distance_km: float | None = Field(default=None, gt=0, le=300)
+    race_date: date_type | None = None
+    target_time_seconds: int | None = Field(default=None, gt=0, le=500_000)
+    weekly_minutes: float | None = Field(default=None, ge=0, le=3000)
+    runs_per_week: int | None = Field(default=None, ge=0, le=7)
+    recent_time: RecentTimeIn | None = None
+    available_days: list[Annotated[int, Field(ge=0, le=6)]] | None = Field(default=None, min_length=1, max_length=7)
+    weekday_minutes: int | None = Field(default=None, ge=0, le=600)
+    weekend_minutes: int | None = Field(default=None, ge=0, le=600)
+    long_run_day: int | None = Field(default=None, ge=0, le=6)
+    # Absent: what is saved in the profile.
+    injuries: list[str] | None = Field(default=None, max_length=20)
+    experience: Literal["iniziato", "1_3_anni", "3_piu"] | None = None
+
+    @model_validator(mode="after")
+    def race_is_complete(self) -> "PathPreviewRequest":
+        if (self.race_date is None) != (self.distance_km is None):
+            raise ValueError("Per una gara servono sia la distanza sia la data.")
+        return self
+
+
+class PathPacesOut(BaseModel):
+    easy: str
+    threshold: str
+    fast: str
+
+
+class PathPreviewResponse(BaseModel):
+    level: int
+    basis: Literal["storico", "dichiarato"]
+    race_date: date_type | None = None
+    paces: PathPacesOut | None = None
+    paces_source: Literal["storico", "tempo_recente"] | None = None
+    weeks: list[SkeletonWeekOut]
+    first_week: list[TrainingSessionOut]
+    notes: list[str]
 
 
 # ---- history sync ----------------------------------------------------------------------------
@@ -2631,10 +2778,10 @@ class RacePredictionResponse(BaseModel):
 class ZoneBoundaryOut(BaseModel):
     zone_number: int
     name: str
-    hr_min: int
-    hr_max: int
-    pace_min_sec: int
-    pace_max_sec: int
+    hr_min: int | None
+    hr_max: int | None
+    pace_min_sec: int | float | None
+    pace_max_sec: int | float | None
     hr_range_formatted: str
     pace_range_formatted: str
     description: str
@@ -3006,6 +3153,18 @@ class AthleteDataIn(BaseModel):
     experience: AthleteExperience | None = None
     runs_per_week: int | None = Field(default=None, ge=1, le=7)
     injuries: list[AthleteInjury] = Field(default_factory=list, max_length=5)
+    # What a plan starts from while the history is thin; kept when not sent.
+    weekly_minutes: float | None = Field(default=None, ge=0, le=3000, allow_inf_nan=False)
+    recent_distance_km: float | None = Field(default=None, ge=0.4, le=100, allow_inf_nan=False)
+    recent_seconds: int | None = Field(default=None, ge=60, le=100_000)
+    recent_date: date_type | None = None
+
+    @model_validator(mode="after")
+    def _whole_recent_time(self) -> "AthleteDataIn":
+        parts = (self.recent_distance_km, self.recent_seconds, self.recent_date)
+        if any(part is not None for part in parts):
+            _check_recent_time(*parts)
+        return self
 
     @field_validator("birth_year")
     @classmethod
@@ -3028,6 +3187,10 @@ class AthleteDataOut(BaseModel):
     experience: AthleteExperience | None = None
     runs_per_week: int | None = None
     injuries: list[AthleteInjury] = Field(default_factory=list)
+    weekly_minutes: float | None = None
+    recent_distance_km: float | None = None
+    recent_seconds: int | None = None
+    recent_date: date_type | None = None
     updated_at: datetime | None = None
 
 
@@ -3050,6 +3213,7 @@ class UserSettingsOut(BaseModel):
     language: Literal["it"]
     haptics: bool
     notifications: NotificationSettings
+    display_name: str | None = None
 
 
 _HHMM = r"^([01]\d|2[0-3]):[0-5]\d$"
@@ -3075,6 +3239,71 @@ class UserSettingsPatch(BaseModel):
     language: Literal["it"] | None = None
     haptics: bool | None = None
     notifications: NotificationSettingsPatch | None = None
+    display_name: str | None = None
+
+    @field_validator("display_name")
+    @classmethod
+    def trim_display_name(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if not 1 <= len(value) <= 80:
+            raise ValueError("Il nome deve contenere da 1 a 80 caratteri.")
+        return value
+
+
+_HeartRateBound = Annotated[int, Field(strict=True, ge=1, le=250)]
+_PaceBound = Annotated[int, Field(strict=True, ge=1, le=3600)] | Annotated[
+    float, Field(strict=True, ge=1, le=3600, allow_inf_nan=False)
+]
+
+
+class ZoneSettingsPatch(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    hr_upper_bpm: list[_HeartRateBound] | None = Field(default=None, min_length=4, max_length=4)
+    pace_upper_sec_per_km: list[_PaceBound] | None = Field(default=None, min_length=4, max_length=4)
+
+    @field_validator("hr_upper_bpm")
+    @classmethod
+    def increasing_hr(cls, bounds: list[int] | None) -> list[int] | None:
+        if bounds is not None and any(a >= b for a, b in zip(bounds, bounds[1:])):
+            raise ValueError("Le soglie FC devono essere strettamente crescenti.")
+        return bounds
+
+    @field_validator("pace_upper_sec_per_km")
+    @classmethod
+    def decreasing_pace(cls, bounds: list[int | float] | None) -> list[int | float] | None:
+        if bounds is not None and any(a <= b for a, b in zip(bounds, bounds[1:])):
+            raise ValueError("Le soglie di passo devono essere strettamente decrescenti.")
+        return bounds
+
+
+class ZoneSettingOut(BaseModel):
+    mode: Literal["manual", "auto"]
+    bounds: list[int] | None
+
+
+class PaceZoneSettingOut(BaseModel):
+    mode: Literal["manual", "auto"]
+    bounds: list[int | float] | None
+
+
+class ZoneSettingsOut(BaseModel):
+    hr: ZoneSettingOut
+    pace: PaceZoneSettingOut
+
+
+class AccountExportProfile(BaseModel):
+    user_id: str
+    email: str | None
+
+
+class AccountExportOut(BaseModel):
+    schema_version: Literal[1] = 1
+    exported_at: datetime
+    profile: AccountExportProfile
+    data: dict[str, Any]
 
 
 class PersonalRecordOut(BaseModel):
@@ -3110,7 +3339,7 @@ class DeleteAccountResponse(BaseModel):
 
 
 class AccountErrorResponse(BaseModel):
-    code: str  # "conferma_errata" | "ultimo_admin"
+    code: str
     category: str
     message: str
     details: list[str] = Field(default_factory=list)
@@ -3138,3 +3367,48 @@ class QuotaErrorResponse(BaseModel):
     category: str = "rate_limited"
     message: str
     details: list[str] = Field(default_factory=list)
+
+
+# ---- notifications (Web Push) ----------------------------------------------------------------
+
+
+class PushKeysIn(BaseModel):
+    p256dh: str = Field(min_length=80, max_length=120)
+    auth: str = Field(min_length=20, max_length=32)
+
+
+class PushSubscriptionIn(BaseModel):
+    """What `PushSubscription.toJSON()` gives, plus a name for the device list."""
+
+    endpoint: str = Field(min_length=12, max_length=2048)
+    keys: PushKeysIn
+    label: str | None = Field(default=None, max_length=60)
+
+
+class PushDeviceOut(BaseModel):
+    id: str
+    label: str | None
+    created_at: datetime
+    last_success_at: datetime | None
+    # SHA-256 of the endpoint: the browser finds its own row, the address stays here.
+    endpoint_hash: str
+
+
+class PushConfigOut(BaseModel):
+    available: bool
+    public_key: str | None
+    devices: list[PushDeviceOut]
+
+
+class PushTestIn(BaseModel):
+    device_id: UUID | None = None
+
+
+class PushTestOut(BaseModel):
+    sent: int
+    failed: int
+    removed: int
+
+
+class PushRemovedOut(BaseModel):
+    removed: bool

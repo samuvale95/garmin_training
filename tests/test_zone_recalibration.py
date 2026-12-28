@@ -3,8 +3,8 @@ from unittest.mock import patch
 
 import pytest
 
-from training_plan import zone_recalibration
-from training_plan.intensity import Zones
+from training_plan import paces, zone_recalibration
+from training_plan.intensity import ZONE_EASY, ZONE_GREY, ZONE_HARD, Zones, manual_zone_times
 
 TODAY = date(2026, 9, 20)
 
@@ -87,3 +87,35 @@ def test_recalibrate_zones_with_mock_history():
         assert len(result.zones) == 5
         assert len(result.supporting_workouts) == 1
         assert result.supporting_workouts[0].activity_id == 999
+
+
+def test_manual_bounds_apply_even_without_stream_history(monkeypatch):
+    monkeypatch.setattr(zone_recalibration.history, "streams_between", lambda *args: [])
+    hr, pace = [120, 140, 155, 175], [360, 330, 300, 270]
+    result = zone_recalibration.recalibrate_zones("test_user")
+    zone_recalibration.apply_zone_settings(result, hr_bounds=None, pace_bounds=pace)
+    assert all(zone.hr_min is None and zone.hr_max is None for zone in result.zones)
+    assert result.zones[0].pace_min_sec == 361 and result.zones[0].pace_max_sec is None
+    assert result.zones[1].pace_min_sec == 331 and result.zones[1].pace_max_sec == 360
+    assert result.zones[4].pace_max_sec == 270
+    zone_recalibration.apply_zone_settings(result, hr_bounds=hr, pace_bounds=None)
+    assert result.zones[1].hr_max == 140
+    assert result.zones[4].hr_min == 176 and result.zones[4].hr_max is None
+    assert all(zone.pace_min_sec is None and zone.pace_max_sec is None for zone in result.zones)
+
+
+def test_manual_hr_classification_uses_inclusive_z2_and_z4():
+    bounds = [120, 140, 155, 175]
+    zones = Zones.from_manual(bounds)
+    assert zones.source == "manual"
+    assert [zones.zone_of(hr) for hr in (140, 141, 175, 176)] == [ZONE_EASY, ZONE_GREY, ZONE_GREY, ZONE_HARD]
+    seconds = manual_zone_times({"heartrate": [175] * 4 + [176] * 4}, bounds)
+    assert seconds[3] == {"zone": 4, "seconds": 4, "low_bpm": 156, "high_bpm": 175}
+    assert seconds[4] == {"zone": 5, "seconds": 4, "low_bpm": 176, "high_bpm": None}
+
+
+def test_manual_pace_profile_supplies_z2_and_z4_ranges():
+    profile = paces.build_profile([], aerobic_hr=140, threshold_hr=175, manual_bounds=[360, 330, 300, 270])
+    assert profile.easy.as_range() == (360, 331)
+    assert profile.threshold.as_range() == (300, 271)
+    assert profile.threshold.samples == 0 and profile.threshold.source == "manual"

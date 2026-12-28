@@ -12,15 +12,17 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 import threading
 import time
 from collections import defaultdict, deque
 from datetime import datetime, timezone
 from typing import Any
 
+from psycopg.errors import InsufficientPrivilege
 from psycopg.types.json import Jsonb
 
-from . import db
+from . import admins, db
 
 logger = logging.getLogger(__name__)
 
@@ -218,6 +220,11 @@ WHERE event_type IN ('tap', 'tap_disabled', 'dead_tap')
 GROUP BY 1;
 """
 
+_REPORT_VIEWS = (
+    "ux_weekly_frustration", "ux_flow_funnel", "ux_screen_hesitation", "ux_screen_usage",
+    "ux_api_health", "ux_screen_load", "ux_tracking_coverage",
+)
+
 _hits: dict[str, deque[float]] = defaultdict(deque)
 _hits_lock = threading.Lock()
 
@@ -225,7 +232,18 @@ _hits_lock = threading.Lock()
 def ensure_schema() -> None:
     with db.connect() as conn:
         conn.execute(SCHEMA)
-        conn.execute(VIEWS)
+        admins.restrict_api_tables(conn, "interaction_events", "interaction_sessions")
+        definitions = re.split(r"(?=CREATE OR REPLACE VIEW )", VIEWS)[1:]
+        for name, definition in zip(_REPORT_VIEWS, definitions, strict=True):
+            if not db.can_manage_relation(conn, name):
+                logger.warning("View migration skipped for %s: API role does not own it", name)
+                continue
+            try:
+                with conn.transaction():
+                    conn.execute(definition)
+                    db.revoke_client_roles(conn, name)
+            except InsufficientPrivilege:
+                logger.warning("View migration skipped for %s: insufficient privilege", name)
 
 
 def allow_batch(user_id: str, now: float | None = None) -> bool:

@@ -25,7 +25,6 @@ from __future__ import annotations
 
 import json
 import logging
-import pickle
 import threading
 import time
 from concurrent.futures import Future
@@ -33,7 +32,10 @@ from collections.abc import Callable, Hashable, Iterable
 from datetime import date, timedelta
 from typing import Any, TypeVar
 
-from .. import db
+from pydantic import TypeAdapter
+
+from .. import admins, body_insights, db, energy, garmin_sync, intensity, technique, workout_analysis
+from . import schemas
 
 T = TypeVar("T")
 
@@ -67,10 +69,28 @@ CREATE TABLE IF NOT EXISTS api_cache_snapshot (
 );
 """
 
+# Use the known type for each namespace to restore dates and structured results.
+# The payload supplies only values.
+_JSON_SNAPSHOT = TypeAdapter(Any)
+_SNAPSHOT_TYPES = {
+    "body:today": TypeAdapter(body_insights.BodySnapshot),
+    "body:load": TypeAdapter(body_insights.LoadSnapshot),
+    "garmin:activities": TypeAdapter(list[garmin_sync.CompletedActivity]),
+    "garmin:day-energy": TypeAdapter(energy.GarminDay),
+    "coach:zones": TypeAdapter(intensity.Zones),
+    "coach:technique": TypeAdapter(technique.ActivityForm),
+    "coach:workout_analysis": TypeAdapter(workout_analysis.WorkoutAnalysisResult | None),
+    "coach:trend": TypeAdapter(schemas.CoachTrendResponse),
+    "coach:execution": TypeAdapter(schemas.ExecutionBlockResponse),
+    "profile:level": TypeAdapter(schemas.AthleteLevelResponse),
+    "nutrition:targets": TypeAdapter(schemas.FuelTargetsResponse),
+}
+
 
 def ensure_schema() -> None:
     with db.connect() as conn:
         conn.execute(SNAPSHOT_SCHEMA)
+        admins.restrict_api_tables(conn, "api_cache_snapshot")
 
 
 def _key_text(key: Hashable) -> str:
@@ -88,7 +108,8 @@ def _load_snapshot(namespace: str, user_id: str, key: Hashable) -> tuple[Any, fl
             ).fetchone()
         if row is None or float(row[1]) > MAX_STALE_S:
             return None
-        return pickle.loads(bytes(row[0])), float(row[1])  # noqa: S301 - our own rows only
+        adapter = _SNAPSHOT_TYPES.get(namespace, _JSON_SNAPSHOT)
+        return adapter.validate_json(bytes(row[0])), float(row[1])
     except Exception:  # noqa: BLE001
         logger.debug("cache snapshot read failed", exc_info=True)
         return None
@@ -96,7 +117,8 @@ def _load_snapshot(namespace: str, user_id: str, key: Hashable) -> tuple[Any, fl
 
 def _save_snapshot(namespace: str, user_id: str, key: Hashable, value: Any) -> None:
     try:
-        blob = pickle.dumps(value)
+        adapter = _SNAPSHOT_TYPES.get(namespace, _JSON_SNAPSHOT)
+        blob = adapter.dump_json(value)
         with db.connect() as conn:
             conn.execute(
                 "INSERT INTO api_cache_snapshot (namespace, user_id, cache_key, value, stored_at) "

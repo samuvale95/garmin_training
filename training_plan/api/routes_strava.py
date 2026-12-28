@@ -11,18 +11,61 @@ repeat constantly.
 from __future__ import annotations
 
 import hashlib
+import secrets
 
-from fastapi import APIRouter, Depends
+import httpx
+from fastapi import APIRouter, Depends, Request, Response
 from fastapi.concurrency import run_in_threadpool
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from fastapi.routing import APIRoute
+from psycopg import Error
+from psycopg_pool import PoolTimeout
 from pydantic import BaseModel
 
-from ..strava_sync import StravaSync
+from ..strava_sync import StravaAuthError, StravaRateLimitError, StravaSync, StravaUnavailableError
 from . import schemas
 from .auth import current_user_id
 from .cache import TTL_STRAVA_ATHLETE, TTL_STRAVA_MATCH, TTL_STRAVA_SHOES, cache
-from .user_tokenstore import materialized_strava_paths
+from .user_tokenstore import (
+    clear_strava_states, consume_strava_state, materialized_strava_paths, save_strava_state,
+)
 
-router = APIRouter()
+
+def _failure(status: int, category: str, message: str) -> JSONResponse:
+    return JSONResponse(
+        status_code=status,
+        content=schemas.ErrorResponse(category=category, message=message).model_dump(),
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+def _invalid_state() -> JSONResponse:
+    return _failure(422, "validation_failed", "Autorizzazione Strava non valida o scaduta. Riprova dalle impostazioni.")
+
+
+class _StravaRoute(APIRoute):
+    def get_route_handler(self):
+        handler = super().get_route_handler()
+
+        async def route(request: Request) -> Response:
+            try:
+                return await handler(request)
+            except RequestValidationError:
+                if self.path != "/strava/connect":
+                    raise
+                return _invalid_state()
+            except StravaRateLimitError:
+                return _failure(429, "rate_limited", "Strava ha limitato le richieste. Riprova tra poco.")
+            except (StravaUnavailableError, httpx.HTTPError, Error, PoolTimeout, OSError, RuntimeError):
+                return _failure(503, "integration_unavailable", "Strava temporaneamente indisponibile.")
+            except StravaAuthError:
+                return _failure(409, "strava_not_connected", "Collega o ricollega Strava dalle impostazioni per continuare.")
+
+        return route
+
+
+router = APIRouter(route_class=_StravaRoute)
 
 STRAVA_NAMESPACES = ("strava:match", "strava:matches", "strava:shoes", "strava:athlete")
 
@@ -45,19 +88,44 @@ def _run(user_id: str, work):
 
 
 @router.get("/strava/authorize", response_model=schemas.StravaAuthorizeResponse)
-async def authorize() -> schemas.StravaAuthorizeResponse:
-    # Not user-specific (just this app's own Strava client id/redirect URI), but still
-    # behind the router-level auth gate: an anonymous visitor has no reason to start a
-    # Strava OAuth handshake for an account they can never finish connecting.
-    url = await run_in_threadpool(lambda: StravaSync().authorize_url())
+async def authorize(
+    request: Request, response: Response, user_id: str = Depends(current_user_id),
+) -> schemas.StravaAuthorizeResponse | JSONResponse:
+    if request.url.hostname == "batch.internal":
+        return _failure(422, "validation_failed", "Apri direttamente l'autorizzazione Strava.")
+
+    def issue() -> str:
+        state = secrets.token_urlsafe(32)
+        url = StravaSync().authorize_url(state=state)
+        save_strava_state(user_id, state)
+        return url
+
+    try:
+        url = await run_in_threadpool(issue)
+    except StravaUnavailableError:
+        return _failure(503, "integration_unavailable", "Il collegamento a Strava non è configurato.")
+    response.headers["Cache-Control"] = "no-store"
     return schemas.StravaAuthorizeResponse(authorize_url=url)
 
 
 @router.post("/strava/connect", response_model=schemas.StravaConnectResponse)
 async def connect(
     payload: schemas.StravaConnectRequest, user_id: str = Depends(current_user_id)
-) -> schemas.StravaConnectResponse:
-    await run_in_threadpool(lambda: _run(user_id, lambda sync: sync.exchange_code(payload.code)))
+) -> schemas.StravaConnectResponse | JSONResponse:
+    def exchange() -> bool:
+        if not consume_strava_state(user_id, payload.state):
+            return False
+        _run(user_id, lambda sync: sync.exchange_code(payload.code))
+        return True
+
+    try:
+        valid = await run_in_threadpool(exchange)
+    except StravaRateLimitError:
+        raise
+    except (StravaAuthError, KeyError, ValueError):
+        return _failure(503, "integration_unavailable", "Scambio di autorizzazione Strava non riuscito. Riprova dalle impostazioni.")
+    if not valid:
+        return _invalid_state()
     cache.invalidate(STRAVA_NAMESPACES, user_id)  # a different athlete may be behind this token
     return schemas.StravaConnectResponse(connected=True)
 
@@ -70,7 +138,11 @@ async def status(user_id: str = Depends(current_user_id)) -> schemas.StravaStatu
 
 @router.post("/strava/disconnect", response_model=schemas.StravaDisconnectResponse)
 async def disconnect(user_id: str = Depends(current_user_id)) -> schemas.StravaDisconnectResponse:
-    await run_in_threadpool(lambda: _run(user_id, lambda sync: sync.disconnect()))
+    def unlink() -> None:
+        clear_strava_states(user_id)
+        _run(user_id, lambda sync: sync.disconnect())
+
+    await run_in_threadpool(unlink)
     cache.invalidate(STRAVA_NAMESPACES, user_id)
     return schemas.StravaDisconnectResponse(connected=False)
 

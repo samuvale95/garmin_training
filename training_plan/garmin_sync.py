@@ -5,11 +5,13 @@ import hashlib
 import json
 import logging
 import os
+import re
 import shutil
+import socket
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Mapping, Set
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import date as date_type
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -21,6 +23,7 @@ from garminconnect import (
     GarminConnectConnectionError,
     GarminConnectTooManyRequestsError,
 )
+from urllib3.exceptions import NewConnectionError
 
 from . import exercises
 from .models import (
@@ -69,10 +72,16 @@ RATE_LIMIT_COOLDOWN_SECONDS = 15 * 60
 ACTIVITY_DETAIL_MAX_SAMPLES = 10_000
 AUTH_FAILURE_COOLDOWN_SECONDS = [0, 60, 5 * 60, 15 * 60]
 
+# How far ahead the calendar is kept in sync, and so looked at before a library workout
+# is deleted.
+WINDOW_DAYS = 28
+
 # Independent read-only calls are issued concurrently, a few at a time. Writes are
 # never parallelized (see sync_all/replace_all): they must stay ordered and, on
 # cancellation, must have applied a prefix of the plan rather than an arbitrary subset.
 MAX_PARALLEL_READS = 6
+
+OCCUPIED_DAY = "L’allenamento è già in calendario quel giorno. Per lasciarne uno solo, elimina l’altro."
 
 # `garminconnect` builds a throwaway `requests.Session` for every single API call
 # (its `Client._fresh_api_session`), so each call pays a fresh TLS handshake even
@@ -107,6 +116,20 @@ class GarminSyncError(Exception):
     """Raised when authentication or a Garmin Connect API call fails."""
 
 
+class GarminMissingCredentials(GarminSyncError):
+    """No saved session or credentials were available for login."""
+
+
+class GarminMutationError(GarminSyncError):
+    """A failed preflight. No workout writes have been attempted."""
+
+    def __init__(self, status: int, category: str, message: str, *, workouts: list[ScheduledWorkout] | None = None):
+        super().__init__(message)
+        self.status = status
+        self.category = category
+        self.workouts = workouts
+
+
 class GarminRateLimitError(GarminSyncError):
     """Raised when Garmin rate-limited the login, or a local cooldown is still active.
 
@@ -128,6 +151,86 @@ class GarminMfaRequiredError(GarminSyncError):
         self.client_state = client_state
 
 
+def provider_http_status(exc: BaseException | None) -> int | None:
+    """Keep structured failures ahead of a library authentication wrapper."""
+    unavailable = auth_failed = False
+    pending = [exc]
+    seen = set()
+    while pending:
+        error = pending.pop()
+        if not isinstance(error, BaseException) or id(error) in seen:
+            continue
+        seen.add(id(error))
+        if isinstance(error, (GarminRateLimitError, GarminConnectTooManyRequestsError)):
+            return 429
+        if isinstance(error, (TimeoutError, requests.exceptions.Timeout, requests.exceptions.ConnectionError)):
+            return 503
+        for value in (getattr(getattr(error, "response", None), "status_code", None),
+                      getattr(error, "status_code", None)):
+            if isinstance(value, int):
+                return value
+        if isinstance(error, GarminConnectAuthenticationError):
+            # garminconnect's DI refresh discards the response and keeps only its HTTP status.
+            prefix = "DI token refresh failed: "
+            if str(error).startswith(prefix):
+                status = str(error)[len(prefix):]
+                if status in ("400", "401", "403"):
+                    return 401
+                if status.isdecimal():
+                    return int(status)
+            auth_failed = True
+        unavailable |= isinstance(error, GarminConnectConnectionError)
+        pending.extend((error.__context__ if not error.__suppress_context__ else None,
+                        getattr(error, "error", None), error.__cause__))
+    if auth_failed:
+        return 401
+    return 503 if unavailable else None
+
+
+def _never_connected(exc: BaseException) -> bool:
+    """The connection was never opened: the request cannot have left."""
+    pending, seen = [exc], set()
+    while pending:
+        error = pending.pop()
+        if not isinstance(error, BaseException) or id(error) in seen:
+            continue
+        seen.add(id(error))
+        if isinstance(error, (requests.exceptions.ConnectTimeout, NewConnectionError, ConnectionRefusedError,
+                              socket.gaierror)):
+            return True
+        pending.extend((error.__cause__, None if error.__suppress_context__ else error.__context__,
+                        getattr(error, "reason", None), *error.args))
+    return False
+
+
+def certainly_not_sent(exc: Exception) -> bool:
+    """Whether a failed write certainly changed nothing: the connection never opened, or Garmin
+    refused it (4xx, 401 and 429 included). After a timeout, a connection dropped once the request
+    was out, or a 5xx, the outcome is unknown."""
+    if _never_connected(exc):
+        return True
+    status = provider_http_status(exc)
+    return status is not None and 400 <= status < 500 and status != 408  # 408 is a timeout
+
+
+def read_remote_workout(sync: GarminSync, workout_id: int) -> dict | None:
+    """Only a provider 404 establishes absence."""
+    try:
+        remote = sync.workout_json(workout_id)
+    except Exception as exc:
+        if provider_http_status(exc) == 404:
+            return None
+        raise
+    if not isinstance(remote, dict) or not remote or str(remote.get("workoutId", workout_id)) != str(workout_id):
+        raise ValueError("Invalid Garmin workout response")
+    return remote
+
+
+def _today() -> date_type:
+    from .programs import _today as local_today
+    return local_today()
+
+
 @dataclass
 class SyncResult:
     session: TrainingSession
@@ -142,6 +245,27 @@ class ScheduledWorkout:
     date: date_type
     sport: str
     title: str
+
+
+@dataclass
+class _VerifiedCalendarChange:
+    source: ScheduledWorkout | None
+    destination: ScheduledWorkout | None
+    definition: dict | None
+
+
+def passo_marker(token: str) -> str:
+    return f"[Passo:{token}]"
+
+
+def has_passo_marker(remote: dict, token: str | None) -> bool:
+    return bool(token and str(remote.get("description") or "").splitlines()[:1] == [passo_marker(token)])
+
+
+def marker_token(remote: dict) -> str | None:
+    """The token of the Passo marker a workout carries, if any."""
+    found = re.match(r"\[Passo:([^\]\n]+)\](?=\r?\n|$)", str(remote.get("description") or ""))
+    return found.group(1) if found else None
 
 
 @dataclass
@@ -165,6 +289,8 @@ class CompletedActivity:
     elevation_gain: float | None = None
     # What the watch measured for the activity, from heart rate; None when not reported.
     calories: float | None = None
+    # The library workout the watch ran it from, when Garmin says so.
+    workout_id: int | None = None
 
 
 @dataclass
@@ -200,6 +326,7 @@ class PlanDiff:
     extra_on_garmin: list[ScheduledWorkout]
     changed: list[ChangedSession] = field(default_factory=list)
     content_checked: bool = False
+    to_remove: list[ScheduledWorkout] = field(default_factory=list)
 
 
 def session_key(entry_date: date_type, title: str) -> tuple[date_type, str]:
@@ -235,14 +362,53 @@ def workout_fingerprint(workout: dict) -> str:
                     target.get("workoutTargetTypeKey"),
                     _round_or_none(step.get("targetValueOne"), 4),
                     _round_or_none(step.get("targetValueTwo"), 4),
+                    (step.get("secondaryTargetType") or {}).get("workoutTargetTypeKey"),
+                    _round_or_none(step.get("secondaryTargetValueOne"), 4),
+                    _round_or_none(step.get("secondaryTargetValueTwo"), 4),
+                    step.get("category") or None,
+                    step.get("exerciseName") or None,
+                    (step.get("strokeType") or {}).get("strokeTypeKey"),
+                    (step.get("equipmentType") or {}).get("equipmentTypeKey"),
+                    (step.get("description") or "").strip(),
                 ]
             )
 
     projection = {
         "sport": (workout.get("sportType") or {}).get("sportTypeKey"),
         "steps": steps,
+        "pool_length": _round_or_none(workout.get("poolLength"), 3),
     }
+    return hashlib.sha256(json.dumps(projection, sort_keys=True).encode()).hexdigest()
+
+
+def legacy_workout_fingerprint(workout: dict) -> str:
+    """The fingerprint releases without the Passo marker stored in `garmin_link`. Frozen:
+    it only serves to recognise the workouts they uploaded."""
+    steps = [
+        [
+            (step.get("stepType") or {}).get("stepTypeKey"),
+            (step.get("endCondition") or {}).get("conditionTypeKey"),
+            _round_or_none(step.get("endConditionValue"), 3),
+            (step.get("targetType") or {}).get("workoutTargetTypeKey"),
+            _round_or_none(step.get("targetValueOne"), 4),
+            _round_or_none(step.get("targetValueTwo"), 4),
+        ]
+        for segment in workout.get("workoutSegments") or []
+        for step in _expand_raw_steps(segment.get("workoutSteps") or [])
+    ]
+    projection = {"sport": (workout.get("sportType") or {}).get("sportTypeKey"), "steps": steps}
     return hashlib.sha256(json.dumps(projection, sort_keys=True).encode()).hexdigest()[:16]
+
+
+def verification_error(exc: Exception) -> GarminSyncError:
+    """What a caller sees when a check before a mutation could not be completed."""
+    status = provider_http_status(exc)
+    if status == 401:
+        return GarminSyncError("Ricollega Garmin prima di riprovare.")
+    if status == 429:
+        return GarminRateLimitError("Garmin ha chiesto di riprovare più tardi", RATE_LIMIT_COOLDOWN_SECONDS)
+    return GarminMutationError(503, "integration_unavailable",
+                               "Verifica degli allenamenti Garmin non disponibile. Riprova.")
 
 
 def _expand_raw_steps(raw_steps: list[dict]) -> list[dict]:
@@ -311,7 +477,8 @@ class _ReadOnlyGarmin:
         if method.upper() != "GET":
             logger.info("garmin read-only: skipped %s %s", method, path)
             return {}
-        return self._inner.connectapi(path, method=method, **kwargs)
+        # The library's `connectapi` is always a GET and rejects a `method` argument.
+        return self._inner.connectapi(path, **kwargs)
 
     def __getattr__(self, name: str):
         attr = getattr(self._inner, name)
@@ -415,10 +582,7 @@ class GarminSync:
         # like GET /garmin/workouts intentionally construct GarminSync() with no
         # credentials and rely on exactly this.
         if not has_cached_tokens and (not self._email or not self._password):
-            raise GarminSyncError(
-                "Missing Garmin credentials: set GARMIN_EMAIL and GARMIN_PASSWORD "
-                "in your environment or in a local .env file."
-            )
+            raise GarminMissingCredentials("Missing Garmin credentials")
 
         # A cached session usually needs no login request at all, so the cooldown only
         # guards the case where we would actually hit Garmin's SSO.
@@ -453,20 +617,16 @@ class GarminSync:
         except GarminConnectTooManyRequestsError as exc:
             self._record_failure(rate_limited=True)
             raise GarminRateLimitError(
-                f"Garmin rate-limited this IP (HTTP 429): {exc}. "
+                "Garmin rate-limited this IP (HTTP 429). "
                 f"Wait at least {RATE_LIMIT_COOLDOWN_SECONDS // 60} minutes before retrying. "
                 "This is tied to your IP/network, not only your account.",
                 retry_after_seconds=RATE_LIMIT_COOLDOWN_SECONDS,
             ) from exc
         except GarminConnectAuthenticationError as exc:
             self._record_failure(rate_limited=False)
-            raise GarminSyncError(
-                f"Garmin Connect authentication failed: {exc}. "
-                "Check GARMIN_EMAIL/GARMIN_PASSWORD, and note that a wrong password "
-                "costs several login attempts against Garmin's rate limiter."
-            ) from exc
+            raise GarminSyncError("Garmin ha rifiutato l'accesso. Verifica email e password.") from exc
         except GarminConnectConnectionError as exc:
-            raise GarminSyncError(f"Could not reach Garmin Connect: {exc}") from exc
+            raise GarminSyncError("Could not reach Garmin Connect") from exc
 
         if isinstance(result, tuple) and len(result) == 2 and result[0] == "needs_mfa":
             raise GarminMfaRequiredError(
@@ -491,7 +651,7 @@ class GarminSync:
         except GarminConnectTooManyRequestsError as exc:
             self._record_failure(rate_limited=True)
             raise GarminRateLimitError(
-                f"Garmin rate-limited this IP (HTTP 429): {exc}. "
+                "Garmin rate-limited this IP (HTTP 429). "
                 f"Wait at least {RATE_LIMIT_COOLDOWN_SECONDS // 60} minutes before retrying. "
                 "This is tied to your IP/network, not only your account.",
                 retry_after_seconds=RATE_LIMIT_COOLDOWN_SECONDS,
@@ -499,11 +659,11 @@ class GarminSync:
         except GarminConnectAuthenticationError as exc:
             self._record_failure(rate_limited=False)
             raise GarminSyncError(
-                f"Garmin Connect verification failed: {exc}. "
+                "Garmin Connect verification failed. "
                 "Check the verification code and try again."
             ) from exc
         except GarminConnectConnectionError as exc:
-            raise GarminSyncError(f"Could not reach Garmin Connect: {exc}") from exc
+            raise GarminSyncError("Could not reach Garmin Connect") from exc
 
         self._persist_tokens(client)
         self._clear_state()
@@ -831,12 +991,10 @@ class GarminSync:
         return self.client.get_workout_by_id(workout_id)
 
     def build_workout_payload(self, session: TrainingSession) -> dict:
-        # Falls back rather than raising on an unknown sport: plan files are validated
-        # against SUPPORTED_SPORTS and Garmin-sourced sessions go through
-        # `sport_from_garmin_key`, so this should be unreachable -- but `replace_session`
-        # deletes the old workout *before* creating the new one, and a KeyError here
-        # would mean the workout is gone and nothing took its place.
-        sport_payload = SPORT_TYPE_PAYLOAD.get(session.sport, SPORT_TYPE_PAYLOAD["other"])
+        # Never raises on the sport: `replace_session` deletes the old workout *before*
+        # creating the new one.
+        sport = sport_from_garmin_key(session.sport)
+        sport_type = SPORT_TYPE_PAYLOAD[sport]
 
         if session.steps:
             workout_steps, _ = _build_steps_payload(session.steps, start_order=1)
@@ -862,17 +1020,17 @@ class GarminSync:
         payload = {
             "workoutName": session.title,
             "description": session.description,
-            "sportType": sport_payload,
+            "sportType": sport_type,
             "estimatedDurationInSecs": estimated_duration_secs,
             "workoutSegments": [
                 {
                     "segmentOrder": 1,
-                    "sportType": sport_payload,
+                    "sportType": sport_type,
                     "workoutSteps": workout_steps,
                 }
             ],
         }
-        if session.sport == "swimming":
+        if sport == "swimming":
             # The pool sits on the workout: the watch counts lengths of this size.
             payload["poolLength"] = float(session.pool_length_m or DEFAULT_POOL_LENGTH_M)
             payload["poolLengthUnit"] = POOL_LENGTH_UNIT_PAYLOAD
@@ -944,7 +1102,7 @@ class GarminSync:
             remote = self.client.get_workout_by_id(workout.workout_id)
         except Exception as exc:  # noqa: BLE001 - surfaced as a clean CLI error
             raise GarminSyncError(
-                f"Could not read the scheduled workout for {workout.date} ({workout.title!r}): {exc}"
+                f"Could not read the scheduled workout for {workout.date} ({workout.title!r})"
             ) from exc
 
         local_hash = workout_fingerprint(self.build_workout_payload(session))
@@ -955,19 +1113,52 @@ class GarminSync:
             session=session, workout=workout, local_hash=local_hash, remote_hash=remote_hash
         )
 
-    def replace_session(self, change: ChangedSession) -> SyncResult:
-        """Apply an edited session by removing the scheduled workout and recreating it."""
-        delete_result = self.delete_workout(change.workout)
-        if not delete_result.success:
-            return SyncResult(
-                session=change.session,
-                success=False,
-                error=f"could not remove the outdated workout: {delete_result.error}",
-            )
-        return self.create_and_schedule(change.session)
+    def replace_session(self, change: ChangedSession, *, confirm_external_ids: list[int] | None = None) -> SyncResult:
+        """Apply an edited session, scheduling a new date before releasing the old one."""
+        return self.replace_all([change], confirm_external_ids=confirm_external_ids)[0]
 
-    def replace_all(self, changes: list[ChangedSession]) -> list[SyncResult]:
-        return [self.replace_session(change) for change in changes]
+    def replace_all(
+        self, changes: list[ChangedSession], *, confirm_external_ids: list[int] | None = None,
+        track: Callable | None = None,
+        apply_owned: Callable | None = None,
+    ) -> list[SyncResult]:
+        if not changes:
+            return []
+        dates = {change.workout.scheduled_workout_id: change.session.date for change in changes
+                 if change.session.date != change.workout.date}
+        verified = self._preflight_workouts([change.workout for change in changes], confirm_external_ids,
+                                            move_dates=dates, ours=getattr(track, "ours", None))
+        results = []
+        for change, checked in zip(changes, verified):
+            workout = checked.source
+            if checked.definition is None:
+                results.append(SyncResult(session=change.session, success=True))
+                continue
+            if apply_owned and (result := apply_owned(change, workout or checked.destination, checked.definition)) is not None:
+                results.append(result)
+                continue
+            if change.session.date != change.workout.date:
+                try:
+                    result = self._move_verified_workout(change.workout, checked, change.session.date, track=track)
+                except GarminMutationError as exc:
+                    results.append(SyncResult(change.session, False, str(exc)))
+                    continue
+                if result.success:
+                    try:
+                        self.update_calendar_workout(change.workout.workout_id, change.session, checked.definition,
+                                                     managed_token=marker_token(checked.definition))
+                    except Exception:
+                        logger.warning("Aggiornamento del workout Garmin non confermato", exc_info=True)
+                        results.append(SyncResult(change.session, False, "La nuova data è su Garmin. Le modifiche all’allenamento non sono confermate. Riprova."))
+                        continue
+                results.append(SyncResult(change.session, result.success, result.error))
+                continue
+            deleted = self._delete_verified_workout(workout)
+            if deleted.success:
+                results.append(self.create_and_schedule(change.session))
+            else:
+                results.append(SyncResult(session=change.session, success=False, error=deleted.error))
+        return results
 
     # ---- listing & deleting existing workouts ------------------------------------------
 
@@ -983,9 +1174,12 @@ class GarminSync:
         while (year, month) <= (end.year, end.month):
             try:
                 data = self.client.get_scheduled_workouts(year, month)
+            except GarminConnectTooManyRequestsError as exc:
+                raise GarminRateLimitError("Garmin ha chiesto di riprovare più tardi",
+                                           retry_after_seconds=RATE_LIMIT_COOLDOWN_SECONDS) from exc
             except Exception as exc:  # noqa: BLE001 - surfaced as a clean CLI error
                 raise GarminSyncError(
-                    f"Could not read the Garmin calendar for {year}-{month:02d}: {exc}"
+                    f"Could not read the Garmin calendar for {year}-{month:02d}"
                 ) from exc
             for item in _extract_calendar_items(data):
                 scheduled = _parse_calendar_item(item)
@@ -1012,17 +1206,20 @@ class GarminSync:
         try:
             remote = self.client.get_workout_by_id(workout_id)
         except Exception as exc:  # noqa: BLE001 - surfaced as a clean CLI error
-            raise GarminSyncError(f"Could not read workout {workout_id}: {exc}") from exc
+            raise GarminSyncError(f"Could not read workout {workout_id}") from exc
 
         steps: list[SessionStep] = []
         for segment in remote.get("workoutSegments") or []:
             steps.extend(_parse_workout_steps(segment.get("workoutSteps") or []))
 
+        description = remote.get("description")
+        if isinstance(description, str):
+            description = re.sub(r"^\[Passo:[0-9a-f]{32}\](?:\r?\n|$)", "", description) or None
         return TrainingSession(
             date=date,
             sport=sport_from_garmin_key(sport),
             title=title,
-            description=remote.get("description"),
+            description=description,
             steps=steps,
             pool_length_m=float(remote["poolLength"]) if remote.get("poolLength") else None,
         )
@@ -1035,7 +1232,7 @@ class GarminSync:
         try:
             data = self.client.get_activities_by_date(start.isoformat(), end.isoformat())
         except Exception as exc:  # noqa: BLE001 - surfaced as a clean CLI error
-            raise GarminSyncError(f"Could not read Garmin activities for {start}..{end}: {exc}") from exc
+            raise GarminSyncError(f"Could not read Garmin activities for {start}..{end}") from exc
 
         results = [a for item in data if (a := _parse_activity_item(item)) is not None]
         results.sort(key=lambda a: a.date)
@@ -1056,11 +1253,11 @@ class GarminSync:
             )
         except GarminConnectTooManyRequestsError as exc:
             raise GarminRateLimitError(
-                f"Garmin rate-limited this IP (HTTP 429) reading activity {activity_id}: {exc}",
+                f"Garmin rate-limited this IP (HTTP 429) reading activity {activity_id}",
                 retry_after_seconds=RATE_LIMIT_COOLDOWN_SECONDS,
             ) from exc
         except Exception as exc:  # noqa: BLE001 - surfaced as a clean per-activity error
-            raise GarminSyncError(f"Could not read Garmin activity {activity_id}: {exc}") from exc
+            raise GarminSyncError(f"Could not read Garmin activity {activity_id}") from exc
         return parse_activity_streams(details)
 
     def get_activity_hr_source(self, activity_id: int) -> str | None:
@@ -1073,11 +1270,11 @@ class GarminSync:
             summary = self.client.get_activity(str(activity_id))
         except GarminConnectTooManyRequestsError as exc:
             raise GarminRateLimitError(
-                f"Garmin rate-limited this IP (HTTP 429) reading activity {activity_id}: {exc}",
+                f"Garmin rate-limited this IP (HTTP 429) reading activity {activity_id}",
                 retry_after_seconds=RATE_LIMIT_COOLDOWN_SECONDS,
             ) from exc
         except Exception as exc:  # noqa: BLE001 - surfaced as a clean per-activity error
-            raise GarminSyncError(f"Could not read Garmin activity {activity_id}: {exc}") from exc
+            raise GarminSyncError(f"Could not read Garmin activity {activity_id}") from exc
         return parse_hr_source(summary)
 
     def select_workouts(
@@ -1094,26 +1291,290 @@ class GarminSync:
             selected = [w for w in selected if needle in w.title.lower()]
         return selected
 
-    def delete_workout(self, workout: ScheduledWorkout) -> DeleteResult:
+    def _preflight_workouts(
+        self,
+        workouts: list[ScheduledWorkout],
+        confirm_external_ids: list[int] | None,
+        managed_tokens: Mapping[int, Set[str]] | None = None,
+        *,
+        move_dates: Mapping[int, date_type] | None = None,
+        ours: Callable | None = None,
+    ) -> list[_VerifiedCalendarChange]:
+        """Every check before the first write. A move onto a day that already has the same
+        workout is refused, unless `ours(source, entry)` says that entry is where this very
+        move already put it (see garmin_push.move_arrivals)."""
+        if garmin_readonly():
+            raise GarminMutationError(409, "read_only", "Modifiche Garmin disattivate in modalità di sola lettura")
+
+        definitions: dict[int, dict | None] = {}
+        months: dict[tuple[int, int], set[date_type]] = {}
+        calendar = {}
+        move_dates = move_dates or {}
         try:
-            self.client.unschedule_workout(workout.scheduled_workout_id)
-            self.client.delete_workout(workout.workout_id)
+            for workout in workouts:
+                workout_id = workout.workout_id
+                if workout_id not in definitions:
+                    definitions[workout_id] = read_remote_workout(self, workout_id)
+                if definitions[workout_id] is not None:
+                    for day in (workout.date, move_dates.get(workout.scheduled_workout_id, workout.date)):
+                        months.setdefault((day.year, day.month), set()).add(day)
+            for days in months.values():
+                for entry in self.list_scheduled_workouts(min(days), max(days)):
+                    calendar[(entry.workout_id, entry.scheduled_workout_id, entry.date)] = entry
+        except GarminRateLimitError:
+            raise
+        except Exception as exc:
+            raise verification_error(exc) from exc
+
+        verified = []
+        external = []
+        tokens = managed_tokens or {}
+        for workout in workouts:
+            workout_id = workout.workout_id
+            remote = definitions[workout_id]
+            if remote is None:
+                # Gone already is fine for a deletion; there is nothing left to move.
+                if workout.scheduled_workout_id in move_dates:
+                    raise GarminMutationError(409, "workout_changed",
+                                              "L’allenamento non è più su Garmin. Aggiorna il calendario.")
+                verified.append(_VerifiedCalendarChange(None, None, None))
+                continue
+            entry = calendar.get((workout_id, workout.scheduled_workout_id, workout.date))
+            new_date = move_dates.get(workout.scheduled_workout_id)
+            destination = None
+            if entry is not None and entry.date == new_date:  # nothing to move on Garmin
+                destination = entry
+            elif new_date is not None:
+                # With the source gone from its old day, the same calendar ID here is that entry, moved.
+                others = [item for item in calendar.values() if item.workout_id == workout_id and item.date == new_date]
+                if len(others) > 1 or (others and entry is not None and not self._arrived(entry, others[0], ours)):
+                    raise GarminMutationError(409, "workout_changed", OCCUPIED_DAY)
+                destination = others[0] if others else None
+            if entry is None and destination is None:
+                raise GarminMutationError(409, "workout_changed", "Il calendario Garmin è cambiato. Aggiorna e riprova.")
+            title = remote.get("workoutName")
+            if entry and isinstance(title, str) and title:
+                entry = replace(entry, title=title)
+            verified.append(_VerifiedCalendarChange(entry, destination, remote))
+            if not any(has_passo_marker(remote, token) for token in tokens.get(workout_id, ())):
+                confirmed_entry = entry or destination
+                external.append(replace(confirmed_entry, title=title) if isinstance(title, str) and title else confirmed_entry)
+
+        supplied = confirm_external_ids or []
+        confirmed = set(supplied)
+        absent = {workout_id for workout_id, remote in definitions.items() if remote is None}
+        if len(confirmed) != len(supplied) or confirmed - absent != {entry.workout_id for entry in external}:
+            raise GarminMutationError(409, "external_workout", "Conferma gli allenamenti esterni indicati.",
+                                      workouts=external)
+        return verified
+
+    # (source, destination) calendar IDs of moves this object scheduled and Garmin answered for.
+    _scheduled_moves: frozenset[tuple[int, int]] = frozenset()
+
+    def _arrived(self, source: ScheduledWorkout, destination: ScheduledWorkout, ours: Callable | None) -> bool:
+        pair = (source.scheduled_workout_id, destination.scheduled_workout_id)
+        return pair in self._scheduled_moves or bool(ours and ours(source, destination))
+
+    def _delete_verified_workout(self, workout: ScheduledWorkout) -> DeleteResult:
+        try:
+            for write, identifier in ((self.client.unschedule_workout, workout.scheduled_workout_id),
+                                      (self.client.delete_workout, workout.workout_id)):
+                try:
+                    write(identifier)
+                except Exception as exc:
+                    if provider_http_status(exc) != 404:
+                        raise
         except Exception as exc:  # noqa: BLE001 - reported per-workout, not fatal to the run
             return DeleteResult(workout=workout, success=False, error=str(exc))
         return DeleteResult(workout=workout, success=True)
 
-    def delete_all(self, workouts: list[ScheduledWorkout]) -> list[DeleteResult]:
-        return [self.delete_workout(w) for w in workouts]
+    def delete_workout(self, workout: ScheduledWorkout, *, confirm_external_ids: list[int] | None = None) -> DeleteResult:
+        return self.delete_all([workout], confirm_external_ids=confirm_external_ids)[0]
 
-    def reschedule_workout(self, workout: ScheduledWorkout, new_date: date_type) -> RescheduleResult:
-        """Moves a workout's calendar entry to `new_date`, keeping its definition
-        (`workout_id`) intact -- unlike `delete_workout`, which removes both."""
+    def delete_all(
+        self,
+        workouts: list[ScheduledWorkout],
+        *,
+        confirm_external_ids: list[int] | None = None,
+        managed_tokens: Mapping[int, Set[str]] | None = None,
+        passo_entries: Set[int] = frozenset(),
+    ) -> list[DeleteResult]:
+        """Take the chosen entries off the calendar. A library workout goes only once no
+        other entry schedules it: deleting it would take those with it. `passo_entries`
+        are the calendar IDs Passo recorded as its own, which go together."""
+        tokens = managed_tokens or {}
+        verified = self._preflight_workouts(workouts, confirm_external_ids, tokens)
+        results = [DeleteResult(workout, success=True) for workout in workouts]
+        chosen: dict[int, list[tuple[int, _VerifiedCalendarChange]]] = {}
+        for index, checked in enumerate(verified):
+            if checked.source:
+                results[index] = DeleteResult(checked.source, success=True)
+                chosen.setdefault(checked.source.workout_id, []).append((index, checked))
+        if not chosen:
+            return results
+
+        selected = {checked.source.scheduled_workout_id for items in chosen.values() for _, checked in items}
         try:
-            self.client.unschedule_workout(workout.scheduled_workout_id)
-            self.client.schedule_workout(workout.workout_id, new_date.isoformat())
-        except Exception as exc:  # noqa: BLE001 - reported to the caller, not fatal to the app
-            return RescheduleResult(workout=workout, success=False, error=str(exc))
-        return RescheduleResult(workout=workout, success=True)
+            calendar = self._calendar_around([checked.source.date for items in chosen.values()
+                                              for _, checked in items])
+        except Exception:  # noqa: BLE001 - without it nothing proves the definition is unused
+            logger.warning("Calendario Garmin non letto: i workout restano in libreria", exc_info=True)
+            calendar = None
+
+        for workout_id, items in chosen.items():
+            failed = False
+            for index, checked in items:
+                try:
+                    self.unschedule_calendar_entry(checked.source)
+                except Exception as exc:  # noqa: BLE001 - reported per-workout, not fatal to the run
+                    results[index] = DeleteResult(checked.source, success=False, error=str(exc))
+                    failed = True
+            if failed or calendar is None:
+                continue
+            others = [entry for entry in calendar
+                      if entry.workout_id == workout_id and entry.scheduled_workout_id not in selected]
+            definition = items[0][1].definition
+            passo = (any(has_passo_marker(definition, token) for token in tokens.get(workout_id, ()))
+                     and any(checked.source.scheduled_workout_id in passo_entries for _, checked in items))
+            try:
+                for entry in list(others):
+                    if passo and entry.scheduled_workout_id in passo_entries:
+                        self.unschedule_calendar_entry(entry)
+                        others.remove(entry)
+                gone = selected | (passo_entries if passo else set())
+                if not others and not self.scheduled_elsewhere(workout_id, [e.date for e in calendar], gone):
+                    try:
+                        self.client.delete_workout(workout_id)
+                    except Exception as exc:
+                        if provider_http_status(exc) != 404:
+                            raise
+            except Exception as exc:  # noqa: BLE001 - reported per-workout, not fatal to the run
+                for index, checked in items:
+                    results[index] = DeleteResult(checked.source, success=False, error=str(exc))
+        return results
+
+    def scheduled_elsewhere(self, workout_id: int, days: list[date_type], removed: Set[int]) -> bool:
+        """Read just before deleting a library workout, which takes every entry with it: the
+        user may have scheduled it again since the calendar was last looked at."""
+        return any(item.workout_id == workout_id and item.scheduled_workout_id not in removed
+                   for item in self._calendar_around(days))
+
+    def _calendar_around(self, days: list[date_type]) -> list[ScheduledWorkout]:
+        """Every entry in the months of `days` and of the sync window."""
+        start = _today() - timedelta(days=1)
+        months = {(day.year, day.month)
+                  for day in (*days, *(start + timedelta(days=n) for n in range(WINDOW_DAYS + 2)))}
+        entries: list[ScheduledWorkout] = []
+        for year, month in sorted(months):
+            following = date_type(year + month // 12, month % 12 + 1, 1)
+            entries += self.list_scheduled_workouts(date_type(year, month, 1), following - timedelta(days=1))
+        return entries
+
+    def reschedule_workout(
+        self,
+        workout: ScheduledWorkout,
+        new_date: date_type,
+        *,
+        confirm_external_ids: list[int] | None = None,
+        managed_tokens: Mapping[int, Set[str]] | None = None,
+        track: Callable | None = None,
+    ) -> RescheduleResult:
+        """Move a verified calendar entry while keeping its library definition."""
+        dates = {workout.scheduled_workout_id: new_date} if workout.date != new_date else None
+        checked, = self._preflight_workouts([workout], confirm_external_ids, managed_tokens, move_dates=dates,
+                                            ours=getattr(track, "ours", None))
+        return self._move_verified_workout(workout, checked, new_date, track=track)
+
+    def _move_verified_workout(
+        self, workout: ScheduledWorkout, checked: _VerifiedCalendarChange, new_date: date_type,
+        *, track: Callable | None = None,
+    ) -> RescheduleResult:
+        entry = checked.source
+        if entry is None or entry.date == new_date:
+            if settle := getattr(track, "settle", None):
+                try:
+                    settle(workout)
+                except Exception:  # noqa: BLE001 - nothing was written; the next push looks again
+                    logger.warning("Spostamento Garmin in sospeso non controllato", exc_info=True)
+            return RescheduleResult(workout=entry or workout, success=True)
+        # `track` records the move durably before the first write (see garmin_push.move_tracker).
+        tracked = track(entry, checked.definition, new_date, checked.destination) if track else None
+        try:
+            if checked.destination is None:
+                if tracked:
+                    tracked.writing(self._entries_before_write(entry.workout_id, new_date))
+                scheduled_id = self.schedule_calendar_entry(entry.workout_id, new_date, source=entry)
+                if tracked:
+                    tracked.scheduled(scheduled_id)
+                if scheduled_id == entry.scheduled_workout_id:
+                    if tracked:
+                        tracked.moved(scheduled_id)
+                    return RescheduleResult(workout=entry, success=True)
+                self._scheduled_moves |= {(entry.scheduled_workout_id, scheduled_id)}
+            else:
+                scheduled_id = checked.destination.scheduled_workout_id
+        except Exception as exc:
+            if tracked:
+                tracked.failed(exc)
+            logger.warning("Pianificazione della nuova data Garmin non confermata", exc_info=True)
+            return RescheduleResult(workout=entry, success=False,
+                                    error="Garmin non ha confermato la nuova data. Riprova.")
+        try:
+            self.unschedule_calendar_entry(entry)
+        except Exception:
+            logger.warning("Rimozione della vecchia data Garmin non confermata", exc_info=True)
+            return RescheduleResult(workout=entry, success=False,
+                                    error="La nuova data è su Garmin. La rimozione della vecchia data non è confermata. Riprova.")
+        if tracked:
+            tracked.moved(scheduled_id)
+        return RescheduleResult(workout=entry, success=True)
+
+    def _entries_before_write(self, workout_id: int, day: date_type) -> list[int]:
+        """The calendar IDs this workout already has on `day`, read just before scheduling it there."""
+        try:
+            entries = self.list_scheduled_workouts(day, day)
+        except Exception as exc:
+            exc.nothing_sent = True
+            raise
+        return [item.scheduled_workout_id for item in entries if item.workout_id == workout_id]
+
+    def schedule_calendar_entry(self, workout_id: int, day: date_type, *, source: ScheduledWorkout | None = None) -> int:
+        try:
+            scheduled = self.client.schedule_workout(workout_id, day.isoformat())
+        except Exception as exc:
+            # Said here, about the write alone: a read that fails after it proves nothing.
+            exc.nothing_sent = certainly_not_sent(exc)
+            raise
+        raw = (scheduled.get("workoutScheduleId") or scheduled.get("scheduleId") or scheduled.get("id")
+               if isinstance(scheduled, dict) else None)
+        # If Garmin reused the source ID, it must now point to the destination.
+        if raw is not None and (source is None or int(raw) != source.scheduled_workout_id):
+            return int(raw)
+        entries = [item for item in self.list_scheduled_workouts(day, day) if item.workout_id == workout_id]
+        if len(entries) != 1:
+            raise GarminSyncError("Garmin non ha ancora confermato il calendario. Riprova.")
+        return entries[0].scheduled_workout_id
+
+    def unschedule_calendar_entry(self, entry: ScheduledWorkout) -> None:
+        try:
+            self.client.unschedule_workout(entry.scheduled_workout_id)
+        except Exception as exc:
+            if provider_http_status(exc) != 404:
+                raise
+
+    def update_calendar_workout(
+        self, workout_id: int, session: TrainingSession, remote: dict, *, managed_token: str | None = None,
+    ) -> None:
+        payload = self.build_workout_payload(session)
+        description = payload.get("description") or ""
+        if managed_token:
+            marker = passo_marker(managed_token)
+            description = f"{marker}\n{description}" if description else marker
+            payload["description"] = description
+        if (remote.get("workoutName") != payload["workoutName"]
+                or (remote.get("description") or "") != description
+                or workout_fingerprint(remote) != workout_fingerprint(payload)):
+            self.client.update_workout(workout_id, payload)
 
 
 def _build_steps_payload(items: list[SessionStep], start_order: int) -> tuple[list[dict], int]:
@@ -1443,6 +1904,7 @@ def _parse_activity_item(item: dict) -> CompletedActivity | None:
         avg_power=_number(item.get("avgPower")),
         elevation_gain=_number(item.get("elevationGain")),
         calories=_number(item.get("calories")),
+        workout_id=_whole(item.get("workoutId")),
     )
 
 

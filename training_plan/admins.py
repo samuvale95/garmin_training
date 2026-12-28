@@ -8,13 +8,17 @@ added before its owner ever signs in; it takes effect on their first login.
 
 from __future__ import annotations
 
+import logging
 import os
 import re
 from typing import Any
 
+from psycopg.errors import InsufficientPrivilege
 from psycopg.rows import dict_row
 
 from . import db
+
+logger = logging.getLogger(__name__)
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS app_admins (
@@ -31,9 +35,33 @@ class InvalidEmail(ValueError):
     pass
 
 
+def restrict_api_tables(conn, *tables: str) -> None:
+    """Protect backend tables when the API role can still read and write through RLS."""
+    for table in tables:
+        role, bypasses_rls = conn.execute(
+            """SELECT current_user,
+                      r.rolsuper OR (
+                          pg_has_role(r.oid, t.relowner, 'USAGE')
+                          AND (r.rolbypassrls OR NOT t.relforcerowsecurity)
+                      )
+               FROM pg_class t JOIN pg_roles r ON r.rolname = current_user
+               WHERE t.oid = to_regclass(quote_ident(%s))""",
+            (table,),
+        ).fetchone()
+        if not bypasses_rls:
+            logger.warning("RLS and REVOKE skipped for %s: API role %s cannot bypass row security", table, role)
+            continue
+        try:
+            with conn.transaction():
+                db.restrict_client_roles(conn, table)
+        except InsufficientPrivilege:
+            logger.warning("RLS and REVOKE skipped for %s: API role %s cannot alter it", table, role)
+
+
 def ensure_schema() -> None:
     with db.connect() as conn:
         conn.execute(SCHEMA)
+        restrict_api_tables(conn, "app_admins")
 
 
 def bootstrap_ids() -> set[str]:

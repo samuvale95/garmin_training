@@ -7,6 +7,7 @@ import pytest
 from training_plan.garmin_sync import (
     ChangedSession,
     GarminMfaRequiredError,
+    GarminMutationError,
     GarminRateLimitError,
     GarminSync,
     GarminSyncError,
@@ -21,6 +22,12 @@ from training_plan.models import (
     Step,
     TrainingSession,
 )
+
+
+@pytest.fixture(autouse=True)
+def forward_mutations_to_fake_client(monkeypatch):
+    # This module uses fake Garmin clients to assert individual SDK calls.
+    monkeypatch.delenv("PASSO_GARMIN_READONLY", raising=False)
 
 
 class FakeClient:
@@ -50,19 +57,29 @@ class FakeClient:
         if self.schedule_should_fail:
             raise RuntimeError("schedule failed")
         self.scheduled.append((workout_id, date_str))
-        return {}
+        day = date.fromisoformat(date_str)
+        scheduled_id = 1000 + len(self.scheduled)
+        month = self.calendar_by_month.setdefault((day.year, day.month), {"calendarItems": []})
+        title = self.workouts_by_id.get(workout_id, {}).get("workoutName", "Allenamento")
+        month["calendarItems"].append(_calendar_item(scheduled_id, workout_id, date_str, title, "running"))
+        return {"workoutScheduleId": scheduled_id}
 
     def get_scheduled_workouts(self, year, month):
         return self.calendar_by_month.get((year, month), {"calendarItems": []})
 
     def unschedule_workout(self, scheduled_workout_id):
         self.unscheduled.append(scheduled_workout_id)
+        for month in self.calendar_by_month.values():
+            month["calendarItems"] = [item for item in month["calendarItems"] if item["id"] != scheduled_workout_id]
 
     def delete_workout(self, workout_id):
         self.deleted.append(workout_id)
 
     def get_workout_by_id(self, workout_id):
         return self.workouts_by_id[workout_id]
+
+    def update_workout(self, workout_id, payload):
+        self.workouts_by_id[workout_id] = payload
 
 
 def make_sync_with_fake_client():
@@ -1020,50 +1037,70 @@ def _change(session, workout):
     return ChangedSession(session=session, workout=workout, local_hash="", remote_hash="")
 
 
-def test_replace_session_reschedules_on_the_sessions_own_date():
-    """Editing a workout's *day* is a replace, not a separate operation.
+def _seed_workouts(fake, *workouts):
+    for workout in workouts:
+        fake.workouts_by_id[workout.workout_id] = {"workoutName": workout.title}
+        month = fake.calendar_by_month.setdefault((workout.date.year, workout.date.month), {"calendarItems": []})
+        month["calendarItems"].append(_calendar_item(
+            workout.scheduled_workout_id, workout.workout_id, str(workout.date), workout.title, workout.sport
+        ))
 
-    Garmin schedules a workout definition onto a date, so there is nothing to "move":
-    the old calendar entry is unscheduled and deleted, and the new one is scheduled on
-    whatever day the edited session now carries. This is what the workout editor's day
-    field relies on -- including for a workout that only exists on Garmin, with no plan
-    file behind it to re-import.
-    """
+
+def test_replace_session_reschedules_on_the_sessions_own_date():
+    """A date edit keeps the workout ID and schedules it before removing the source."""
     sync, fake = make_sync_with_fake_client()
     workout = ScheduledWorkout(
         scheduled_workout_id=7, workout_id=42, date=date(2026, 8, 5), sport="running", title="Ripetute"
     )
     moved = TrainingSession(date=date(2026, 8, 7), sport="running", title="Ripetute")
 
-    result = sync.replace_session(_change(moved, workout))
+    _seed_workouts(fake, workout)
+    result = sync.replace_session(_change(moved, workout), confirm_external_ids=[42])
 
     assert result.success
-    # The old day's entry is gone, rather than left behind as a duplicate...
     assert fake.unscheduled == [7]
-    assert fake.deleted == [42]
-    # ...and the workout now sits on the day the edited session names.
-    assert fake.scheduled == [(fake.next_workout_id, "2026-08-07")]
+    assert fake.deleted == []
+    assert fake.scheduled == [(42, "2026-08-07")]
 
 
-def test_replace_session_does_not_delete_when_the_old_entry_cannot_be_removed():
-    """A failed unschedule must not be followed by a create: that would leave the same
-    session on two days at once, which is worse than not having applied the edit."""
+def test_replace_session_retries_when_the_old_entry_cannot_be_removed(monkeypatch):
     sync, fake = make_sync_with_fake_client()
 
     def failing_unschedule(scheduled_workout_id):
         raise RuntimeError("nope")
 
-    fake.unschedule_workout = failing_unschedule
+    unschedule = fake.unschedule_workout
+    monkeypatch.setattr(fake, "unschedule_workout", failing_unschedule)
     workout = ScheduledWorkout(
         scheduled_workout_id=7, workout_id=42, date=date(2026, 8, 5), sport="running", title="Ripetute"
     )
     moved = TrainingSession(date=date(2026, 8, 7), sport="running", title="Ripetute")
 
-    result = sync.replace_session(_change(moved, workout))
+    _seed_workouts(fake, workout)
+    result = sync.replace_session(_change(moved, workout), confirm_external_ids=[42])
 
     assert not result.success
-    assert "nope" in result.error
-    assert fake.scheduled == []
+    assert "vecchia data" in result.error
+    assert fake.scheduled == [(42, "2026-08-07")]
+    monkeypatch.setattr(fake, "unschedule_workout", unschedule)
+    assert sync.replace_session(_change(moved, workout), confirm_external_ids=[42]).success
+    assert fake.scheduled == [(42, "2026-08-07")]
+    assert fake.unscheduled == [7]
+
+
+def test_replace_all_rejects_an_incomplete_confirmation_before_any_writes():
+    sync, fake = make_sync_with_fake_client()
+    workouts = [
+        ScheduledWorkout(1, 10, date(2026, 8, 1), "running", "A"),
+        ScheduledWorkout(2, 11, date(2026, 8, 2), "running", "B"),
+    ]
+    _seed_workouts(fake, *workouts)
+    changes = [_change(TrainingSession(date=w.date, sport=w.sport, title=w.title), w) for w in workouts]
+    with pytest.raises(GarminMutationError) as rejected:
+        sync.replace_all(changes, confirm_external_ids=[10])
+    assert rejected.value.category == "external_workout"
+    assert rejected.value.workouts == workouts
+    assert fake.unscheduled == fake.deleted == fake.uploaded == fake.scheduled == []
 
 
 # ---- listing existing workouts -----------------------------------------------------------
@@ -1281,7 +1318,8 @@ def test_delete_workout_success():
     sync, fake = make_sync_with_fake_client()
     workout = ScheduledWorkout(1, 10, date(2026, 8, 1), "running", "Easy Run")
 
-    result = sync.delete_workout(workout)
+    _seed_workouts(fake, workout)
+    result = sync.delete_workout(workout, confirm_external_ids=[10])
 
     assert result.success
     assert fake.unscheduled == [1]
@@ -1304,7 +1342,8 @@ def test_delete_all_continues_after_one_failure():
 
     fake.delete_workout = flaky_delete
 
-    results = sync.delete_all(workouts)
+    _seed_workouts(fake, *workouts)
+    results = sync.delete_all(workouts, confirm_external_ids=[10, 11])
 
     assert [r.success for r in results] == [True, False]
     assert results[1].error == "cannot delete"
@@ -1317,7 +1356,8 @@ def test_reschedule_workout_moves_calendar_entry_without_deleting_it():
     sync, fake = make_sync_with_fake_client()
     workout = ScheduledWorkout(1, 10, date(2026, 8, 1), "running", "Easy Run")
 
-    result = sync.reschedule_workout(workout, date(2026, 8, 5))
+    _seed_workouts(fake, workout)
+    result = sync.reschedule_workout(workout, date(2026, 8, 5), confirm_external_ids=[10])
 
     assert result.success
     assert fake.unscheduled == [1]
@@ -1330,10 +1370,11 @@ def test_reschedule_workout_reports_failure():
     workout = ScheduledWorkout(1, 10, date(2026, 8, 1), "running", "Easy Run")
     fake.schedule_should_fail = True
 
-    result = sync.reschedule_workout(workout, date(2026, 8, 5))
+    _seed_workouts(fake, workout)
+    result = sync.reschedule_workout(workout, date(2026, 8, 5), confirm_external_ids=[10])
 
     assert not result.success
-    assert result.error == "schedule failed"
+    assert result.error == "Garmin non ha confermato la nuova data. Riprova."
 
 
 # ---- user profile ---------------------------------------------------------------------------

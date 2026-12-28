@@ -1,46 +1,67 @@
-"""In-process async job store for the Garmin write operation (screen 06).
-
-Each job runs on its own background thread, so the HTTP request that starts it returns
-immediately and the job keeps going even if the client disconnects (design.md decision
-#2). Jobs from different users run concurrently and independently -- each carries its
-own `user_id` and materializes its own Garmin tokenstore (see `_run`), unlike the single
-shared session the original local-tool design assumed. State is held in memory only --
-lost on process restart, an accepted trade-off carried over from that design (see
-design.md's Risks section): a mid-flight job disappearing on a redeploy is judged
-tolerable for now, same as before.
-"""
-
+"""Process-local polling for the database-backed Garmin reconciler."""
 from __future__ import annotations
 
 import logging
 import threading
 import time
-import uuid
-from collections.abc import Callable
-from dataclasses import dataclass, field
-from datetime import date as date_type
+from contextlib import ExitStack
+from dataclasses import dataclass, field, replace
+from datetime import date
+from uuid import uuid4
 
 from .. import garmin_push
-from ..garmin_sync import ChangedSession, GarminRateLimitError, GarminSync, GarminSyncError
-from ..models import TrainingSession
+from ..garmin_sync import GarminRateLimitError, GarminSyncError, garmin_readonly
+from . import garmin_session
 from .cache import invalidate_calendar
-from .user_tokenstore import materialized_garmin_tokenstore
 
-# Finished jobs are kept only long enough for the client to read their final state
-# (the sync-result screen polls until `status != "running"`, then stops). Without this
-# the store grew for the life of the process, holding on to every session ever synced.
-FINISHED_JOB_RETENTION_SECONDS = 60 * 60
-
+FINISHED_JOB_RETENTION_SECONDS = 3600
+PUSH_RETRY_EVERY_S = 300
+LOCK_WAIT_SECONDS = 30
 logger = logging.getLogger(__name__)
+
+
+class SyncUnavailable(Exception):
+    def __init__(self, status, category, message, retry_after_seconds=None):
+        super().__init__(message)
+        self.status = status
+        self.category = category
+        self.retry_after_seconds = retry_after_seconds
+
+
+def _connection(user_id: str) -> dict:
+    try:
+        connection = garmin_session.status(user_id)
+    except Exception as exc:
+        raise SyncUnavailable(503, "integration_unavailable", "Collegamento Garmin non disponibile") from exc
+    if connection.get("cooldown_active") and connection.get("reason") == "rate_limited":
+        raise SyncUnavailable(429, "rate_limited", "Garmin ha chiesto di riprovare più tardi",
+                              connection.get("retry_after_seconds"))
+    return connection
+
+
+def check_connection(user_id: str) -> bool:
+    return bool(_connection(user_id)["connected"])
+
+
+def require_connection(user_id: str) -> None:
+    connection = _connection(user_id)
+    if connection["connected"]:
+        return
+    if connection.get("reason") == "integration_unavailable":
+        raise SyncUnavailable(503, "integration_unavailable", "Collegamento Garmin non disponibile")
+    if connection.get("cooldown_active"):
+        raise SyncUnavailable(409, "auth_failed", "Attendi prima di riprovare il collegamento a Garmin",
+                              connection.get("retry_after_seconds"))
+    raise SyncUnavailable(409, "auth_failed", "Collega o ricollega Garmin nelle impostazioni")
 
 
 @dataclass
 class SyncItem:
-    date: date_type
+    date: date
     sport: str
     title: str
-    kind: str  # "create" | "replace"
-    status: str = "pending"  # pending | ok | failed
+    kind: str
+    status: str = "pending"
     error: str | None = None
 
 
@@ -48,16 +69,17 @@ class SyncItem:
 class SyncJob:
     job_id: str
     user_id: str
-    items: list[SyncItem]
-    status: str = "running"  # running | done | cancelled | failed
+    items: list[SyncItem] = field(default_factory=list)
+    status: str = "running"
     cancel_requested: bool = False
     failure: str | None = None
     failure_category: str | None = None
     finished_at: float | None = None
+    rerun: bool = False
 
     @property
     def completed(self) -> int:
-        return sum(1 for item in self.items if item.status != "pending")
+        return sum(item.status != "pending" for item in self.items)
 
     @property
     def total(self) -> int:
@@ -65,148 +87,205 @@ class SyncJob:
 
 
 class SyncJobStore:
-    """Holds in-flight and recently-finished sync jobs, keyed by job id."""
+    """Jobs report progress. The links table records reconciliation across restarts."""
 
     def __init__(self) -> None:
         self._jobs: dict[str, SyncJob] = {}
+        self._active: dict[str, SyncJob] = {}
+        self._last_retry: dict[str, float] = {}
         self._lock = threading.Lock()
 
-    def _cancel_requested(self, job: SyncJob) -> bool:
+    def running(self, user_id: str) -> bool:
+        with self._lock:
+            return user_id in self._active
+
+    def retry(self, user_id: str) -> bool:
+        with self._lock:
+            now = time.monotonic()
+            if now - self._last_retry.get(user_id, float("-inf")) < PUSH_RETRY_EVERY_S:
+                return False
+            self._last_retry[user_id] = now
+        return self.start(user_id, automatic=True) is not None
+
+    def start(self, user_id: str, *, automatic: bool = False) -> str | None:
+        if not user_id:
+            raise ValueError("user_id is required")
+        if not automatic:
+            require_connection(user_id)
+        if garmin_readonly():
+            if automatic:
+                return None
+            raise SyncUnavailable(409, "read_only", "Invio Garmin disattivato in modalità di sola lettura")
+        with self._lock:
+            active = self._active.get(user_id)
+            if active:
+                active.rerun |= automatic
+                return active.job_id
+        held = None
+        if not automatic:
+            held = ExitStack()
+            try:
+                acquired = held.enter_context(garmin_push.sync_lock(user_id))
+            except Exception as exc:
+                held.close()
+                raise SyncUnavailable(503, "integration_unavailable", "Avvio invio Garmin non disponibile") from exc
+            if not acquired:
+                held.close()
+                with self._lock:
+                    active = self._active.get(user_id)
+                    if active:
+                        return active.job_id
+                raise SyncUnavailable(409, "sync_running", "Un invio a Garmin è già in corso")
+        with self._lock:
+            active = self._active.get(user_id)
+            if active:
+                if held:
+                    held.close()
+                active.rerun |= automatic
+                return active.job_id
+            now = time.monotonic()
+            self._jobs = {key: job for key, job in self._jobs.items()
+                          if job.finished_at is None or now - job.finished_at < FINISHED_JOB_RETENTION_SECONDS}
+            self._last_retry = {key: when for key, when in self._last_retry.items()
+                                if now - when < PUSH_RETRY_EVERY_S}
+            job = SyncJob(job_id=uuid4().hex, user_id=user_id)
+            self._jobs[job.job_id] = job
+            self._active[user_id] = job
+            try:
+                threading.Thread(target=self._run, args=(job, automatic, held), daemon=True).start()
+            except Exception:
+                if held:
+                    held.close()
+                del self._active[user_id]
+                del self._jobs[job.job_id]
+                raise SyncUnavailable(503, "integration_unavailable", "Avvio invio Garmin non disponibile")
+        return job.job_id
+
+    def _cancelled(self, job) -> bool:
         with self._lock:
             return job.cancel_requested
 
-    def _finish(self, job: SyncJob, status: str, failure: str | None = None, category: str | None = None) -> None:
-        """Mark a job terminal (under the lock) and drop long-finished ones."""
+    def _progress(self, job, session, link, kind):
+        item = SyncItem(session.date if session else link.get("garmin_date") or garmin_push._today(),
+                        session.sport if session else "other",
+                        session.title if session else "Seduta rimossa", kind)
         with self._lock:
-            job.status = status
-            job.failure = failure
-            job.failure_category = category
-            job.finished_at = time.monotonic()
-            cutoff = time.monotonic() - FINISHED_JOB_RETENTION_SECONDS
-            for job_id in [
-                jid
-                for jid, existing in self._jobs.items()
-                if existing.finished_at is not None and existing.finished_at < cutoff
-            ]:
-                del self._jobs[job_id]
+            job.items.append(item)
 
-    def start(
-        self,
-        user_id: str,
-        to_create: list[TrainingSession],
-        changed: list[ChangedSession],
-        prompt_mfa: Callable[[], str] | None = None,
-    ) -> str:
-        job_id = uuid.uuid4().hex
-        items = [
-            SyncItem(date=c.session.date, sport=c.session.sport, title=c.session.title, kind="replace")
-            for c in changed
-        ] + [SyncItem(date=s.date, sport=s.sport, title=s.title, kind="create") for s in to_create]
-
-        job = SyncJob(job_id=job_id, user_id=user_id, items=items)
-        with self._lock:
-            self._jobs[job_id] = job
-
-        thread = threading.Thread(
-            target=self._run, args=(user_id, job, changed, to_create, prompt_mfa), daemon=True
-        )
-        thread.start()
-        return job_id
-
-    def _run(
-        self,
-        user_id: str,
-        job: SyncJob,
-        changed: list[ChangedSession],
-        to_create: list[TrainingSession],
-        prompt_mfa: Callable[[], str] | None,
-    ) -> None:
-        # The whole job -- possibly dozens of sequential Garmin writes -- runs against
-        # one materialized tokenstore, persisted back to Postgres once at the end
-        # (inside the `with`) rather than once per item, matching `garmin_session.run`'s
-        # per-request granularity would mean checking the token out and back in per
-        # workout for no benefit here: this thread is the only thing touching it.
-        try:
-            self._run_logged_in(user_id, job, changed, to_create, prompt_mfa)
-        except Exception as exc:  # noqa: BLE001 - anything else must still end the job
-            # Without this an unexpected error (a tokenstore read, a network failure
-            # outside an item) killed the thread and left the job "running" forever:
-            # the sync screen spun with no way out.
-            logger.exception("sync job %s crashed", job.job_id)
+        def finish(error):
             with self._lock:
-                running = job.status == "running"
-            if running:
-                self._finish(job, "failed", str(exc), "server_error")
+                item.status = "failed" if error else "ok"
+                item.error = error
 
-    def _run_logged_in(
-        self,
-        user_id: str,
-        job: SyncJob,
-        changed: list[ChangedSession],
-        to_create: list[TrainingSession],
-        prompt_mfa: Callable[[], str] | None,
-    ) -> None:
-        with materialized_garmin_tokenstore(user_id) as tmp_dir:
-            sync = GarminSync(tokenstore=str(tmp_dir), prompt_mfa=prompt_mfa)
+        return finish
+
+    def _reconcile(self, job):
+        def work(sync):
             try:
-                sync.login()
-            except GarminRateLimitError as exc:
-                self._finish(job, "failed", str(exc), "rate_limited")
-                return
+                return garmin_push.reconcile(
+                    job.user_id, sync, cancelled=lambda: self._cancelled(job),
+                    progress=lambda *args: self._progress(job, *args))
+            except GarminRateLimitError:
+                raise
             except GarminSyncError as exc:
-                sync.disconnect()
-                self._finish(job, "failed", str(exc), "auth_failed")
+                raise SyncUnavailable(503, "integration_unavailable", "Calendario Garmin non disponibile") from exc
+
+        with self._lock:
+            start = len(job.items)
+        try:
+            report = garmin_session.run(job.user_id, work)
+        finally:
+            with self._lock:
+                confirmed = any(item.status == "ok" for item in job.items[start:])
+            if confirmed:
+                try:
+                    invalidate_calendar(job.user_id)
+                except Exception:
+                    logger.warning("Impossibile aggiornare la cache del calendario", exc_info=True)
+        if report.stopped_early == "cancelled":
+            return "cancelled", None, None
+        if report.stopped_early == "rate_limited":
+            return "failed", "Garmin ha chiesto di riprovare più tardi", "rate_limited"
+        return "done", None, None
+
+    def _work(self, job, automatic, held):
+        if garmin_readonly():
+            return "failed", "Invio Garmin disattivato in modalità di sola lettura", "read_only"
+        if self._cancelled(job):
+            return "cancelled", None, None
+        if held:
+            return self._reconcile(job)
+        if automatic and not check_connection(job.user_id):
+            return "done", None, None
+        # The automatic pass may have been queued by a different web process while
+        # another worker owns the lock. Read the new plan as soon as it releases it.
+        deadline = time.monotonic() + LOCK_WAIT_SECONDS
+        delay = 0.5
+        while not self._cancelled(job) and time.monotonic() < deadline:
+            with garmin_push.sync_lock(job.user_id) as acquired:
+                if acquired:
+                    return self._reconcile(job)
+            remaining = deadline - time.monotonic()
+            if remaining > 0:
+                time.sleep(min(delay, remaining))
+                delay = min(delay * 2, 5)
+        if self._cancelled(job):
+            return "cancelled", None, None
+        return "failed", "Un invio a Garmin è già in corso", "sync_running"
+
+    def _run(self, job, automatic, held):
+        while True:
+            try:
+                with held or ExitStack():
+                    status, failure, category = self._work(job, automatic, held)
+            except (SyncUnavailable, GarminRateLimitError, GarminSyncError) as exc:
+                status = "failed"
+                if isinstance(exc, SyncUnavailable):
+                    failure, category = str(exc), exc.category
+                elif isinstance(exc, GarminRateLimitError):
+                    failure, category = "Garmin ha chiesto di riprovare più tardi", "rate_limited"
+                elif isinstance(exc, (garmin_session.GarminCredentialsUnavailable,
+                                      garmin_session.GarminRequestFailed)):
+                    failure, category = "Collegamento Garmin non disponibile", "integration_unavailable"
+                else:
+                    failure, category = "Ricollega Garmin nelle impostazioni", "auth_failed"
+            except Exception:
+                logger.exception("Garmin sync job failed")
+                status, failure, category = "failed", "Invio Garmin non disponibile", "server_error"
+            held = None
+            if category != "read_only":
+                garmin_push.record_run_error(job.user_id, failure)
+            with self._lock:
+                if status == "done" and job.rerun and not job.cancel_requested:
+                    job.rerun = False
+                    continue
+                job.status, job.failure, job.failure_category = status, failure, category
+                job.finished_at = time.monotonic()
+                self._active.pop(job.user_id, None)
                 return
 
-            try:
-                index = 0
-                for change in changed:
-                    if self._cancel_requested(job):
-                        self._finish(job, "cancelled")
-                        return
-                    result = sync.replace_session(change)
-                    with self._lock:
-                        job.items[index].status = "ok" if result.success else "failed"
-                        job.items[index].error = result.error
-                    index += 1
-
-                for session in to_create:
-                    if self._cancel_requested(job):
-                        self._finish(job, "cancelled")
-                        return
-                    result = sync.create_and_schedule(session)
-                    with self._lock:
-                        job.items[index].status = "ok" if result.success else "failed"
-                        job.items[index].error = result.error
-                    index += 1
-
-                self._finish(job, "done")
-            finally:
-                # Whatever happened -- done, cancelled halfway, or an item that failed --
-                # the Garmin calendar may have changed, so every cached view of it is stale.
-                invalidate_calendar(user_id)
-                try:
-                    garmin_push.forget_links_on(
-                        user_id, [c.session.date for c in changed] + [s.date for s in to_create]
-                    )
-                except Exception:  # noqa: BLE001 - only a duplicate-avoidance step
-                    logger.warning("could not reset Garmin links after a manual sync", exc_info=True)
+    def cancel_user(self, user_id: str) -> None:
+        with self._lock:
+            job = self._active.get(user_id)
+            if job:
+                job.cancel_requested = True
 
     def request_cancel(self, user_id: str, job_id: str) -> bool:
         with self._lock:
             job = self._jobs.get(job_id)
             if job is None or job.user_id != user_id:
                 return False
-            job.cancel_requested = True
+            if job.finished_at is None:
+                job.cancel_requested = True
             return True
 
     def get(self, user_id: str, job_id: str) -> SyncJob | None:
-        """`None` both for an unknown job and for one that belongs to someone else --
-        the two look identical to the caller on purpose, so polling a stale or
-        guessed job id can't be used to learn whether it exists."""
         with self._lock:
             job = self._jobs.get(job_id)
-            return job if job is not None and job.user_id == user_id else None
+            if job is None or job.user_id != user_id:
+                return None
+            # Polling serializes a stable copy while a worker appends progress.
+            return replace(job, items=[replace(item) for item in job.items])
 
 
 job_store = SyncJobStore()

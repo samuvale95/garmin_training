@@ -1,19 +1,24 @@
+from contextlib import nullcontext
+from datetime import date
+
 import pytest
 from fastapi.testclient import TestClient
 
-from training_plan import body_insights
+from training_plan import body_insights, history
 from training_plan.api import app as fastapi_app
 from training_plan.api import garmin_session
 from tests.test_body_insights import EmptyGarminClient, FakeGarminClient, FakeGarminSync
 
 
 @pytest.fixture(autouse=True)
-def fake_garmin_sync(monkeypatch):
+def fake_garmin_sync(monkeypatch, tmp_path):
     FakeGarminSync.client_cls = FakeGarminClient
     monkeypatch.setattr(body_insights, "GarminSync", FakeGarminSync)
     # The body endpoints now take their session from the shared holder, which builds its
     # own GarminSync -- that's the one these tests must intercept.
     monkeypatch.setattr(garmin_session, "GarminSync", FakeGarminSync)
+    monkeypatch.setattr(garmin_session, "materialized_garmin_tokenstore", lambda *a, **kw: nullcontext(tmp_path))
+    monkeypatch.setattr(history, "wellness_between", lambda *args: [])
     return FakeGarminSync
 
 
@@ -37,6 +42,7 @@ def test_body_today_returns_snapshot(client):
     assert body["has_overnight_data"] is True
     assert body["readiness_score"] == 78
     assert body["overnight_reliability"] == "affidabile"
+    assert body["garmin_connected"] is True
 
 
 def test_body_today_missing_overnight_data(client, fake_garmin_sync):
@@ -46,6 +52,41 @@ def test_body_today_missing_overnight_data(client, fake_garmin_sync):
     body = response.json()
     assert body["has_overnight_data"] is False
     assert body["overnight_reliability"] == "assente"
+    assert body["garmin_connected"] is True
+
+
+@pytest.mark.parametrize("stored", [False, True])
+def test_body_without_garmin_uses_only_stored_wellness(client, monkeypatch, fake_garmin_sync, stored):
+    day = date.today()
+
+    def wellness(user_id, start, end):
+        assert user_id == "test-user"
+        assert start <= day <= end
+        return [{"day": day, "readiness_score": 72, "readiness_level": "MODERATE", "sleep_total_min": 440, "hrv_ms": 53,
+                 "resting_hr": 49, "acwr": 1.6}] if stored else []
+
+    monkeypatch.setattr(fake_garmin_sync, "connection_status", lambda self: {"connected": False})
+    monkeypatch.setattr(fake_garmin_sync, "login", lambda self: pytest.fail("No tokenstore to log in with"))
+    monkeypatch.setattr(history, "wellness_between", wellness)
+    today = client.get("/body/today")
+    verdict = client.post("/body/readiness", json={})
+    load = client.get("/body/load")
+    conflict = client.post("/body/conflict", json={})
+    assert today.status_code == verdict.status_code == load.status_code == conflict.status_code == 200
+    snapshot = today.json()
+    assert snapshot["garmin_connected"] is verdict.json()["garmin_connected"] is False
+    assert snapshot["has_overnight_data"] is verdict.json()["has_data"] is stored
+    assert snapshot["readiness_score"] == (72 if stored else None)
+    assert snapshot["readiness_level"] == ("media" if stored else None)
+    assert snapshot["hrv_last_night_ms"] == (53 if stored else None)
+    assert load.json()["acute_chronic_ratio"] == (1.6 if stored else None)
+    assert snapshot["overnight_reliability"] == ("affidabile" if stored else "assente")
+
+
+def test_body_still_requires_passo_authentication(client, monkeypatch):
+    monkeypatch.delenv("DEV_AUTH_BYPASS_USER_ID")
+    assert client.get("/body/today").status_code == 401
+    assert client.post("/body/readiness", json={}).status_code == 401
 
 
 def test_body_load_returns_weeks(client):

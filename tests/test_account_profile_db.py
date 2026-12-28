@@ -7,15 +7,18 @@ used. Skipped without it.
 
 from __future__ import annotations
 
+import hashlib
 import os
+from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timedelta, timezone
 from uuid import uuid4
 
 import psycopg
 import pytest
 from psycopg.conninfo import conninfo_to_dict
+from psycopg.types.json import Jsonb
 
-from training_plan import account, admins, athlete, checkin, credits, db, history
+from training_plan import account, admins, athlete, checkin, credits, db, history, plan_store, programs
 from training_plan.api import user_tokenstore
 
 
@@ -34,11 +37,13 @@ def pg(monkeypatch):
         return psycopg.connect(url, options=f"-c search_path={schema}")
 
     monkeypatch.setattr(db, "connect", connect)
-    for module in (db, history, checkin, admins, user_tokenstore, athlete, credits, account):
-        module.ensure_schema()
-    yield connect
-    with psycopg.connect(url) as conn:
-        conn.execute(f'DROP SCHEMA "{schema}" CASCADE')
+    try:
+        for module in (db, history, plan_store, programs, checkin, admins, user_tokenstore, athlete, credits, account):
+            module.ensure_schema()
+        yield connect
+    finally:
+        with psycopg.connect(url) as conn:
+            conn.execute(f'DROP SCHEMA "{schema}" CASCADE')
 
 
 def test_athlete_data_roundtrip(pg):
@@ -56,6 +61,104 @@ def test_settings_roundtrip(pg):
     out = athlete.update_settings("u", {"theme": "notte"})
     assert out["notifications"]["checkin"] is False and out["theme"] == "notte"
     assert athlete.get_settings("u") == out
+
+
+@pytest.mark.parametrize("pace", [[360, 330, 300, 270], [540 / 1.609344, 330, 300, 270]])
+def test_settings_merges_concurrent_patches_and_survives_schema_restart(pg, pace):
+    with pg() as conn:
+        conn.execute("INSERT INTO user_settings (user_id, settings) VALUES (%s, %s)", [
+            "u", Jsonb({"units": "mi", "notifications": {"checkin": False}}),
+        ])
+    athlete.ensure_schema()
+    athlete.ensure_schema()
+    hr = [120, 140, 155, 175]
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        patches = [{"display_name": "Ada", "zone_overrides": {"hr_upper_bpm": hr}},
+                   {"zone_overrides": {"pace_upper_sec_per_km": pace}}]
+        list(pool.map(lambda patch: athlete.update_settings("u", patch), patches))
+    out = athlete.get_settings("u")
+    assert out["display_name"] == "Ada" and out["units"] == "mi" and out["notifications"]["checkin"] is False
+    assert out["zone_overrides"] == {"hr_upper_bpm": hr, "pace_upper_sec_per_km": pace}
+    out = athlete.update_settings("u", {"display_name": None, "zone_overrides": {"hr_upper_bpm": None}})
+    assert out["display_name"] is None
+    assert out["zone_overrides"] == {"hr_upper_bpm": None, "pace_upper_sec_per_km": pace}
+    assert athlete.get_settings("v") == athlete.DEFAULTS
+
+
+def test_strava_state_is_scoped_expiring_hashed_and_single_use(pg):
+    user_tokenstore.save_strava_state("u", "valid-state")
+    user_tokenstore.save_strava_state("v", "valid-state")
+    user_tokenstore.save_strava_state("u", "expired-state")
+    with pg() as conn:
+        rows = conn.execute("SELECT state_hash, expires_at - created_at FROM strava_oauth_state WHERE user_id = %s", ["u"])
+        assert all(len(digest) == 32 and ttl == timedelta(minutes=10) for digest, ttl in rows)
+        conn.execute(
+            """UPDATE strava_oauth_state SET expires_at = now() - interval '1 second'
+               WHERE user_id = %s AND state_hash = %s""",
+            ["u", hashlib.sha256(b"expired-state").digest()],
+        )
+    assert not user_tokenstore.consume_strava_state("wrong-user", "valid-state")
+    assert not user_tokenstore.consume_strava_state("u", "expired-state")
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        futures = [pool.submit(user_tokenstore.consume_strava_state, "u", "valid-state") for _ in range(2)]
+        assert sorted(future.result() for future in futures) == [False, True]
+    user_tokenstore.clear_strava_states("u")
+    assert user_tokenstore.consume_strava_state("v", "valid-state")
+
+
+def test_export_reads_a_coherent_snapshot_with_projects_history_and_token_metadata(pg, monkeypatch):
+    with pg() as conn:
+        conn.execute("""CREATE TABLE mcp_token (
+            user_id TEXT NOT NULL, id UUID NOT NULL, label TEXT, scopes TEXT[], token_hash BYTEA,
+            created_at TIMESTAMPTZ DEFAULT now(), expires_at TIMESTAMPTZ, last_used_at TIMESTAMPTZ,
+            revoked_at TIMESTAMPTZ, PRIMARY KEY (user_id, id))""")
+        for user in ("u", "v"):
+            conn.execute("INSERT INTO user_training_plan (user_id, id, name) VALUES (%s, 'same', %s)", [user, user])
+            conn.execute("INSERT INTO program_draft (user_id, id, data) VALUES (%s, 'same', %s)", [
+                user, Jsonb({"name": user, "original_yaml": "sport: running", "validation": {"token": "private-review"},
+                             "job_token": "private-job", "sessions": [{"title": "Corsa"}]}),
+            ])
+            conn.execute(
+                """INSERT INTO plan_session (user_id, id, date, title, sport, steps, origin, plan_id)
+                   VALUES (%s, %s, CURRENT_DATE, %s, 'running', '[]', 'manual', 'same')""",
+                [user, "d13826b4-4743-4212-91fe-68d9fdf3c4f6", user],
+            )
+        conn.execute("INSERT INTO strava_credentials (user_id, blob, needs_reconnect) VALUES ('u', %s, TRUE)", [b"private-provider"])
+        conn.execute(
+            "INSERT INTO mcp_token (user_id, id, label, scopes, token_hash) VALUES ('u', %s, 'Client', %s, %s)",
+            [uuid4(), ["read"], b"private-token-hash"],
+        )
+        conn.execute("INSERT INTO food_entry (user_id, date, logged_at, source, thumbnail) VALUES ('u', '2026-12-26', "
+                     "'2026-12-26T12:00:00Z', 'manual', %s)", [b"demo"])
+    history.save_activity("u", "garmin", 5, date.today(), {"sport": "running", "title": "before"})
+    history.save_activity("v", "garmin", 5, date.today(), {"sport": "running", "title": "other user"})
+
+    original = account._export_value
+    changed = False
+
+    def update_during_read(value):
+        nonlocal changed
+        if not changed:
+            changed = True
+            with pg() as conn:
+                conn.execute("UPDATE activity SET title = 'after' WHERE user_id = 'u'")
+        return original(value)
+
+    monkeypatch.setattr(account, "_export_value", update_during_read)
+    snapshot = account.export_snapshot("u", "u@example.com")
+    assert snapshot["profile"] == {"user_id": "u", "email": "u@example.com"}
+    assert snapshot["exported_at"].utcoffset() == timedelta(0)
+    exported = snapshot["data"]
+    assert [row["name"] for row in exported["user_training_plan"]] == ["u"]
+    assert [row["title"] for row in exported["plan_session"]] == ["u"]
+    assert [row["title"] for row in exported["activity"]] == ["before"]
+    assert [row["data"]["name"] for row in exported["program_draft"]] == ["u"]
+    assert exported["program_draft"][0]["data"]["sessions"] == [{"title": "Corsa"}]
+    assert exported["food_entry"][0]["thumbnail"] == "ZGVtbw=="
+    assert set(exported["mcp_token"][0]) == {"id", "label", "scopes", "created_at", "expires_at", "last_used_at", "revoked_at"}
+    # The connection flag is exported from metadata while the unreadable blob stays private.
+    assert exported["connections"] == {"garmin": {"connected": False}, "strava": {"connected": False}}
+    assert "private-" not in str(snapshot)
 
 
 def test_records_and_stats_from_stored_activities(pg):
@@ -90,10 +193,15 @@ def test_account_deletion_removes_only_the_callers_rows(pg, monkeypatch):
         with pg() as conn:
             conn.execute("INSERT INTO garmin_credentials (user_id, blob) VALUES (%s, %s)", [user, b"x"])
             conn.execute("INSERT INTO strava_credentials (user_id, blob) VALUES (%s, %s)", [user, b"x"])
+        user_tokenstore.save_strava_state(user, "pending-state")
     credits.reserve("u", "edits")
 
     result = account.delete_account("u", None, "ELIMINA")
-    assert {"athlete_data", "user_settings", "activity", "garmin_credentials", "strava_credentials", "ai_credit_use"} <= set(result["tables"])
+    assert {"athlete_data", "user_settings", "activity", "garmin_credentials", "strava_credentials",
+            "strava_oauth_state"} <= set(result["tables"])
+    assert "ai_credit_use" not in result["tables"]
+    assert not user_tokenstore.consume_strava_state("u", "pending-state")
+    assert user_tokenstore.consume_strava_state("v", "pending-state")
     assert athlete.get_data("u") is None and athlete.get_data("v") is not None
     with pg() as conn:
         assert conn.execute("SELECT count(*) FROM garmin_credentials WHERE user_id = 'u'").fetchone()[0] == 0

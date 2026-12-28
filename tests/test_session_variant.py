@@ -270,12 +270,20 @@ def test_move_check_handles_past_uncompleted_session_moved_to_future():
 def test_session_variant_endpoint_and_not_plan_write(monkeypatch):
     import importlib
     app_mod = importlib.import_module("training_plan.api.app")
-    assert app_mod._is_plan_write("POST", "/plan/session-variant") is False
+    # A variant is only a proposal. The push to Garmin is started by the domain service
+    # after a committed write (docs/DB_FIRST_SPEC.md, "Scrittura e pubblicazione" 7),
+    # so asking for a variant must never reach it.
+    from training_plan import programs
+    from training_plan.api.jobs import job_store
+
+    pushes = []
+    monkeypatch.setattr(programs, "calendar_changed", lambda *a: pushes.append(a))
+    monkeypatch.setattr(job_store, "start", lambda *a, **k: pushes.append(a))
 
     app_mod.app.dependency_overrides[current_user_id] = lambda: "test-user"
     app_mod.app.dependency_overrides[current_user_email] = lambda: None
     try:
-        monkeypatch.setattr(routes_plan.plan_store, "list_sessions", lambda _u: [])
+        monkeypatch.setattr(routes_plan.plan_store, "list_sessions", lambda _u, **k: [])
         monkeypatch.setattr(routes_plan, "_zones", lambda _u: None)
         monkeypatch.setattr(routes_plan.plan_rules, "gather_context", lambda _u, t, threshold_available=False: (RuleContext(2, 150.0, 90.0, t), []))
         monkeypatch.setattr(routes_plan, "coach_state", lambda _u: None)
@@ -310,5 +318,6 @@ def test_session_variant_endpoint_and_not_plan_write(monkeypatch):
         assert body["source"] == "regole"
         assert body["session"]["title"]
         assert body["reason"]
+        assert pushes == []
     finally:
         app_mod.app.dependency_overrides.clear()

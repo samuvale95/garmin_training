@@ -104,22 +104,26 @@ def store(monkeypatch):
     from training_plan import db, plan_store
 
     state = {"stored": [intervals("q", TOMORROW, "Ripetute")], "rows": [], "updates": []}
-    monkeypatch.setattr(db, "get_skeleton", lambda user_id: {})
-    monkeypatch.setattr(db, "save_skeleton", lambda user_id, s: None)
-    monkeypatch.setattr(plan_store, "list_sessions", lambda user_id: state["stored"])
+    monkeypatch.setattr(db, "get_skeleton", lambda user_id, plan_id="default": {})
+    monkeypatch.setattr(db, "save_skeleton", lambda user_id, s, plan_id="default": None)
+    monkeypatch.setattr(plan_store, "list_sessions", lambda user_id, only_active=False: [
+        {"plan_id": "default", **s} for s in state["stored"]])
     monkeypatch.setattr(pa, "handled_events", lambda user_id, today: {k for r in state["rows"] for k in r["keys"]})
     monkeypatch.setattr(
         pa, "_record",
         lambda user_id, today, proposal, status: state["rows"].append({"status": status, "keys": [e.key for e in proposal.events]}) or {"status": status},
     )
-    monkeypatch.setattr(plan_store, "update_session", lambda user_id, sid, content, by_user: state["updates"].append((sid, content["title"])))
+    def apply(user_id, ops, inverse, today):
+        state["updates"].extend((update["id"], update["content"]["title"]) for update in ops["updates"])
+
+    monkeypatch.setattr(pa, "_apply", apply)
     return state
 
 
 def run(mode):
     return pa.run_check(
         "u", TODAY, days=[], checkins=[CheckIn(TODAY, "dolore", None, "ginocchio")], readiness_state=None,
-        threshold_now=None, mode=mode, replan=lambda: None,
+        threshold_now=None, mode=mode, replan=lambda plan_id: None,
     )
 
 

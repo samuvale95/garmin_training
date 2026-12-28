@@ -100,6 +100,8 @@ def calculate_rolling_acwr(
 def find_peak_acwr(
     planned_items: Sequence[Any],
     chronic_weekly_minutes: float | None,
+    *,
+    since: date_type | None = None,
 ) -> AcwrAssessment:
     """Evaluate rolling 7-day acute workload across planned items relative to chronic baseline.
 
@@ -135,6 +137,8 @@ def find_peak_acwr(
 
     # Check rolling 7-day window ending at each planned date
     for d in dates:
+        if since is not None and d < since:
+            continue  # a peak already behind cannot be changed; its days still count below
         window_start = d - timedelta(days=ACUTE_DAYS - 1)
         acute = sum(daily_minutes.get(window_start + timedelta(days=i), 0.0) for i in range(ACUTE_DAYS))
         ratio = calculate_acwr(acute, chronic_weekly_minutes)

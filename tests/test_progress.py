@@ -91,7 +91,7 @@ def test_points_for_the_plan_rest_and_check_in():
     plan = [planned(monday + timedelta(days=d)) for d in (1, 3, 5)]
     days = [DayTraining(monday + timedelta(days=d), 1, 1, 40.0) for d in (1, 3, 5)]
     checkins = [CheckIn(monday + timedelta(days=1), "bene", "facile")]
-    inputs = pg._inputs(TODAY, days, plan, checkins)
+    inputs = pg._inputs(TODAY, days, plan, checkins, {s["id"] for s in plan})
     lines = pg.week_points(inputs, monday, pg.walk_weeks(inputs))
     total = sum(l.points for l in lines)
     # 3 planned days (30) + 2 rest days (10) + check-in (3) + active (20) + all planned (20)

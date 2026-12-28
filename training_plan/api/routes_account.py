@@ -10,12 +10,14 @@ from __future__ import annotations
 import logging
 from datetime import datetime
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import JSONResponse
+from psycopg import Error
+from psycopg_pool import PoolTimeout
 
-from .. import account, athlete, credits, history
-from . import garmin_session, schemas
+from .. import account, athlete, credits, history, zone_recalibration
+from . import garmin_session, routes_coach, schemas
 from .auth import current_user_email, current_user_id
 from .cache import TTL_PROFILE_LEVEL, cache
 
@@ -48,7 +50,11 @@ async def get_athlete(user_id: str = Depends(current_user_id)) -> schemas.Athlet
 async def put_athlete(
     payload: schemas.AthleteDataIn, user_id: str = Depends(current_user_id)
 ) -> schemas.AthleteDataResponse:
-    saved = await run_in_threadpool(athlete.save_data, user_id, payload.model_dump())
+    data = payload.model_dump()
+    for name in ("weekly_minutes", "recent_distance_km", "recent_seconds", "recent_date"):
+        if name not in payload.model_fields_set:
+            del data[name]
+    saved = await run_in_threadpool(athlete.save_data, user_id, data)
     return schemas.AthleteDataResponse(athlete=schemas.AthleteDataOut(**saved))
 
 
@@ -64,8 +70,47 @@ async def get_settings(user_id: str = Depends(current_user_id)) -> schemas.UserS
 async def patch_settings(
     payload: schemas.UserSettingsPatch, user_id: str = Depends(current_user_id)
 ) -> schemas.UserSettingsOut:
-    patch = payload.model_dump(exclude_none=True)
+    patch = payload.model_dump(exclude_unset=True)
     return schemas.UserSettingsOut(**await run_in_threadpool(athlete.update_settings, user_id, patch))
+
+
+def _zone_settings(user_id: str, settings: dict) -> schemas.ZoneSettingsOut:
+    overrides = settings["zone_overrides"]
+    hr = overrides["hr_upper_bpm"]
+    pace = overrides["pace_upper_sec_per_km"]
+    automatic_hr = routes_coach._automatic_zones(user_id) if hr is None else None
+    estimated = routes_coach._estimated_zones(user_id) if pace is None else None
+    automatic_pace = estimated.estimated_threshold_pace_sec if estimated else None
+    return schemas.ZoneSettingsOut(
+        hr=schemas.ZoneSettingOut(
+            mode="manual" if hr is not None else "auto",
+            bounds=zone_recalibration.automatic_hr_bounds(automatic_hr.threshold_hr) if automatic_hr else hr,
+        ),
+        pace=schemas.PaceZoneSettingOut(
+            mode="manual" if pace is not None else "auto",
+            bounds=zone_recalibration.automatic_pace_bounds(automatic_pace) if automatic_pace else pace,
+        ),
+    )
+
+
+@router.get("/settings/zones", response_model=schemas.ZoneSettingsOut)
+async def get_zones(user_id: str = Depends(current_user_id)) -> schemas.ZoneSettingsOut:
+    return await run_in_threadpool(lambda: _zone_settings(user_id, athlete.get_settings(user_id)))
+
+
+@router.patch("/settings/zones", response_model=schemas.ZoneSettingsOut)
+async def patch_zones(
+    payload: schemas.ZoneSettingsPatch, user_id: str = Depends(current_user_id),
+) -> schemas.ZoneSettingsOut:
+    def update() -> schemas.ZoneSettingsOut:
+        patch = payload.model_dump(exclude_unset=True)
+        if not patch:
+            return _zone_settings(user_id, athlete.get_settings(user_id))
+        settings = athlete.update_settings(user_id, {"zone_overrides": patch})
+        cache.invalidate_user(user_id)
+        return _zone_settings(user_id, settings)
+
+    return await run_in_threadpool(update)
 
 
 # ---- records and stats (read from the stored history, cached per activity version) ---------
@@ -113,10 +158,32 @@ async def get_credits(
 # ---- account deletion ---------------------------------------------------------------------
 
 
+@router.get("/account/export", response_model=schemas.AccountExportOut)
+async def export_account(
+    request: Request,
+    user_id: str = Depends(current_user_id), email: str | None = Depends(current_user_email),
+) -> JSONResponse:
+    headers = {"Cache-Control": "no-store"}
+    if request.url.hostname == "batch.internal":
+        body = schemas.ErrorResponse(category="validation_failed", message="Apri direttamente l'esportazione.")
+        return JSONResponse(status_code=422, content=body.model_dump(), headers=headers)
+    try:
+        snapshot = await run_in_threadpool(account.export_snapshot, user_id, email)
+    except (Error, PoolTimeout, RuntimeError):
+        body = schemas.ErrorResponse(category="dependency_unavailable", message="Esportazione temporaneamente indisponibile.")
+        return JSONResponse(status_code=503, content=body.model_dump(), headers=headers)
+    headers["Content-Disposition"] = 'attachment; filename="passo-export.json"'
+    return JSONResponse(
+        content=schemas.AccountExportOut.model_validate(snapshot).model_dump(mode="json"),
+        headers=headers,
+        media_type="application/json; charset=utf-8",
+    )
+
+
 @router.delete(
     "/account",
     response_model=schemas.DeleteAccountResponse,
-    responses={409: {"model": schemas.AccountErrorResponse}, 422: {"model": schemas.AccountErrorResponse}},
+    responses={code: {"model": schemas.AccountErrorResponse} for code in (409, 410, 422, 503)},
 )
 async def delete_account(
     payload: schemas.DeleteAccountRequest,

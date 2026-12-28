@@ -51,9 +51,10 @@ def valid_tokens(**overrides) -> dict:
 
 def test_authorize_url_includes_client_id_and_scope(tmp_path):
     sync = make_sync(tmp_path)
-    url = sync.authorize_url()
+    url = sync.authorize_url(state="a&b")
     assert "client_id=client-id" in url
     assert "scope=activity" in url
+    assert "state=a%26b" in url
 
 
 def test_authorize_url_requires_credentials(monkeypatch, tmp_path):
@@ -89,19 +90,19 @@ def test_exchange_code_stores_tokens(monkeypatch, tmp_path):
 
 def test_connection_status_reflects_stored_refresh_token(tmp_path):
     sync = make_sync(tmp_path, tokens=valid_tokens())
-    assert sync.connection_status() == {"connected": True}
+    assert sync.connection_status()["connected"] is True
 
 
 def test_connection_status_disconnected_with_no_tokens(tmp_path):
     sync = make_sync(tmp_path)
-    assert sync.connection_status() == {"connected": False}
+    assert sync.connection_status()["connected"] is False
 
 
 def test_disconnect_clears_tokenstore(monkeypatch, tmp_path):
     sync = make_sync(tmp_path, tokens=valid_tokens())
     monkeypatch.setattr(strava_sync._SHARED_HTTP_CLIENT, "post", lambda *a, **k: FakeResponse(200, {}))
     sync.disconnect()
-    assert sync.connection_status() == {"connected": False}
+    assert sync.connection_status()["connected"] is False
 
 
 def test_expired_token_is_refreshed_before_use(monkeypatch, tmp_path):
@@ -119,13 +120,34 @@ def test_expired_token_is_refreshed_before_use(monkeypatch, tmp_path):
     assert calls[0]["grant_type"] == "refresh_token"
 
 
-def test_refresh_failure_clears_local_state(monkeypatch, tmp_path):
+def test_refused_refresh_asks_to_reconnect_and_keeps_tokens(monkeypatch, tmp_path):
     sync = make_sync(tmp_path, tokens=valid_tokens(expires_at=int(time.time()) - 10))
     monkeypatch.setattr(strava_sync._SHARED_HTTP_CLIENT, "post", lambda *a, **k: FakeResponse(400, {"error": "invalid_grant"}))
 
     with pytest.raises(StravaAuthError):
         sync._ensure_fresh_access_token()
-    assert sync.connection_status() == {"connected": False}
+    assert sync.connection_status() == {"connected": False, "needs_reconnect": True, "last_sync_at": None}
+    assert json.loads((tmp_path / "strava_tokens.json").read_text())["refresh_token"]
+
+
+@pytest.mark.parametrize("status", [500, 503])
+def test_provider_outage_during_refresh_leaves_the_connection_alone(monkeypatch, tmp_path, status):
+    sync = make_sync(tmp_path, tokens=valid_tokens(expires_at=int(time.time()) - 10))
+    monkeypatch.setattr(strava_sync._SHARED_HTTP_CLIENT, "post", lambda *a, **k: FakeResponse(status, {}))
+
+    with pytest.raises(StravaAuthError):
+        sync._ensure_fresh_access_token()
+    assert sync.connection_status()["connected"] is True
+
+
+def test_successful_read_records_the_time_and_clears_a_refusal(monkeypatch, tmp_path):
+    sync = make_sync(tmp_path, tokens=valid_tokens(needs_reconnect=True))
+    monkeypatch.setattr(strava_sync._SHARED_HTTP_CLIENT, "get", lambda *a, **k: FakeResponse(200, []))
+
+    sync.list_activities(date(2026, 8, 1), date(2026, 8, 2))
+    status = sync.connection_status()
+    assert status["connected"] is True and status["needs_reconnect"] is False
+    assert status["last_sync_at"].endswith("+00:00")
 
 
 # ---- activity matching ------------------------------------------------------------------------
@@ -352,7 +374,7 @@ def test_retire_shoe_survives_a_disconnect(monkeypatch, tmp_path):
     monkeypatch.setattr(strava_sync._SHARED_HTTP_CLIENT, "post", lambda *a, **k: FakeResponse(200, {}))
     sync.disconnect()
 
-    assert sync.connection_status() == {"connected": False}
+    assert sync.connection_status()["connected"] is False
     assert "g1" in make_sync(tmp_path)._retired_gear_ids()
 
 
@@ -427,3 +449,52 @@ def test_the_activity_list_reads_every_page(tmp_path, monkeypatch):
     activities = sync.list_activities(date(2024, 9, 1), date(2026, 9, 1))
     assert len(activities) == strava_sync.STRAVA_PAGE_SIZE + 1
     assert seen == [1, 2]
+
+
+@pytest.mark.parametrize("order", [("running", "cycling"), ("cycling", "running")])
+def test_a_session_with_no_match_does_not_hide_the_other_sport_of_the_day(monkeypatch, tmp_path, order):
+    sync = make_sync(tmp_path, tokens=valid_tokens())
+    sessions = [TrainingSession(date=date(2026, 8, 10), sport=sport, title=sport, steps=[]) for sport in order]
+    run = {"id": 10, "type": "Run", "sport_type": "Run", "moving_time": 1800, "start_date_local": "2026-08-10T07:00:00Z"}
+
+    def fake_get(url, params=None, headers=None, timeout=None):
+        return FakeResponse(200, [run] if url.endswith("/athlete/activities") else run)
+
+    monkeypatch.setattr(strava_sync._SHARED_HTTP_CLIENT, "get", fake_get)
+    match = sync.find_activity_matches_for_range(sessions)["2026-08-10"]
+    assert (match["matched"], match["activity_id"], match["family"]) == (True, 10, "run")
+
+
+@pytest.mark.parametrize(("planned", "kind", "sport_type", "matched"), [
+    ("running", "Walk", "Walk", False),
+    ("running", "Hike", "Hike", False),
+    ("running", "Workout", "Workout", False),
+    ("running", "Run", "TrailRun", True),
+    ("strength_training", "Walk", "Walk", False),
+    ("strength_training", "WeightTraining", "WeightTraining", True),
+    ("strength_training", "Workout", "Workout", True),
+    ("strength_training", "Workout", "Crossfit", True),
+    # Strava files newer types under the generic "Workout": the precise one decides.
+    ("strength_training", "Workout", "Yoga", False),
+    ("calisthenics", "Workout", "Calisthenics", True),
+    ("calisthenics", "WeightTraining", "WeightTraining", True),
+    ("calisthenics", "Run", "Run", False),
+    ("strength_training", "Workout", "Calisthenics", False),
+])
+def test_the_live_match_takes_only_the_sport_family_of_the_session(monkeypatch, tmp_path, planned, kind, sport_type, matched):
+    sync = make_sync(tmp_path, tokens=valid_tokens())
+    session = TrainingSession(date=date(2026, 8, 10), sport=planned, title=planned, steps=[])
+    activity = {"id": 10, "type": kind, "sport_type": sport_type, "moving_time": 1800,
+                "start_date_local": "2026-08-10T07:00:00Z"}
+
+    def fake_get(url, params=None, headers=None, timeout=None):
+        return FakeResponse(200, [activity] if url.endswith("/athlete/activities") else activity)
+
+    monkeypatch.setattr(strava_sync._SHARED_HTTP_CLIENT, "get", fake_get)
+    found = sync.find_activity_match(session)
+    assert found["matched"] is matched
+    if matched:
+        # The family is the recording's: the screens give a gym one to a strength session first.
+        from training_plan.history import sport_family
+
+        assert found["family"] == sport_family(sport_type)

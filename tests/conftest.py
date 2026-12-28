@@ -59,4 +59,6 @@ def no_model_calls(monkeypatch):
     money on a developer's key mid-suite.
     """
     monkeypatch.delenv("OPENRUTER_API_KEY", raising=False)
+    # The hourly renewal writes plans: tests start it by hand.
+    monkeypatch.setenv("PASSO_PLAN_RENEWAL", "off")
     monkeypatch.delenv("OPENROUTER_API_KEY", raising=False)

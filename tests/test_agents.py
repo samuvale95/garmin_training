@@ -23,10 +23,13 @@ class FakeStore:
 
     def install(self, monkeypatch):
         for name in (
-            "get_settings", "spend", "start_run", "record_skipped", "finish_run", "running_since",
+            "get_settings", "spend", "start_run", "record_skipped", "finish_run", "recover_interrupted_runs",
             "is_known", "proposals_this_week", "insert_proposal", "last_success", "read_view",
         ):
             monkeypatch.setattr(store, name, getattr(self, name))
+        from contextlib import nullcontext
+
+        monkeypatch.setattr(runtime.db, "advisory_session_lock", lambda _: nullcontext(not self.running))
 
     def get_settings(self):
         return dict(self.settings)
@@ -47,8 +50,8 @@ class FakeStore:
     def finish_run(self, run_id, **fields):
         self.runs[run_id].update(fields)
 
-    def running_since(self, agent, minutes=60):
-        return self.running
+    def recover_interrupted_runs(self, agent):
+        pass
 
     def is_known(self, agent, fingerprint):
         return fingerprint in self.known

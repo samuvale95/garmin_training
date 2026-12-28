@@ -8,7 +8,7 @@ from typing import Any
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
-from .. import db
+from .. import admins, db
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS agent_runs (
@@ -73,6 +73,7 @@ OPEN_STATUSES = ("nuova", "approvata")
 def ensure_schema() -> None:
     with db.connect() as conn:
         conn.execute(SCHEMA)
+        admins.restrict_api_tables(conn, "agent_runs", "agent_proposals", "agent_memory", "agent_settings")
 
 
 # ---- settings -----------------------------------------------------------------------
@@ -136,20 +137,19 @@ def finish_run(
     with db.connect() as conn:
         conn.execute(
             """UPDATE agent_runs SET status = %s, finished_at = now(), steps = %s, llm_calls = %s,
-                 cost_usd = %s, output = %s, error = %s WHERE id = %s""",
+                 cost_usd = %s, output = %s, error = %s WHERE id = %s AND status = 'running'""",
             [status, steps, llm_calls, cost_usd, Jsonb(output), error, run_id],
         )
 
 
-def running_since(agent: str, minutes: int = 60) -> bool:
-    """True if this agent has a run still marked running from the last `minutes` -- a
-    second trigger then waits instead of doubling the work and the cost."""
-    with db.connect() as conn, conn.cursor() as cur:
-        cur.execute(
-            "SELECT 1 FROM agent_runs WHERE agent = %s AND status = 'running' AND started_at > now() - make_interval(mins => %s)",
-            [agent, minutes],
+def recover_interrupted_runs(agent: str) -> None:
+    """The caller holds the session lock, so any remaining running rows are orphans."""
+    with db.connect() as conn:
+        conn.execute(
+            """UPDATE agent_runs SET status = 'failed', finished_at = now(), error = 'Esecuzione interrotta'
+               WHERE agent = %s AND status = 'running'""",
+            [agent],
         )
-        return cur.fetchone() is not None
 
 
 def last_success(agent: str) -> datetime | None:

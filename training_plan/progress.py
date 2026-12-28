@@ -11,8 +11,9 @@ serves one thing, consistency, and follows three rules:
 - **Resting when hurt never breaks a streak.** A week with pain reported is protected
   without spending a token.
 
-"As planned" is soft until the plan adapts itself (phase 2): a planned day counts if any
-training happened that day, not only the exact session.
+"As planned" is soft until the plan adapts itself (phase 2): a planned day earns its
+points if any training happened that day. What says the plan was *done* -- a day's
+sessions, a whole week, the badge -- goes by the sessions actually ticked off.
 """
 
 from __future__ import annotations
@@ -20,7 +21,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from datetime import date as date_type
 from datetime import timedelta
-from typing import TYPE_CHECKING, Sequence
+from typing import TYPE_CHECKING, AbstractSet, Sequence
 
 from . import plan_rules
 from .checkin import CheckIn
@@ -117,6 +118,7 @@ class _Inputs:
     trained: dict[date_type, "DayTraining"]
     planned: dict[date_type, list]  # day -> TrainingSession list
     checkins: dict[date_type, CheckIn]
+    done_days: set[date_type] = field(default_factory=set)  # every planned session ticked off
 
     def sessions(self, monday: date_type) -> int:
         return sum(self.trained[d].sessions for d in self._days(monday) if d in self.trained)
@@ -128,18 +130,22 @@ class _Inputs:
         return any(c.body == "dolore" for d, c in self.checkins.items() if monday <= d <= monday + timedelta(days=6))
 
 
-def _inputs(today, days, planned, checkins) -> _Inputs:
+def _inputs(today, days, planned, checkins, done_ids=frozenset()) -> _Inputs:
     from .plan_generator import session_from_dict
 
     by_day: dict[date_type, list] = {}
+    open_days = set()
     for raw in planned:
         session = session_from_dict(raw)
         by_day.setdefault(session.date, []).append(session)
+        if raw.get("id") not in done_ids:
+            open_days.add(session.date)
     return _Inputs(
         today=today,
         trained={d.day: d for d in days if d.sessions > 0},
         planned=by_day,
         checkins={c.date: c for c in checkins},
+        done_days=set(by_day) - open_days,
     )
 
 
@@ -206,7 +212,8 @@ def week_points(inputs: _Inputs, monday: date_type, weeks: Sequence[WeekState]) 
             if day in inputs.planned:
                 if day in inputs.trained:
                     titles = ", ".join(s.title for s in inputs.planned[day])
-                    lines.append(PointLine(day, POINTS_PLANNED_DAY, f"{_fmt(day)}: allenamento del piano fatto ({titles})"))
+                    what = f"allenamento del piano fatto ({titles})" if day in inputs.done_days else "allenamento nel giorno del piano"
+                    lines.append(PointLine(day, POINTS_PLANNED_DAY, f"{_fmt(day)}: {what}"))
             elif day not in inputs.trained and week_trained and rest_scored < MAX_REST_DAYS_SCORED:
                 rest_scored += 1
                 lines.append(PointLine(day, POINTS_REST_RESPECTED, f"{_fmt(day)}: riposo del piano rispettato"))
@@ -242,9 +249,10 @@ def week_points(inputs: _Inputs, monday: date_type, weeks: Sequence[WeekState]) 
     if state and state.active:
         lines.append(PointLine(sunday, POINTS_ACTIVE_WEEK, f"settimana attiva: {state.sessions} allenamenti"))
     if has_plan and sunday < today:
-        done_planned = sum(1 for d in planned_days if d in inputs.trained)
-        if done_planned == len(planned_days):
-            lines.append(PointLine(sunday, POINTS_ALL_PLANNED, f"tutti i {len(planned_days)} giorni del piano fatti"))
+        if all(d in inputs.done_days for d in planned_days):
+            count = sum(len(inputs.planned[d]) for d in planned_days)
+            what = "la seduta del piano è fatta" if count == 1 else f"tutte le {count} sedute del piano fatte"
+            lines.append(PointLine(sunday, POINTS_ALL_PLANNED, what))
         planned_minutes = sum(_planned_minutes(inputs.planned[d]) for d in planned_days)
         done_minutes = sum(inputs.trained[d].run_minutes for d in days if d in inputs.trained)
         if planned_minutes > 0 and done_minutes > planned_minutes * OVER_PLAN_RATIO:
@@ -281,10 +289,10 @@ def _badges(inputs: _Inputs, weeks: Sequence[WeekState], reached_level: int) -> 
     for w in weeks:
         days = [w.monday + timedelta(days=k) for k in range(7)]
         planned_days = [d for d in days if d in inputs.planned]
-        if planned_days and days[-1] < inputs.today and all(d in inputs.trained for d in planned_days):
+        if planned_days and days[-1] < inputs.today and all(d in inputs.done_days for d in planned_days):
             complete = days[-1]
             break
-    out.append(Badge("settimana_completa", "Settimana completa", "Tutti i giorni del piano di una settimana fatti.", complete is not None, complete, int(complete is not None), 1))
+    out.append(Badge("settimana_completa", "Settimana completa", "Tutte le sedute del piano di una settimana fatte.", complete is not None, complete, int(complete is not None), 1))
 
     best = max((w.streak for w in weeks), default=0)
     for target in STREAK_BADGES:
@@ -348,8 +356,9 @@ def build_progress(
     planned: Sequence[dict],
     checkins: Sequence[CheckIn],
     reached_level: int,
+    done_ids: AbstractSet[str] = frozenset(),
 ) -> Progress:
-    inputs = _inputs(today, days, planned, checkins)
+    inputs = _inputs(today, days, planned, checkins, done_ids)
     weeks = walk_weeks(inputs)
     this_monday = _monday(today)
     lines = week_points(inputs, this_monday, weeks)
@@ -370,10 +379,11 @@ def build_progress(
 
 
 def summary_of_week(
-    *, monday: date_type, today: date_type, days: Sequence["DayTraining"], planned: Sequence[dict], checkins: Sequence[CheckIn], reached_level: int
+    *, monday: date_type, today: date_type, days: Sequence["DayTraining"], planned: Sequence[dict], checkins: Sequence[CheckIn], reached_level: int,
+    done_ids: AbstractSet[str] = frozenset(),
 ) -> tuple[int, list[PointLine], list[Badge], int]:
     """What the weekly summary shows: the streak as of that week, its points, its badges."""
-    inputs = _inputs(today, days, planned, checkins)
+    inputs = _inputs(today, days, planned, checkins, done_ids)
     weeks = walk_weeks(inputs)
     state = next((w for w in weeks if w.monday == monday), None)
     if state is None:

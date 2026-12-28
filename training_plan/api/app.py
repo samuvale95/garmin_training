@@ -7,23 +7,26 @@ for the actual logic they call.
 
 from __future__ import annotations
 
+import contextlib
+import logging
 import os
-import time
 import re
-import threading
+import time
 
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
+from psycopg import Error as DatabaseError
+from starlette.routing import Route
 
-from .. import account, admins, athlete, checkin, credits, db, garmin_push, history, interactions, move_check, plan_adaptation, plan_store, programs
+from .. import account, admins, athlete, checkin, credits, db, garmin_push, history, interactions, mcp_tokens, move_check, notifications, plan_adaptation, plan_store, programs, renewal
 from ..agents import store as agent_store
 from ..garmin_sync import GarminRateLimitError, GarminSyncError
-from ..parser import TrainingPlanValidationError
-from ..strava_sync import StravaAuthError
-from . import garmin_session, schemas, user_tokenstore
-from .auth import AuthError, current_claims, current_user_id
+from ..parser import TrainingPlanTooLarge, TrainingPlanValidationError
+from . import garmin_session, mcp_server, schemas, user_tokenstore
+from .auth import AuthError, current_user_id
+from .body_limits import BodyLimits
 from . import cache as cache_module
 from .cache import cache
 from .routes_body import router as body_router
@@ -31,6 +34,8 @@ from .routes_checkin import router as checkin_router
 from .routes_coach import router as coach_router
 from .routes_garmin import router as garmin_router
 from .routes_history import router as history_router
+from .routes_mcp_tokens import router as mcp_tokens_router
+from .routes_notifications import router as notifications_router
 from .routes_profile import router as profile_router
 from .routes_account import router as account_router
 from .routes_nutrition import router as nutrition_router
@@ -60,9 +65,32 @@ load_dotenv()
 os.environ["TZ"] = os.getenv("PASSO_TZ", "Europe/Rome")
 time.tzset()
 
-app = FastAPI(title="Passo training API")
+logger = logging.getLogger(__name__)
+# Connection strings, bearer and MCP tokens, JWTs and `key=value` secrets.
+_SECRETS = re.compile(
+    r"(?i)(?<=://)[^/@\s]+@|bearer\s+\S+|passo_[\w-]+|eyJ[\w-]+\.[\w-]+\.[\w-]+"
+    r"|(?:password|secret|token|api_?key)[\"']?\s*[=:]\s*[\"']?[^\s\"',}]+"
+)
+
+
+@contextlib.asynccontextmanager
+async def _lifespan(app: FastAPI):
+    _ensure_schema()
+    stop_renewal = renewal.start_background()
+    try:
+        # The MCP session manager needs a task group that lives as long as the app.
+        async with mcp_server.endpoint.lifespan():
+            yield
+    finally:
+        if stop_renewal:
+            stop_renewal.set()
+
+
+app = FastAPI(title="Passo training API", lifespan=_lifespan)
 
 allowed_origins = os.getenv("PASSO_WEB_ORIGIN", "http://localhost:3000").split(",")
+# Added first, so CORS wraps it and a refused body is still readable by the browser.
+app.add_middleware(BodyLimits)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=allowed_origins,
@@ -73,59 +101,22 @@ app.add_middleware(
 )
 
 
-# Writes that change the plan -- an edit, a move, a deletion, a short variant, a new or
-# reactivated program, an applied adaptation (including one applied automatically by
-# the check Oggi runs on open). After any of them succeeds the Garmin
-# calendar is brought in line in the background (`garmin_push`), so nobody has to
-# remember a sync screen. Everything else under /plan (diff, sync, validate, parse,
-# previews) is read-like and left alone.
-_PLAN_WRITES = re.compile(
-    r"^/plan(/sessions(/[^/]+(/toggle-short)?)?|/[^/]+/toggle-active|/[^/]+|/adaptation/[^/]+/[^/]+"
-    r"|/adaptation/check|/generate|/move-decisions|/drafts/[^/]+/activate)?$"
-)
-# Single-segment paths under /plan that read or preview rather than change the plan
-# (`DELETE /plan/{plan_id}` is the one single-segment write the pattern is there for).
-_PLAN_READS = {"diff", "sync", "validate", "parse", "move-check", "check-session", "session-variant",
-               "constraints", "drafts", "skeleton", "export", "goal-fit", "goal-prediction"}
-
-
-def _is_plan_write(method: str, path: str) -> bool:
-    if method not in ("POST", "PUT", "PATCH", "DELETE") or not _PLAN_WRITES.match(path):
-        return False
-    parts = path.strip("/").split("/")
-    return not (len(parts) == 2 and parts[1] in _PLAN_READS)
-
-
-@app.middleware("http")
-async def _push_plan_to_garmin(request: Request, call_next):
-    response = await call_next(request)
-    if 200 <= response.status_code < 300 and _is_plan_write(request.method, request.url.path):
-        try:
-            user_id = current_claims(authorization=request.headers.get("authorization"))["sub"]
-        except Exception:  # noqa: BLE001 - no user, nothing to push for
-            return response
-        try:
-            pending = [s["session_id"] for s in garmin_push.status(user_id)["sessions"]]
-            garmin_push.mark_pending(user_id, pending)
-            threading.Thread(
-                target=garmin_push.run_for,
-                args=(user_id, lambda work: garmin_session.run(user_id, work)),
-                daemon=True,
-            ).start()
-        except Exception as exc:  # noqa: BLE001 - the plan save has already succeeded
-            garmin_push.record_run_error(user_id, exc)
-    return response
-
-
-@app.on_event("startup")
 def _ensure_schema() -> None:
     """Create the food-log and credential tables if this is a fresh database.
     Idempotent (`CREATE TABLE IF NOT EXISTS`) and cheap enough to run once per process
     start rather than gating it behind a separate migration step for a two-table app."""
+    # Keep concurrent API boots from updating the same PostgreSQL catalog rows.
+    # This lock is independent of every runtime writer and survives transaction pooling.
+    with db.connect() as conn:
+        conn.execute("SET LOCAL lock_timeout = '15s'")
+        conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || ':api-startup', 0))")
+        _migrate_schema()
+    keepalive.start()
+
+
+def _migrate_schema() -> None:
     db.ensure_schema()
     user_tokenstore.ensure_schema()
-    # Daytime self-ping so the free Render service does not sleep (see keepalive.py).
-    keepalive.start()
     # The stored history too: readers filter on columns its migration adds, so it has to
     # have run before the first request, not whenever a backfill next happens.
     history.ensure_schema()
@@ -142,13 +133,14 @@ def _ensure_schema() -> None:
     cache_module.ensure_schema()
     athlete.ensure_schema()
     credits.ensure_schema()
+    mcp_tokens.ensure_schema()
+    notifications.ensure_schema()
     account.ensure_schema()
     # Raw interaction events live 60 days; trimming at startup is enough for a one-person app.
     try:
         interactions.purge_old()
     except Exception:
         pass
-
 
 @app.exception_handler(AuthError)
 async def _auth_error_handler(request: Request, exc: AuthError) -> JSONResponse:
@@ -161,7 +153,7 @@ async def _auth_error_handler(request: Request, exc: AuthError) -> JSONResponse:
 @app.exception_handler(TrainingPlanValidationError)
 async def _validation_error_handler(request: Request, exc: TrainingPlanValidationError) -> JSONResponse:
     return JSONResponse(
-        status_code=422,
+        status_code=413 if isinstance(exc, TrainingPlanTooLarge) else 422,
         content=schemas.ErrorResponse(
             category="validation_failed", message="Training plan is invalid", details=exc.errors
         ).model_dump(),
@@ -182,25 +174,44 @@ async def _rate_limit_handler(request: Request, exc: GarminRateLimitError) -> JS
 
 @app.exception_handler(GarminSyncError)
 async def _garmin_error_handler(request: Request, exc: GarminSyncError) -> JSONResponse:
+    status, category = 409, "auth_failed"
+    if isinstance(exc, user_tokenstore.GarminCredentialsUnavailable):
+        status, category = 503, "integration_unavailable"
+    elif isinstance(exc, garmin_session.GarminRequestFailed):
+        status, category = exc.status, exc.category
     return JSONResponse(
-        status_code=401,
-        content=schemas.ErrorResponse(category="auth_failed", message=str(exc)).model_dump(),
+        status_code=status,
+        content=schemas.ErrorResponse(category=category, message=str(exc)).model_dump(),
     )
 
 
-@app.exception_handler(StravaAuthError)
-async def _strava_auth_error_handler(request: Request, exc: StravaAuthError) -> JSONResponse:
-    return JSONResponse(
-        status_code=401,
-        content=schemas.ErrorResponse(category="auth_failed", message=str(exc)).model_dump(),
-    )
+@app.exception_handler(account.AccountDeleted)
+async def _account_deleted_handler(request: Request, exc: Exception) -> JSONResponse:
+    return JSONResponse(status_code=410, content=schemas.AccountErrorResponse(
+        code="account_deleted", category="validation_failed", message="Account eliminato."
+    ).model_dump())
+
+
+@app.exception_handler(DatabaseError)
+async def _database_error_handler(request: Request, exc: DatabaseError) -> JSONResponse:
+    if exc.sqlstate == account.ACCOUNT_DELETED_SQLSTATE:
+        return await _account_deleted_handler(request, exc)
+    if exc.sqlstate == account.ACCOUNT_DELETING_SQLSTATE:
+        busy = account._busy()
+        return JSONResponse(status_code=busy.status, content=schemas.AccountErrorResponse(
+            code=busy.code, category="validation_failed", message=str(busy)
+        ).model_dump())
+    return await _unhandled_error_handler(request, exc)
 
 
 @app.exception_handler(Exception)
 async def _unhandled_error_handler(request: Request, exc: Exception) -> JSONResponse:
+    # Nothing internal goes back: the exception is for the log, without its secrets.
+    logger.error("Errore non gestito: %s %s %s: %s", request.method, request.url.path,
+                 type(exc).__name__, _SECRETS.sub("***", str(exc))[:500])
     return JSONResponse(
         status_code=500,
-        content=schemas.ErrorResponse(category="server_error", message=str(exc)).model_dump(),
+        content=schemas.ErrorResponse(category="server_error", message="Errore interno. Riprova.").model_dump(),
     )
 
 
@@ -220,6 +231,8 @@ app.include_router(coach_router, tags=["coach"], dependencies=_auth_gate)
 app.include_router(history_router, tags=["history"], dependencies=_auth_gate)
 app.include_router(profile_router, tags=["profile"], dependencies=_auth_gate)
 app.include_router(account_router, tags=["account"], dependencies=_auth_gate)
+app.include_router(mcp_tokens_router, tags=["mcp"], dependencies=_auth_gate)
+app.include_router(notifications_router, tags=["notifications"], dependencies=_auth_gate)
 app.include_router(checkin_router, tags=["checkin"], dependencies=_auth_gate)
 app.include_router(summary_router, tags=["summary"], dependencies=_auth_gate)
 app.include_router(progress_router, tags=["progress"], dependencies=_auth_gate)
@@ -231,6 +244,13 @@ app.include_router(agents_cron_router, tags=["agents"])
 # Not JWT-gated either: read-only summaries for maintenance, behind PASSO_DIAGNOSTICS_TOKEN.
 app.include_router(diagnostics_router, tags=["diagnostics"])
 app.include_router(batch_router, tags=["batch"], dependencies=_auth_gate)
+
+
+# A route, not a mount: a mount would redirect `/mcp` to `/mcp/`. It authenticates itself
+# with personal tokens, so it sits outside the Supabase gate.
+app.router.routes.append(
+    Route("/mcp", endpoint=mcp_server.endpoint, methods=["GET", "POST", "DELETE"], include_in_schema=False)
+)
 
 
 @app.get("/health")

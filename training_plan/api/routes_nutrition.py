@@ -109,18 +109,18 @@ async def nutrition_config() -> schemas.NutritionConfigResponse:
 def _sessions_for(user_id: str, sent: list, day: date_type) -> tuple[list, str]:
     """The sessions the targets are computed from, and a cache key for them.
 
-    The ones the request carried when it carried any (the Garmin-calendar-only account
-    sends its calendar); the server's stored plan otherwise. Then the day itself is
-    corrected upward with what the history says was run (`nutrition.with_real_load`).
+    Active Passo sessions are authoritative whenever the user has a stored program.
+    Accounts with only the Garmin calendar can still send sessions with the request.
+    Then the day itself is corrected upward with recorded activity.
     Hashed for the key -- a plan is kilobytes, and the cache holds it for half an hour.
     """
     from .. import energy, history, plan_generator, plan_store
 
-    if sent:
+    if sent and db.get_plan(user_id) is None:
         raw = [s.model_dump(mode="json") for s in sent]
         sessions = [s.to_model() for s in sent]
     else:
-        raw = plan_store.list_sessions(user_id)
+        raw = plan_store.list_sessions(user_id, only_active=True)
         sessions = [plan_generator.session_from_dict(s) for s in raw]
     run_minutes = None
     if day <= date_type.today():

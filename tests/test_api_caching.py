@@ -11,6 +11,7 @@ from __future__ import annotations
 from datetime import date
 
 import pytest
+from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 
 from training_plan import body_insights, service
@@ -55,6 +56,9 @@ class CountingGarminSync:
         cls.login_error = None
         cls.fail_calendar_once = False
 
+    def connection_status(self) -> dict:
+        return {"connected": True}
+
     def login(self) -> None:
         CountingGarminSync.logins += 1
         if CountingGarminSync.login_error is not None:
@@ -80,7 +84,8 @@ class CountingGarminSync:
     def disconnect(self) -> None:
         pass
 
-    def delete_all(self, workouts):
+    def delete_all(self, workouts, *, confirm_external_ids, managed_tokens, passo_entries):
+        assert confirm_external_ids == [10]
         return [DeleteResult(workout=w, success=True) for w in workouts]
 
     def select_workouts(self, workouts, sport=None, title_match=None):
@@ -97,6 +102,13 @@ def counting_garmin(monkeypatch):
     # fixture -- and with it every test in this file -- error out at setup.
     monkeypatch.setattr(routes_garmin, "GarminSync", CountingGarminSync, raising=False)
     return CountingGarminSync
+
+
+@pytest.fixture(autouse=True)
+def encryption_key(monkeypatch):
+    """Without a key Garmin reports itself unavailable and the saved session is never
+    opened; a throwaway one lets the fake session through."""
+    monkeypatch.setenv("TOKEN_ENCRYPTION_KEY", Fernet.generate_key().decode())
 
 
 @pytest.fixture(autouse=True)
@@ -189,11 +201,13 @@ def test_refresh_bypasses_the_cache(client):
     assert CountingGarminSync.calendar_reads == 2
 
 
-def test_deleting_a_workout_invalidates_the_cached_calendar(client):
+def test_deleting_a_workout_invalidates_the_cached_calendar(client, monkeypatch):
+    monkeypatch.delenv("PASSO_GARMIN_READONLY", raising=False)
     client.get("/garmin/workouts", params=WEEK)
-    client.post(
+    response = client.post(
         "/garmin/deletions/apply",
         json={
+            "confirm_external_ids": [10],
             "workouts": [
                 {
                     "scheduled_workout_id": 1,
@@ -205,12 +219,13 @@ def test_deleting_a_workout_invalidates_the_cached_calendar(client):
             ]
         },
     )
+    assert response.status_code == 200
     client.get("/garmin/workouts", params=WEEK)
 
     assert CountingGarminSync.calendar_reads == 2
 
 
-def test_writing_to_the_calendar_invalidates_a_cached_workout_structure(client):
+def test_writing_to_the_calendar_invalidates_a_cached_workout_structure(client, monkeypatch):
     """A workout's steps are cached for an hour, which was safe only while they could
     not change. They can now be edited, and an edit is a delete plus a create -- so the
     cached structure has to go with the calendar it belonged to."""
@@ -219,9 +234,11 @@ def test_writing_to_the_calendar_invalidates_a_cached_workout_structure(client):
     client.get("/garmin/workouts/10/session", params=params)
     assert CountingGarminSync.workout_reads == 1  # second read served from the cache
 
-    client.post(
+    monkeypatch.delenv("PASSO_GARMIN_READONLY", raising=False)
+    response = client.post(
         "/garmin/deletions/apply",
         json={
+            "confirm_external_ids": [10],
             "workouts": [
                 {
                     "scheduled_workout_id": 1,
@@ -233,6 +250,7 @@ def test_writing_to_the_calendar_invalidates_a_cached_workout_structure(client):
             ]
         },
     )
+    assert response.status_code == 200
     client.get("/garmin/workouts/10/session", params=params)
 
     assert CountingGarminSync.workout_reads == 2
@@ -253,6 +271,9 @@ class CountingBodySync:
 
     def __init__(self, *args, **kwargs):
         pass
+
+    def connection_status(self) -> dict:
+        return {"connected": True}
 
     def login(self) -> None:
         pass

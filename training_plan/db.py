@@ -23,15 +23,21 @@ picture to show without the original ever touching disk.
 from __future__ import annotations
 
 import os
+import time
+from contextlib import contextmanager
 from dataclasses import dataclass, field
 from datetime import date as date_type
 from datetime import datetime, timezone
 from typing import Any, Literal
 
 import psycopg
+from psycopg import sql
+from psycopg.conninfo import conninfo_to_dict, make_conninfo
 from psycopg.rows import DictRow, dict_row
 from psycopg.types.json import Jsonb
 from psycopg_pool import ConnectionPool
+
+from .models import canonical_sports
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS food_entry (
@@ -88,6 +94,23 @@ CREATE TABLE IF NOT EXISTS user_training_plan (
   PRIMARY KEY (user_id, id)
 );
 CREATE INDEX IF NOT EXISTS idx_user_training_plan_active ON user_training_plan(user_id, is_active);
+
+-- Which programs go on by themselves, how far their sessions are written and who is
+-- writing the next ones (`renewal`).
+CREATE TABLE IF NOT EXISTS plan_renewal (
+  user_id       TEXT NOT NULL,
+  plan_id       TEXT NOT NULL,
+  status        TEXT NOT NULL DEFAULT 'on' CHECK (status IN ('on', 'ask', 'off', 'done')),
+  config        JSONB NOT NULL DEFAULT '{}'::jsonb,
+  covered_until DATE NOT NULL,
+  retry_after   TIMESTAMPTZ,
+  attempts      INTEGER NOT NULL DEFAULT 0,
+  last_error    TEXT,
+  lease_token   TEXT,
+  lease_until   TIMESTAMPTZ,
+  updated_at    TIMESTAMPTZ NOT NULL DEFAULT now(),
+  PRIMARY KEY (user_id, plan_id)
+);
 
 -- The race named without a plan behind it yet: `user_plan.goal` needs a plan row to hang
 -- off, and a live Garmin-calendar-only account has none. Same shape as that column,
@@ -219,6 +242,15 @@ def _get_pool() -> ConnectionPool:
     return _pool
 
 
+def close_pool() -> None:
+    """Close the pool and forget it, so that the next `connect` opens a fresh one. What a
+    one-shot command calls before exiting, or the pool's threads complain."""
+    global _pool
+    if _pool is not None:
+        pool, _pool = _pool, None
+        pool.close()
+
+
 def _configure_connection(conn: psycopg.Connection) -> None:
     conn.prepare_threshold = None
 
@@ -234,14 +266,123 @@ def connect() -> psycopg.Connection:
     return _get_pool().connection()
 
 
+@contextmanager
+def advisory_session_lock(key: str, *, url: str | None = None):
+    """Keep the same PostgreSQL session for both advisory lock calls."""
+    params = conninfo_to_dict(url or _database_url())
+    if params.get("port") == "6543":
+        if ".pooler.supabase.com" not in params.get("host", ""):
+            raise RuntimeError("Configura una connessione PostgreSQL in modalità sessione per il lock")
+        params["port"] = "5432"
+    params.setdefault("connect_timeout", "5")
+    with psycopg.connect(make_conninfo(**params), autocommit=True) as conn:
+        with conn.transaction():
+            conn.execute("SET LOCAL statement_timeout = '5s'")
+            acquired = conn.execute("SELECT pg_try_advisory_lock(hashtextextended(%s, 0))", [key]).fetchone()[0]
+        try:
+            yield acquired
+        finally:
+            if acquired:
+                with conn.transaction():
+                    conn.execute("SET LOCAL statement_timeout = '5s'")
+                    conn.execute("SELECT pg_advisory_unlock(hashtextextended(%s, 0))", [key])
+
+
+def schema_step(name, migrate) -> None:
+    """Serialize a DDL step separately from business locks and retry short lock waits."""
+    deadline = time.monotonic() + 10
+    while True:
+        try:
+            with connect() as conn:
+                # Take the schema lock before any table locks, even on a fresh install.
+                conn.execute("SET LOCAL lock_timeout = '250ms'")
+                conn.execute("SELECT pg_advisory_xact_lock(hashtextextended(current_schema() || ':' || %s, 0))",
+                             [name])
+                migrate(conn)
+            return
+        except psycopg.errors.LockNotAvailable:
+            if time.monotonic() >= deadline:
+                raise
+            time.sleep(0.05)
+
+
+def can_manage_relation(conn, name: str) -> bool:
+    row = conn.execute(
+        """SELECT r.rolsuper OR pg_has_role(r.oid, t.relowner, 'USAGE')
+           FROM pg_class t JOIN pg_roles r ON r.rolname = current_user
+           WHERE t.oid = to_regclass(quote_ident(%s))""",
+        [name],
+    ).fetchone()
+    return row is None or row[0]
+
+
+def ensure_trigger(conn, table, name, function, *, timing, events, level, trigger_type):
+    existing = conn.execute(
+        """SELECT tgenabled, tgtype = %s AND tgfoid = to_regprocedure(%s)
+                    AND tgnargs = 0 AND tgattr = ''::int2vector AND tgqual IS NULL
+           FROM pg_trigger WHERE tgrelid = to_regclass(quote_ident(%s)) AND tgname = %s""",
+        [trigger_type, f"{function}()", table, name],
+    ).fetchone()
+    if not existing or not existing[1]:
+        conn.execute(sql.SQL("CREATE OR REPLACE TRIGGER {} {} {} ON {} FOR EACH {} EXECUTE FUNCTION {}()").format(
+            sql.Identifier(name), sql.SQL(timing), sql.SQL(events), sql.Identifier(table),
+            sql.SQL(level), sql.Identifier(function),
+        ))
+    if existing and existing[0] not in ("O", "A"):
+        conn.execute(sql.SQL("ALTER TABLE {} ENABLE TRIGGER {}").format(sql.Identifier(table), sql.Identifier(name)))
+
+
+def revoke_client_roles(conn, relation: str, *, kind: str = "TABLE") -> None:
+    clients = conn.execute("SELECT rolname FROM pg_roles WHERE rolname IN ('anon', 'authenticated')")
+    grantees = sql.SQL(", ").join([sql.SQL("PUBLIC"), *(sql.Identifier(role) for (role,) in clients)])
+    conn.execute(
+        sql.SQL("REVOKE ALL ON {} {} FROM {}").format(sql.SQL(kind), sql.Identifier(relation), grantees)
+    )
+
+
+def restrict_client_roles(conn, *tables: str) -> None:
+    """These tables are accessed by the API database role. Their sequences go with them:
+    on Supabase the default privileges would let a client role `setval` an id counter."""
+    roles = [row[0] for row in conn.execute(
+        "SELECT rolname FROM pg_roles WHERE rolname IN ('anon', 'authenticated')"
+    )]
+    for name in tables:
+        table = sql.Identifier(name)
+        if not conn.execute("SELECT relrowsecurity FROM pg_class WHERE oid = to_regclass(quote_ident(%s))",
+                            [name]).fetchone()[0]:
+            conn.execute(sql.SQL("ALTER TABLE {} ENABLE ROW LEVEL SECURITY").format(table))
+        conn.execute(sql.SQL("REVOKE ALL ON TABLE {} FROM PUBLIC").format(table))
+        for role in roles:
+            conn.execute(sql.SQL("REVOKE ALL ON TABLE {} FROM {}").format(table, sql.Identifier(role)))
+        sequences = conn.execute(
+            """SELECT n.nspname, s.relname FROM pg_depend d
+               JOIN pg_class s ON s.oid = d.objid AND s.relkind = 'S'
+               JOIN pg_namespace n ON n.oid = s.relnamespace
+               WHERE d.refobjid = to_regclass(quote_ident(%s)) AND d.deptype IN ('a', 'i')""",
+            (name,),
+        ).fetchall()
+        for schema, sequence in sequences:
+            for role in [sql.SQL("PUBLIC"), *map(sql.Identifier, roles)]:
+                conn.execute(sql.SQL("REVOKE ALL ON SEQUENCE {} FROM {}").format(sql.Identifier(schema, sequence), role))
+
+
 def ensure_schema() -> None:
-    with connect() as conn:
+    from .admins import restrict_api_tables
+
+    def ddl(conn):
         conn.execute(SCHEMA)
+        restrict_api_tables(conn, "food_entry", "food_confirmation", "user_plan", "user_training_plan",
+                            "plan_renewal", "user_goal", "narrative_cache")
+
+    schema_step("base-schema", ddl)
+    with connect() as conn:
+        conn.execute("SELECT pg_advisory_xact_lock(730297432560)")
         # Migrate existing user_plan rows into user_training_plan if not present
         conn.execute(
             """INSERT INTO user_training_plan (user_id, id, name, sports, is_active, goal, skeleton, yaml_text, filename, imported_at)
                SELECT user_id, 'default', 'Piano Principale', '["running"]'::jsonb, TRUE, goal, skeleton, yaml_text, filename, imported_at
-               FROM user_plan
+               FROM user_plan legacy
+               WHERE NOT EXISTS (SELECT 1 FROM user_training_plan p WHERE p.user_id = legacy.user_id AND p.id = 'default')
                ON CONFLICT (user_id, id) DO NOTHING"""
         )
 
@@ -488,7 +629,7 @@ class UserPlan:
             goal=row.get("goal"),
             id=row.get("id") or "default",
             name=row.get("name") or "Piano Principale",
-            sports=sports,
+            sports=canonical_sports(sports) if isinstance(sports, list) else sports,
             is_active=bool(row.get("is_active", True)),
             skeleton=row.get("skeleton"),
         )
@@ -500,20 +641,14 @@ def get_plan(user_id: str, plan_id: str | None = None) -> UserPlan | None:
             if plan_id is not None:
                 cur.execute("SELECT * FROM user_training_plan WHERE user_id = %s AND id = %s", (user_id, plan_id))
                 row = cur.fetchone()
-                if row:
-                    return UserPlan.from_row(row)
+                return UserPlan.from_row(row) if row else None
             else:
                 cur.execute(
                     "SELECT * FROM user_training_plan WHERE user_id = %s ORDER BY (is_active AND id = 'default') DESC, is_active DESC, updated_at DESC LIMIT 1",
                     (user_id,),
                 )
                 row = cur.fetchone()
-                if row:
-                    return UserPlan.from_row(row)
-            # Fallback to user_plan
-            cur.execute("SELECT * FROM user_plan WHERE user_id = %s", (user_id,))
-            row = cur.fetchone()
-            return UserPlan.from_row(row) if row else None
+                return UserPlan.from_row(row) if row else None
 
 
 def list_plans(user_id: str) -> list[UserPlan]:
@@ -524,9 +659,6 @@ def list_plans(user_id: str) -> list[UserPlan]:
                 (user_id,),
             )
             rows = cur.fetchall()
-            if not rows:
-                legacy = get_plan(user_id)
-                return [legacy] if legacy else []
             return [UserPlan.from_row(r) for r in rows]
 
 
@@ -538,9 +670,6 @@ def get_active_plans(user_id: str) -> list[UserPlan]:
                 (user_id,),
             )
             rows = cur.fetchall()
-            if not rows:
-                legacy = get_plan(user_id)
-                return [legacy] if legacy and legacy.is_active else []
             return [UserPlan.from_row(r) for r in rows]
 
 
@@ -651,20 +780,28 @@ def ensure_plan(user_id: str, plan_id: str = "default", name: str = "Piano Princ
             )
 
 
-def delete_plan(user_id: str, plan_id: str | None = None) -> None:
+def delete_plan(user_id: str, plan_id: str | None = None) -> bool:
     with connect() as conn:
         with conn.cursor() as cur:
+            cur.execute("SELECT pg_advisory_xact_lock(730297432560)")
+            if plan_id is not None:
+                cur.execute("SELECT 1 FROM user_training_plan WHERE user_id=%s AND id=%s", [user_id, plan_id])
+                if cur.fetchone() is None:
+                    return False
             if plan_id is None:
                 cur.execute("DELETE FROM program_goal WHERE user_id = %s", (user_id,))
                 cur.execute("DELETE FROM user_plan WHERE user_id = %s", (user_id,))
                 cur.execute("DELETE FROM user_training_plan WHERE user_id = %s", (user_id,))
+                cur.execute("DELETE FROM plan_renewal WHERE user_id = %s", (user_id,))
                 cur.execute("DELETE FROM plan_session WHERE user_id = %s", (user_id,))
             else:
                 cur.execute("DELETE FROM program_goal WHERE user_id = %s AND plan_id = %s", (user_id, plan_id))
                 cur.execute("DELETE FROM user_training_plan WHERE user_id = %s AND id = %s", (user_id, plan_id))
+                cur.execute("DELETE FROM plan_renewal WHERE user_id = %s AND plan_id = %s", (user_id, plan_id))
                 cur.execute("DELETE FROM plan_session WHERE user_id = %s AND plan_id = %s", (user_id, plan_id))
                 if plan_id == "default":
                     cur.execute("DELETE FROM user_plan WHERE user_id = %s", (user_id,))
+    return True
 
 
 # ---- the race goal, before any plan exists to hold it ------------------------------------------

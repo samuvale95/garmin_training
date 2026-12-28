@@ -64,6 +64,7 @@ class Reservation:
 def ensure_schema() -> None:
     with db.connect() as conn:
         conn.execute(SCHEMA)
+        admins.restrict_api_tables(conn, "ai_credit_use")
 
 
 def _midnight(day: date_type) -> datetime:
@@ -101,9 +102,15 @@ def count_active(rows, kind: str, now: datetime) -> int:
 def _count(cur, user_id: str, kind: str, now: datetime) -> int:
     # The SQL only narrows the rows; `count_active` decides, so the rule is testable.
     start, _ = period(kind, now)
+    # A draft job past its lease is dead (see `programs.GENERATION_LEASE`): its credit is
+    # free at once, without waiting for someone to open the draft.
     cur.execute(
-        """SELECT status, created_at, charged_at FROM ai_credit_use
-           WHERE user_id = %s AND kind = %s AND (charged_at >= %s OR created_at > %s)""",
+        """SELECT status, created_at, charged_at FROM ai_credit_use c
+           WHERE user_id = %s AND kind = %s AND (charged_at >= %s OR created_at > %s)
+             AND NOT (status = 'reserved' AND EXISTS (
+                 SELECT 1 FROM program_draft d WHERE d.user_id = c.user_id AND d.status = 'generating'
+                   AND d.updated_at < now() - interval '15 minutes'
+                   AND d.data->'credit_reservation'->>'id' = c.id::text))""",
         [user_id, kind, start, now - RESERVATION_TTL],
     )
     return count_active(cur.fetchall(), kind, now)
@@ -114,9 +121,8 @@ def used(user_id: str, kind: str, now: datetime | None = None) -> int:
         return _count(cur, user_id, kind, now or datetime.now(timezone.utc))
 
 
-def reserve(user_id: str, kind: str, *, unlimited: bool = False, now: datetime | None = None) -> Reservation:
-    now = now or datetime.now(timezone.utc)
-    with db.connect() as conn, conn.transaction(), conn.cursor() as cur:
+def _reserve(conn, user_id: str, kind: str, unlimited: bool, now: datetime) -> Reservation:
+    with conn.cursor() as cur:
         cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", [f"ai_credit:{user_id}:{kind}"])
         if not unlimited and _count(cur, user_id, kind, now) >= LIMITS[kind]:
             raise QuotaExhausted(kind, period(kind, now)[1])
@@ -127,16 +133,25 @@ def reserve(user_id: str, kind: str, *, unlimited: bool = False, now: datetime |
         return Reservation(id=int(cur.fetchone()[0]), kind=kind)
 
 
+def reserve(user_id: str, kind: str, *, unlimited: bool = False, now: datetime | None = None) -> Reservation:
+    with db.connect() as conn, conn.transaction():
+        return _reserve(conn, user_id, kind, unlimited, now or datetime.now(timezone.utc))
+
+
+def _settle(conn, reservation: Reservation, success: bool, now: datetime, *, user_id: str | None = None) -> None:
+    scope = " AND (%s::text IS NULL OR user_id = %s)"
+    predicate = " WHERE id = %s AND kind = %s AND status = 'reserved'" + scope
+    args = [reservation.id, reservation.kind, user_id, user_id]
+    if success:
+        conn.execute("UPDATE ai_credit_use SET status = 'used', charged_at = %s" + predicate, [now, *args])
+    else:
+        conn.execute("DELETE FROM ai_credit_use" + predicate, args)
+
+
 def settle(reservation: Reservation, success: bool, *, now: datetime | None = None) -> None:
-    """Spend the credit (`success`) or give it back. Idempotent for a given outcome."""
+    """Spend the credit (success) or give it back. Idempotent for a given outcome."""
     with db.connect() as conn:
-        if success:
-            conn.execute(
-                "UPDATE ai_credit_use SET status = 'used', charged_at = %s WHERE id = %s AND status = 'reserved'",
-                [now or datetime.now(timezone.utc), reservation.id],
-            )
-        else:
-            conn.execute("DELETE FROM ai_credit_use WHERE id = %s AND status = 'reserved'", [reservation.id])
+        _settle(conn, reservation, success, now or datetime.now(timezone.utc))
 
 
 def is_unlimited(user_id: str, email: str | None) -> bool:

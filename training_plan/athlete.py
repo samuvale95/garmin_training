@@ -42,7 +42,7 @@ from typing import Any, Iterable, Sequence
 from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
-from . import db
+from . import admins, db
 from .intensity import RUNNING_SPORTS
 
 SCHEMA = """
@@ -64,18 +64,39 @@ CREATE TABLE IF NOT EXISTS user_settings (
     settings    JSONB NOT NULL DEFAULT '{}'::jsonb,
     updated_at  TIMESTAMPTZ NOT NULL DEFAULT now()
 );
+
+CREATE TABLE IF NOT EXISTS strava_oauth_state (
+    user_id     TEXT NOT NULL,
+    state_hash  BYTEA NOT NULL,
+    created_at  TIMESTAMPTZ NOT NULL DEFAULT now(),
+    expires_at  TIMESTAMPTZ NOT NULL,
+    PRIMARY KEY (user_id, state_hash)
+);
 """
 
 SEXES = ("uomo", "donna", "non_dico")
 EXPERIENCES = ("iniziato", "1_3_anni", "3_piu")
 INJURIES = ("caviglia_achille", "ginocchio", "polpaccio", "anca_schiena", "piede")
 
-_DATA_FIELDS = ("birth_year", "height_cm", "weight_kg", "sex", "experience", "runs_per_week", "injuries")
+# Added later, additively. A caller that does not know them leaves them as they are.
+_PLANNING_COLUMNS = (("weekly_minutes", "REAL"), ("recent_distance_km", "REAL"), ("recent_seconds", "INTEGER"),
+                     ("recent_date", "DATE"))
+_PLANNING_FIELDS = tuple(name for name, _ in _PLANNING_COLUMNS)
+_DATA_FIELDS = ("birth_year", "height_cm", "weight_kg", "sex", "experience", "runs_per_week", "injuries",
+                *_PLANNING_FIELDS)
 
 
 def ensure_schema() -> None:
     with db.connect() as conn:
         conn.execute(SCHEMA)
+        for name, kind in _PLANNING_COLUMNS:
+            # Looked up first: ALTER asks for ownership even when the column is there.
+            if not conn.execute("SELECT 1 FROM pg_attribute WHERE attrelid = 'athlete_data'::regclass "
+                                "AND attname = %s AND NOT attisdropped", [name]).fetchone():
+                conn.execute(f"ALTER TABLE athlete_data ADD COLUMN IF NOT EXISTS {name} {kind}")
+        if db.can_manage_relation(conn, "strava_oauth_state"):
+            conn.execute("CREATE INDEX IF NOT EXISTS strava_oauth_state_expiry_idx ON strava_oauth_state (expires_at)")
+        admins.restrict_api_tables(conn, "athlete_data", "user_settings", "strava_oauth_state")
 
 
 # ---- athlete data -------------------------------------------------------------------------
@@ -89,11 +110,11 @@ def get_data(user_id: str) -> dict[str, Any] | None:
 
 
 def save_data(user_id: str, data: dict[str, Any]) -> dict[str, Any]:
-    """Full replace (PUT semantics): every field is written, absent ones as NULL.
-    `data` has already been validated at the HTTP boundary (`schemas.AthleteDataIn`)."""
-    values = [data.get(f) for f in _DATA_FIELDS]
-    values[-1] = Jsonb(sorted(set(data.get("injuries") or [])))
-    updates = ", ".join(f"{f} = EXCLUDED.{f}" for f in _DATA_FIELDS)
+    """Full replace (PUT semantics): every field is written, absent ones as NULL -- except
+    the planning ones, kept when not given. `data` has already been validated at the HTTP
+    boundary (`schemas.AthleteDataIn`)."""
+    values = [Jsonb(sorted(set(data.get(f) or []))) if f == "injuries" else data.get(f) for f in _DATA_FIELDS]
+    updates = ", ".join(f"{f} = EXCLUDED.{f}" for f in _DATA_FIELDS if f not in _PLANNING_FIELDS or f in data)
     with db.connect() as conn, conn.cursor(row_factory=dict_row) as cur:
         cur.execute(
             f"""INSERT INTO athlete_data (user_id, {', '.join(_DATA_FIELDS)})
@@ -142,6 +163,8 @@ DEFAULTS: dict[str, Any] = {
     "theme": "auto",
     "language": "it",
     "haptics": True,
+    "display_name": None,
+    "zone_overrides": {"hr_upper_bpm": None, "pace_upper_sec_per_km": None},
     "notifications": {
         "reminder": True,
         "checkin": True,
@@ -153,20 +176,21 @@ DEFAULTS: dict[str, Any] = {
 
 
 def merge_settings(stored: dict[str, Any] | None, patch: dict[str, Any] | None = None) -> dict[str, Any]:
-    """DEFAULTS, then what is stored, then `patch` -- one level deep for `notifications`,
-    so a PATCH of one toggle keeps the others. Unknown keys (left by an older version)
-    are dropped rather than echoed back."""
+    """Merge settings and preserve independent notification and zone values."""
     out = json.loads(json.dumps(DEFAULTS))
     for layer in (stored or {}, patch or {}):
         for key, value in layer.items():
-            if key not in DEFAULTS or value is None:
+            if key not in DEFAULTS:
                 continue
-            if key == "notifications" and isinstance(value, dict):
+            if key in ("notifications", "zone_overrides"):
+                if not isinstance(value, dict):
+                    continue
                 for sub, sub_value in value.items():
-                    if sub in DEFAULTS["notifications"] and sub_value is not None:
-                        out["notifications"][sub] = sub_value
-            else:
+                    if sub in DEFAULTS[key] and (sub_value is not None or key == "zone_overrides"):
+                        out[key][sub] = sub_value
+            elif value is not None or key == "display_name":
                 out[key] = value
+    out["language"] = "it"
     return out
 
 

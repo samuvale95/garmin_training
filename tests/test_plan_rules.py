@@ -111,7 +111,7 @@ def test_the_volume_message_carries_the_numbers():
     week = [run(0, 40), run(2, 40), run(4, 40), run(6, 40)]
     violation = next(v for v in plan_rules.validate(week, ctx(level=1, weekly=120, longest=45)) if v.key == "volume_growth")
     assert (violation.measured, violation.limit) == (160, 140)  # max(120 × 1.10, 120 + 20)
-    assert "160 minuti" in violation.message and "140" in violation.message and "livello 1" in violation.message
+    assert "160 minuti" in violation.message and "140" in violation.message and "livello Abitudine" in violation.message
 
 
 def test_a_small_base_can_still_grow():

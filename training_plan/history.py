@@ -63,7 +63,7 @@ from datetime import date as date_type
 from datetime import timedelta
 from typing import Any, Iterable, Sequence
 
-from . import db
+from . import admins, db
 
 logger = logging.getLogger(__name__)
 
@@ -189,9 +189,12 @@ END $$;
 
 
 def ensure_schema() -> None:
-    with db.connect() as conn:
+    def ddl(conn):
         conn.execute(SCHEMA)
         conn.execute(MIGRATIONS)
+        admins.restrict_api_tables(conn, "wellness_day", "activity", "activity_stream", "athlete_profile", "backfill_progress")
+
+    db.schema_step("history-schema", ddl)
 
 
 # ---- the stream codec --------------------------------------------------------------------
@@ -386,7 +389,16 @@ def save_activity(user_id: str, source: str, activity_id: int, day: date_type, v
                    elevation_gain = EXCLUDED.elevation_gain, summary = EXCLUDED.summary,
                    start_time = EXCLUDED.start_time, external_id = EXCLUDED.external_id,
                    calories = EXCLUDED.calories, calories_source = EXCLUDED.calories_source,
-                   fetched_at = now()""",
+                   fetched_at = now()
+               WHERE (activity.day, activity.sport, activity.title, activity.distance_km,
+                      activity.duration_min, activity.avg_hr, activity.max_hr, activity.avg_cadence,
+                      activity.avg_power, activity.elevation_gain, activity.summary, activity.start_time,
+                      activity.external_id, activity.calories, activity.calories_source)
+                  IS DISTINCT FROM
+                     (EXCLUDED.day, EXCLUDED.sport, EXCLUDED.title, EXCLUDED.distance_km,
+                      EXCLUDED.duration_min, EXCLUDED.avg_hr, EXCLUDED.max_hr, EXCLUDED.avg_cadence,
+                      EXCLUDED.avg_power, EXCLUDED.elevation_gain, EXCLUDED.summary, EXCLUDED.start_time,
+                      EXCLUDED.external_id, EXCLUDED.calories, EXCLUDED.calories_source)""",
             [
                 user_id,
                 source,
@@ -408,6 +420,25 @@ def save_activity(user_id: str, source: str, activity_id: int, day: date_type, v
                 values.get("calories_source") if values.get("calories") is not None else None,
             ],
         )
+
+
+def update_manual_activity(user_id: str, activity_id: int, day: date_type, values: dict) -> bool:
+    """Rewrite a workout the user entered by hand; False when this user has none with this id.
+
+    One statement, so an edit racing a delete can never bring the row back. `summary` is
+    merged, and `fetched_at` moves: what is cached on `activities_version` must be redone.
+    """
+    with db.connect() as conn, conn.cursor() as cur:
+        cur.execute(
+            """UPDATE activity SET day = %s, sport = %s, title = %s, distance_km = %s, duration_min = %s,
+                   calories = %s, calories_source = %s, start_time = %s,
+                   summary = coalesce(summary, '{}'::jsonb) || %s::jsonb, fetched_at = now()
+               WHERE user_id = %s AND source = 'manual' AND activity_id = %s""",
+            [day, values["sport"], values["title"], values["distance_km"], values["duration_min"],
+             values["calories"], values["calories_source"], values["start_time"],
+             json.dumps(values["summary"]), user_id, activity_id],
+        )
+        return cur.rowcount > 0
 
 
 def delete_manual_activity(user_id: str, activity_id: int) -> bool:
@@ -527,13 +558,17 @@ def activities_between(
                "avg_hr", "max_hr", "avg_cadence", "avg_power", "elevation_gain", "start_time",
                "calories", "calories_source", "hr_source")
     canonical = "AND duplicate_of IS NULL " if canonical_only else ""
+    # What the user typed about a workout entered by hand. Other sources keep their own
+    # things in `summary`, which are not the user's words.
+    typed = ("CASE WHEN source = 'manual' THEN (summary->>'rpe')::int END",
+             "CASE WHEN source = 'manual' THEN summary->>'notes' END")
     with db.connect() as conn, conn.cursor() as cur:
         cur.execute(
-            f"SELECT {', '.join(columns)} FROM activity "
+            f"SELECT {', '.join(columns + typed)} FROM activity "
             f"WHERE user_id = %s AND day BETWEEN %s AND %s {canonical}ORDER BY day, start_time",
             [user_id, start, end],
         )
-        return [dict(zip(columns, row)) for row in cur.fetchall()]
+        return [dict(zip(columns + ("rpe", "notes"), row)) for row in cur.fetchall()]
 
 
 def get_activity(user_id: str, activity_id: int) -> dict | None:
@@ -602,7 +637,9 @@ _SPORT_FAMILIES = {
     "swim": ("Swim", "swimming", "lap_swimming", "open_water_swimming"),
     "hike": ("Hike", "hiking"),
     "walk": ("Walk", "walking"),
-    "strength": ("WeightTraining", "strength_training"),
+    # `fitness_equipment` and Strava's `Workout` may be cardio too: as strength they can
+    # only ever tick off a strength session, never a run or a ride.
+    "strength": ("WeightTraining", "Workout", "Crossfit", "strength_training", "fitness_equipment"),
     "ski": ("AlpineSki", "BackcountrySki", "NordicSki", "resort_skiing", "resort_skiing_snowboarding_ws",
             "backcountry_skiing", "skate_skiing_ws", "cross_country_skiing_ws"),
     "tennis": ("Tennis", "tennis", "tennis_v2", "padel", "Padel", "Pickleball"),
@@ -791,37 +828,114 @@ def set_progress(user_id: str, task: str, *, cursor: str | None = None, done: bo
 
 # ---- keeping the history current -----------------------------------------------------------
 
+# Written when a source's activity list was read successfully.
+SYNC_MARKERS = ("garmin_activities", "activities")
+
+
+def sync_evidence(user_id: str, today: date_type) -> tuple[bool, date_type | None, date_type | None]:
+    """(a watch or app is connected or was, the day activities were last read from it, the
+    last day with a recorded activity)."""
+    from .credits import TZ
+
+    with db.connect() as conn, conn.cursor() as cur:
+        cur.execute("SELECT max(updated_at) FROM backfill_progress WHERE user_id = %s AND task = ANY(%s)",
+                    [user_id, list(SYNC_MARKERS)])
+        synced = cur.fetchone()[0]
+        cur.execute("SELECT max(day), bool_or(source <> 'manual') FROM activity "
+                    "WHERE user_id = %s AND duplicate_of IS NULL AND day <= %s", [user_id, today])
+        last, imported = cur.fetchone()
+        connected = synced is not None or bool(imported)
+        for table in ("garmin_credentials", "strava_credentials"):
+            cur.execute("SELECT to_regclass(%s) IS NOT NULL", [table])
+            if not connected and cur.fetchone()[0]:
+                cur.execute(f"SELECT EXISTS (SELECT 1 FROM {table} WHERE user_id = %s)", [user_id])
+                connected = cur.fetchone()[0]
+    return connected, synced.astimezone(TZ).date() if synced else None, last
+
+
+def race_days(user_id: str) -> frozenset:
+    """The days of the athlete's race goals."""
+    with db.connect() as conn, conn.cursor() as cur:
+        cur.execute("SELECT to_regclass('training_goal') IS NOT NULL")
+        if not cur.fetchone()[0]:
+            return frozenset()
+        cur.execute("SELECT data->>'race_date' FROM training_goal WHERE user_id = %s AND data->>'type' = 'race' "
+                    "AND data->>'race_date' IS NOT NULL", [user_id])
+        return frozenset(date_type.fromisoformat(row[0]) for row in cur.fetchall())
+
+
+def days_since_sync(user_id: str, today: date_type) -> int | None:
+    """Days a new sync has to reach back to leave no hole; None when never synced."""
+    synced = sync_evidence(user_id, today)[1]
+    return None if synced is None else (today - synced).days + 1
+
 # The one row that says when this user's history last started syncing, and whether a sync
 # is running now. Claimed with a single conditional upsert, so two tabs, two workers or
 # two quick reloads can never start two syncs for the same user.
 SYNC_TASK = "sync"
+PERIODIC_SYNC_TASK = "checkin_sync"
 
 
-def claim_sync(user_id: str, *, throttle_s: int, stale_s: int) -> bool:
+def claim_sync(user_id: str, *, throttle_s: int, stale_s: int, task: str = SYNC_TASK,
+               other_stale_s: int | None = None) -> bool:
     """True when this caller now owns the user's next sync.
 
     Refused while a sync is running (unless it has been "running" for longer than
     `stale_s` -- a process that died mid-run must not block the history forever) and
     within `throttle_s` of the last one starting.
     """
+    other_task = SYNC_TASK if task == PERIODIC_SYNC_TASK else PERIODIC_SYNC_TASK
     with db.connect() as conn, conn.cursor() as cur:
+        # Serialize just the claim transaction across the app and cron. Each keeps
+        # its own last poll time while either running lease excludes the other.
+        cur.execute("SELECT pg_advisory_xact_lock(hashtextextended(%s, 0))", [f"passo-history:{user_id}"])
         cur.execute(
             """INSERT INTO backfill_progress (user_id, task, cursor, done, note)
-               VALUES (%s, %s, 'running', FALSE, NULL)
+               SELECT %s, %s, 'running', FALSE, NULL
+               WHERE NOT EXISTS (
+                   SELECT 1 FROM backfill_progress WHERE user_id = %s AND task = %s
+                     AND cursor = 'running' AND updated_at >= now() - make_interval(secs => %s)
+               )
                ON CONFLICT (user_id, task) DO UPDATE SET
                    cursor = 'running', done = FALSE, note = NULL, updated_at = now()
                WHERE (backfill_progress.cursor IS DISTINCT FROM 'running'
                       AND backfill_progress.updated_at < now() - make_interval(secs => %s))
-                  OR backfill_progress.updated_at < now() - make_interval(secs => %s)
+                  OR (backfill_progress.cursor = 'running'
+                      AND backfill_progress.updated_at < now() - make_interval(secs => %s))
                RETURNING 1""",
-            [user_id, SYNC_TASK, throttle_s, stale_s],
+            [user_id, task, user_id, other_task, other_stale_s if other_stale_s is not None else stale_s,
+             throttle_s, stale_s],
         )
         return cur.fetchone() is not None
 
 
-def release_sync(user_id: str, note: str | None = None) -> None:
-    """Mark the sync finished. The throttle counts from here."""
-    set_progress(user_id, SYNC_TASK, cursor="idle", done=True, note=note)
+def release_sync(user_id: str, note: str | None = None, *, task: str = SYNC_TASK) -> None:
+    """Finish an existing claim. A deleted account has no lease left to release."""
+    with db.connect() as conn:
+        conn.execute(
+            """UPDATE backfill_progress SET cursor = 'idle', done = TRUE, note = %s, updated_at = now()
+               WHERE user_id = %s AND task = %s""",
+            [note, user_id, task],
+        )
+
+
+def periodic_candidates() -> list[tuple[str, bool, bool]]:
+    """Linked accounts in least-recently-polled order."""
+    with db.connect() as conn:
+        return conn.execute(
+            """WITH credentials AS (
+                   SELECT user_id, TRUE AS garmin, FALSE AS strava FROM garmin_credentials
+                   WHERE NOT needs_reconnect
+                   UNION ALL
+                   SELECT user_id, FALSE, TRUE FROM strava_credentials
+               )
+               SELECT c.user_id, bool_or(c.garmin), bool_or(c.strava)
+               FROM credentials c LEFT JOIN backfill_progress p
+                 ON c.user_id = p.user_id AND p.task = %s
+               GROUP BY c.user_id
+               ORDER BY max(p.updated_at) NULLS FIRST, c.user_id""",
+            [PERIODIC_SYNC_TASK],
+        ).fetchall()
 
 
 def has_activities(user_id: str, source: str) -> bool:

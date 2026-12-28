@@ -1,0 +1,208 @@
+{
+  "comment": "Which recorded activity ticks off which session. Read by tests/test_activity_matching.py (server, which decides) and web/src/lib/plannedActivities.test.ts (screens, which follow it). Sessions are in calendar order, activities in recording order. `passo`: Passo made the linked workout. `done`: session -> activity. `claimed`: activity -> session it belongs to, so that it can tick off no other. `screensDone`: what the day-by-day screens show when it differs from `done` (only for a name pointing at another day, which nothing writes today). `sport`: the planned or recorded one, `running` unless said. `families`: the sport family server and web give each raw sport name. `also`: a planned family that another family's activity does too, once the sessions of that family have had theirs.",
+  "families": {
+    "running": "run", "trail_running": "run", "Run": "run", "cycling": "ride", "Ride": "ride", "walking": "walk", "Walk": "walk",
+    "strength_training": "strength", "fitness_equipment": "strength", "WeightTraining": "strength", "Workout": "strength", "Crossfit": "strength",
+    "indoor_cardio": "indoor_cardio", "Yoga": "yoga", "calisthenics": "calisthenics", "street_workout": "calisthenics"
+  },
+  "also": {"calisthenics": "strength"},
+  "cases": [
+    {
+      "name": "one activity each, in calendar order",
+      "sessions": [{"id": "a", "day": 0}, {"id": "b", "day": 0}],
+      "activities": [{"id": 1, "day": 0}, {"id": 2, "day": 0}],
+      "done": {"a": 1, "b": 2},
+      "claimed": {"1": "a", "2": "b"}
+    },
+    {
+      "name": "one activity ticks off one session only",
+      "sessions": [{"id": "a", "day": 0}, {"id": "b", "day": 0}],
+      "activities": [{"id": 1, "day": 0}],
+      "done": {"a": 1},
+      "claimed": {"1": "a"}
+    },
+    {
+      "name": "another sport or another day ticks nothing off",
+      "sessions": [{"id": "a", "day": 0}],
+      "activities": [{"id": 1, "day": 0, "sport": "cycling"}, {"id": 2, "day": 1}],
+      "done": {},
+      "claimed": {}
+    },
+    {
+      "name": "identified activities are set aside before the fallback by day",
+      "sessions": [{"id": "a", "day": 0}, {"id": "b", "day": 0, "workout": 20, "passo": true}],
+      "activities": [{"id": 1, "day": 0}, {"id": 2, "day": 0, "workout": 20}],
+      "done": {"a": 1, "b": 2},
+      "claimed": {"1": "a", "2": "b"}
+    },
+    {
+      "name": "the workout says which session was run",
+      "sessions": [{"id": "a", "day": 0}, {"id": "b", "day": 0, "workout": 20, "passo": true}],
+      "activities": [{"id": 1, "day": 0, "workout": 20}],
+      "done": {"b": 1},
+      "claimed": {"1": "b"}
+    },
+    {
+      "name": "a session of a switched-off program keeps the activity of its workout",
+      "sessions": [{"id": "a", "day": 0, "workout": 20, "passo": true, "off": true}, {"id": "b", "day": 0}],
+      "activities": [{"id": 1, "day": 0, "workout": 20}],
+      "done": {"a": 1},
+      "claimed": {"1": "a"}
+    },
+    {
+      "name": "a session of a switched-off program keeps the activity that names it",
+      "sessions": [{"id": "a", "day": 0, "off": true}, {"id": "b", "day": 0}],
+      "activities": [{"id": 1, "day": 0, "named": "a"}],
+      "done": {"a": 1},
+      "claimed": {"1": "a"}
+    },
+    {
+      "name": "a second recording of the same workout ticks nothing else off",
+      "sessions": [{"id": "a", "day": 0, "workout": 20, "passo": true}, {"id": "b", "day": 0}],
+      "activities": [{"id": 1, "day": 0, "workout": 20}, {"id": 2, "day": 0, "workout": 20}],
+      "done": {"a": 1},
+      "claimed": {"1": "a", "2": "a"}
+    },
+    {
+      "name": "a workout run on another day ticks off neither session",
+      "sessions": [{"id": "b", "day": 0}, {"id": "a", "day": 2, "workout": 20, "passo": true}],
+      "activities": [{"id": 1, "day": 0, "workout": 20}],
+      "done": {},
+      "claimed": {"1": "a"}
+    },
+    {
+      "name": "a workout run on a day with nothing planned stays its session's",
+      "sessions": [{"id": "a", "day": 2, "workout": 20, "passo": true}],
+      "activities": [{"id": 1, "day": 0, "workout": 20}],
+      "done": {},
+      "claimed": {"1": "a"}
+    },
+    {
+      "name": "a session whose workout was run early is still ticked off by another run of its day",
+      "sessions": [{"id": "a", "day": 2, "workout": 20, "passo": true}],
+      "activities": [{"id": 1, "day": 0, "workout": 20}, {"id": 2, "day": 2}],
+      "done": {"a": 2},
+      "claimed": {"1": "a", "2": "a"}
+    },
+    {
+      "name": "an activity that names a session of another day ticks that one off",
+      "sessions": [{"id": "b", "day": 0}, {"id": "a", "day": 2}],
+      "activities": [{"id": 1, "day": 0, "named": "a"}],
+      "done": {"a": 1},
+      "claimed": {"1": "a"},
+      "screensDone": {}
+    },
+    {
+      "name": "the user's own workout run on another day says nothing about the session",
+      "sessions": [{"id": "b", "day": 0}, {"id": "a", "day": 2, "workout": 20}],
+      "activities": [{"id": 1, "day": 0, "workout": 20}],
+      "done": {"b": 1},
+      "claimed": {"1": "b"}
+    },
+    {
+      "name": "the user's own workout run on the session's day is that session's",
+      "sessions": [{"id": "b", "day": 0}, {"id": "a", "day": 0, "workout": 20}],
+      "activities": [{"id": 1, "day": 0, "workout": 20}],
+      "done": {"a": 1},
+      "claimed": {"1": "a"}
+    },
+    {
+      "name": "an activity that names a session that is gone is free",
+      "sessions": [{"id": "a", "day": 0}],
+      "activities": [{"id": 1, "day": 0, "named": "gone"}],
+      "done": {"a": 1},
+      "claimed": {"1": "a"}
+    },
+    {
+      "name": "Strava WeightTraining ticks off a strength session",
+      "sessions": [{"id": "a", "day": 0, "sport": "strength_training"}],
+      "activities": [{"id": 1, "day": 0, "sport": "WeightTraining", "source": "strava"}],
+      "done": {"a": 1},
+      "claimed": {"1": "a"}
+    },
+    {
+      "name": "Strava Workout ticks off a strength session",
+      "sessions": [{"id": "a", "day": 0, "sport": "strength_training"}],
+      "activities": [{"id": 1, "day": 0, "sport": "Workout", "source": "strava"}],
+      "done": {"a": 1},
+      "claimed": {"1": "a"}
+    },
+    {
+      "name": "Strava Crossfit ticks off a strength session",
+      "sessions": [{"id": "a", "day": 0, "sport": "strength_training"}],
+      "activities": [{"id": 1, "day": 0, "sport": "Crossfit", "source": "strava"}],
+      "done": {"a": 1},
+      "claimed": {"1": "a"}
+    },
+    {
+      "name": "Garmin fitness_equipment ticks off a strength session",
+      "sessions": [{"id": "a", "day": 0, "sport": "strength_training"}],
+      "activities": [{"id": 1, "day": 0, "sport": "fitness_equipment", "source": "garmin"}],
+      "done": {"a": 1},
+      "claimed": {"1": "a"}
+    },
+    {
+      "name": "Garmin strength_training ticks off a strength session",
+      "sessions": [{"id": "a", "day": 0, "sport": "strength_training"}],
+      "activities": [{"id": 1, "day": 0, "sport": "strength_training", "source": "garmin"}],
+      "done": {"a": 1},
+      "claimed": {"1": "a"}
+    },
+    {
+      "name": "a type that may be indoor cardio ticks off nothing but strength",
+      "sessions": [{"id": "r", "day": 0}, {"id": "c", "day": 0, "sport": "cycling"}],
+      "activities": [{"id": 1, "day": 0, "sport": "fitness_equipment"}, {"id": 2, "day": 0, "sport": "Workout", "source": "strava"}],
+      "done": {},
+      "claimed": {}
+    },
+    {
+      "name": "a walk or plain cardio ticks off neither a run nor strength",
+      "sessions": [{"id": "r", "day": 0}, {"id": "f", "day": 0, "sport": "strength_training"}],
+      "activities": [{"id": 1, "day": 0, "sport": "walking"}, {"id": 2, "day": 0, "sport": "indoor_cardio"}],
+      "done": {},
+      "claimed": {}
+    },
+    {
+      "name": "the strength session of the day takes the gym, the run the run",
+      "sessions": [{"id": "r", "day": 0}, {"id": "f", "day": 0, "sport": "strength_training"}],
+      "activities": [{"id": 1, "day": 0, "sport": "Crossfit", "source": "strava"}, {"id": 2, "day": 0}],
+      "done": {"r": 2, "f": 1},
+      "claimed": {"1": "f", "2": "r"}
+    },
+    {
+      "name": "a gym recording ticks off a calisthenics session",
+      "sessions": [{"id": "c", "day": 0, "sport": "calisthenics"}],
+      "activities": [{"id": 1, "day": 0, "sport": "WeightTraining", "source": "strava"}],
+      "done": {"c": 1},
+      "claimed": {"1": "c"}
+    },
+    {
+      "name": "the strength session of the day takes the recording before the calisthenics one",
+      "sessions": [{"id": "c", "day": 0, "sport": "calisthenics"}, {"id": "f", "day": 0, "sport": "strength_training"}],
+      "activities": [{"id": 1, "day": 0, "sport": "strength_training"}],
+      "done": {"f": 1},
+      "claimed": {"1": "f"}
+    },
+    {
+      "name": "two gym recordings: strength first, then calisthenics",
+      "sessions": [{"id": "c", "day": 0, "sport": "calisthenics"}, {"id": "f", "day": 0, "sport": "strength_training"}],
+      "activities": [{"id": 1, "day": 0, "sport": "strength_training"}, {"id": 2, "day": 0, "sport": "strength_training"}],
+      "done": {"f": 1, "c": 2},
+      "claimed": {"1": "f", "2": "c"}
+    },
+    {
+      "name": "a calisthenics recording stays on its session, the gym one on strength",
+      "sessions": [{"id": "f", "day": 0, "sport": "strength_training"}, {"id": "c", "day": 0, "sport": "calisthenics"}],
+      "activities": [{"id": 1, "day": 0, "sport": "calisthenics", "source": "manual"}, {"id": 2, "day": 0, "sport": "strength_training", "source": "manual"}],
+      "done": {"c": 1, "f": 2},
+      "claimed": {"1": "c", "2": "f"}
+    },
+    {
+      "name": "a run ticks off no calisthenics and calisthenics no strength",
+      "sessions": [{"id": "c", "day": 0, "sport": "calisthenics"}, {"id": "f", "day": 1, "sport": "strength_training"}],
+      "activities": [{"id": 1, "day": 0}, {"id": 2, "day": 1, "sport": "calisthenics", "source": "manual"}],
+      "done": {},
+      "claimed": {}
+    }
+  ]
+}

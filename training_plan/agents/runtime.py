@@ -25,6 +25,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any, Callable
 
 from .. import llm
+from .. import db
 from . import store
 
 logger = logging.getLogger(__name__)
@@ -188,8 +189,15 @@ def run_agent(name: str, trigger: str) -> int:
     settings = store.get_settings()
     if not settings["enabled"]:
         return store.record_skipped(name, trigger, "skipped_disabled", "agenti spenti dalle impostazioni")
-    if store.running_since(name):
-        return store.record_skipped(name, trigger, "skipped_running", "un'altra esecuzione è in corso")
+    with db.advisory_session_lock(f"passo-agent:{name}") as acquired:
+        if not acquired:
+            return store.record_skipped(name, trigger, "skipped_running", "un'altra esecuzione è in corso")
+        store.recover_interrupted_runs(name)
+        return _run_locked(spec, trigger, settings)
+
+
+def _run_locked(spec: AgentSpec, trigger: str, settings: dict) -> int:
+    name = spec.name
     spent = store.spend()
     budget_left = min(
         settings["daily_budget_usd"] - spent["today"], settings["monthly_budget_usd"] - spent["month"]

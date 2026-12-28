@@ -1,9 +1,16 @@
 from datetime import date
+from types import SimpleNamespace
 
 import pytest
 
 from training_plan import cli, service
-from training_plan.garmin_sync import DeleteResult, ScheduledWorkout
+from training_plan.garmin_sync import GarminSync, ScheduledWorkout
+
+
+@pytest.fixture(autouse=True)
+def no_dotenv(monkeypatch):
+    """A developer's `.env` holds real credentials: no CLI test may read it."""
+    monkeypatch.setattr(cli, "load_dotenv", lambda *args, **kwargs: None)
 
 
 def _write_plan(tmp_path, content):
@@ -12,177 +19,73 @@ def _write_plan(tmp_path, content):
     return path
 
 
-def test_sync_only_adds_sessions_missing_from_the_calendar(tmp_path, capsys, monkeypatch):
-    path = _write_plan(
-        tmp_path,
-        """
-        sessions:
-          - date: "2026-08-01"
-            sport: running
-            title: Gia presente
-          - date: "2026-08-03"
-            sport: running
-            title: Nuova
-        """,
-    )
-
-    created = []
-
-    class DiffSync:
-        def login(self):
-            pass
-
-        def diff_plan(self, sessions, check_content=False):
-            from training_plan.garmin_sync import PlanDiff
-
-            return PlanDiff(
-                to_create=[s for s in sessions if s.title == "Nuova"],
-                already_present=[s for s in sessions if s.title == "Gia presente"],
-                extra_on_garmin=[],
-            )
-
-        def sync_all(self, sessions):
-            from training_plan.garmin_sync import SyncResult
-
-            created.extend(s.title for s in sessions)
-            return [SyncResult(session=s, success=True) for s in sessions]
-
-        def replace_all(self, changes):
-            return []
-
-    monkeypatch.setattr(service, "GarminSync", lambda *a, **k: DiffSync())
-
-    exit_code = cli.main(["sync", "--file", str(path)])
-
-    assert exit_code == 0
-    assert created == ["Nuova"]  # the already-scheduled one must not be re-created
-    out = capsys.readouterr().out
-    assert "1 to add" in out
-    assert "1 succeeded" in out
+VALID_YAML = """sessions:
+  - date: 2026-08-03
+    sport: running
+    title: Easy run
+    steps:
+      - repeat: 2
+        steps:
+          - type: interval
+            duration_type: time
+            duration_value: 10
+"""
 
 
-def test_sync_does_nothing_when_calendar_already_matches(tmp_path, capsys, monkeypatch):
-    path = _write_plan(
-        tmp_path,
-        """
-        sessions:
-          - date: "2026-08-01"
-            sport: running
-            title: Gia presente
-        """,
-    )
+def forbidden(*args, **kwargs):
+    raise AssertionError("Unexpected external call")
 
-    class NoopSync:
-        def login(self):
-            pass
 
-        def diff_plan(self, sessions, check_content=False):
-            from training_plan.garmin_sync import PlanDiff
+def test_sync_creates_only_a_passo_draft(tmp_path, capsys, monkeypatch):
+    from uuid import UUID
 
-            return PlanDiff(to_create=[], already_present=list(sessions), extra_on_garmin=[])
+    path = _write_plan(tmp_path, VALID_YAML)
+    monkeypatch.setattr(service, "GarminSync", forbidden)
+    monkeypatch.setenv("PASSO_API_URL", "http://localhost:8000")
+    monkeypatch.setenv("PASSO_ACCESS_TOKEN", "test-token")
+    sent = []
 
-        def sync_all(self, sessions):
-            raise AssertionError("nothing should be created when the diff is empty")
+    def post(url, **kw):
+        sent.append((url, kw))
+        return SimpleNamespace(status_code=201, json=lambda: {"id": "test-draft"})
 
-        def replace_all(self, changes):
-            return []
-
-    monkeypatch.setattr(service, "GarminSync", lambda *a, **k: NoopSync())
-
+    monkeypatch.setattr(cli.requests, "post", post)
     assert cli.main(["sync", "--file", str(path)]) == 0
-    assert "Nothing to do" in capsys.readouterr().out
+    url, options = sent[0]
+    assert url == "http://localhost:8000/plan/drafts"
+    assert options["headers"] == {"Authorization": "Bearer test-token"}
+    assert options["json"]["source"] == "import"
+    assert options["json"]["original_yaml"] == VALID_YAML
+    assert UUID(options["json"]["request_id"])
+    out = capsys.readouterr().out
+    assert "/week/programs/drafts/test-draft" in out
+    assert "test-token" not in out
 
 
-def test_sync_no_diff_flag_imports_everything(tmp_path, capsys, monkeypatch):
-    path = _write_plan(
-        tmp_path,
-        """
-        sessions:
-          - date: "2026-08-01"
-            sport: running
-            title: Una
-        """,
-    )
-
-    class ForceSync:
-        def login(self):
-            pass
-
-        def diff_plan(self, sessions, check_content=False):
-            raise AssertionError("--no-diff must skip the calendar comparison")
-
-        def sync_all(self, sessions):
-            from training_plan.garmin_sync import SyncResult
-
-            return [SyncResult(session=s, success=True) for s in sessions]
-
-        def replace_all(self, changes):
-            return []
-
-    monkeypatch.setattr(service, "GarminSync", lambda *a, **k: ForceSync())
-
-    assert cli.main(["sync", "--file", str(path), "--no-diff"]) == 0
-    assert "1 succeeded" in capsys.readouterr().out
+def test_sync_without_api_configuration_points_to_app_and_mcp(tmp_path, capsys, monkeypatch):
+    path = _write_plan(tmp_path, VALID_YAML)
+    monkeypatch.setattr(service, "GarminSync", forbidden)
+    monkeypatch.setattr(cli.requests, "post", forbidden)
+    monkeypatch.delenv("PASSO_ACCESS_TOKEN", raising=False)
+    assert cli.main(["sync", "--file", str(path)]) == 1
+    assert "Passo app or via MCP" in capsys.readouterr().out
 
 
-def test_sync_dry_run_shows_diff_without_writing(tmp_path, capsys, monkeypatch):
-    path = _write_plan(
-        tmp_path,
-        """
-        sessions:
-          - date: "2026-08-03"
-            sport: running
-            title: Nuova
-        """,
-    )
-
-    class DryRunSync:
-        def login(self):
-            pass
-
-        def diff_plan(self, sessions, check_content=False):
-            from training_plan.garmin_sync import PlanDiff
-
-            return PlanDiff(to_create=list(sessions), already_present=[], extra_on_garmin=[])
-
-        def sync_all(self, sessions):
-            raise AssertionError("dry run must not write to Garmin")
-
-        def replace_all(self, changes):
-            raise AssertionError("dry run must not write to Garmin")
-
-    monkeypatch.setattr(service, "GarminSync", lambda *a, **k: DryRunSync())
-
+def test_sync_dry_run_prints_repeats_offline(tmp_path, capsys, monkeypatch):
+    path = _write_plan(tmp_path, VALID_YAML)
+    monkeypatch.setattr(service, "GarminSync", forbidden)
+    monkeypatch.setattr(cli.requests, "post", forbidden)
+    monkeypatch.setattr(cli, "load_dotenv", forbidden)
     assert cli.main(["sync", "--file", str(path), "--dry-run"]) == 0
     out = capsys.readouterr().out
-    assert "+ 2026-08-03" in out
-    assert "DRY RUN" in out
+    assert "2026-08-03" in out and "Easy run" in out and "2 × (interval 10min)" in out
 
 
-def test_sync_dry_run_prints_preview_without_calling_garmin(tmp_path, capsys, monkeypatch):
-    path = _write_plan(
-        tmp_path,
-        """
-        sessions:
-          - date: "2026-08-01"
-            sport: running
-            title: Easy run
-        """,
-    )
-
-    def fail_if_called(*args, **kwargs):
-        raise AssertionError("GarminSync should not be constructed during an offline dry-run")
-
-    monkeypatch.setattr(service, "GarminSync", fail_if_called)
-
-    # --dry-run alone now reads the calendar to build a diff; pairing it with
-    # --no-diff is the fully offline preview.
-    exit_code = cli.main(["sync", "--file", str(path), "--dry-run", "--no-diff"])
-
-    assert exit_code == 0
-    out = capsys.readouterr().out
-    assert "2026-08-01" in out
-    assert "Easy run" in out
+def test_sync_rejects_legacy_direct_write_options(tmp_path):
+    path = _write_plan(tmp_path, VALID_YAML)
+    with pytest.raises(SystemExit) as exc:
+        cli.main(["sync", "--file", str(path), "--update"])
+    assert exc.value.code == 2
 
 
 def test_sync_invalid_file_reports_errors_and_exits_nonzero(tmp_path, capsys):
@@ -203,9 +106,15 @@ def test_sync_invalid_file_reports_errors_and_exits_nonzero(tmp_path, capsys):
     assert "invalid date" in err
 
 
-class FakeSync:
+class FakeSync(GarminSync):
+    writes = []
+
     def __init__(self, *args, **kwargs):
         self.logged_in = False
+        self._client = SimpleNamespace(
+            unschedule_workout=lambda workout_id: self.writes.append(("unschedule", workout_id)),
+            delete_workout=lambda workout_id: self.writes.append(("delete", workout_id)),
+        )
 
     def login(self):
         self.logged_in = True
@@ -216,20 +125,21 @@ class FakeSync:
             ScheduledWorkout(2, 11, date(2026, 8, 2), "cycling", "Long Ride"),
         ]
 
-    def select_workouts(self, workouts, sport=None, title_match=None):
-        selected = workouts
-        if sport:
-            selected = [w for w in selected if w.sport == sport]
-        if title_match:
-            selected = [w for w in selected if title_match.lower() in w.title.lower()]
-        return selected
-
-    def delete_all(self, workouts):
-        return [DeleteResult(workout=w, success=True) for w in workouts]
+    def workout_json(self, workout_id):
+        return {"workoutName": {10: "Easy Run", 11: "Long Ride"}[workout_id]}
 
 
-def test_delete_prompts_for_confirmation_and_aborts_on_decline(monkeypatch, capsys):
+@pytest.fixture
+def fake_delete(monkeypatch, capsys):
+    FakeSync.writes = []
     monkeypatch.setattr(service, "GarminSync", FakeSync)
+    monkeypatch.delenv("PASSO_GARMIN_READONLY", raising=False)
+    monkeypatch.setattr(type(cli.sys.stdin), "isatty", lambda self: True)
+    monkeypatch.setattr(type(cli.sys.stdout), "isatty", lambda self: True)
+    return FakeSync
+
+
+def test_delete_prompts_for_confirmation_and_aborts_on_decline(fake_delete, monkeypatch, capsys):
     monkeypatch.setattr("builtins.input", lambda prompt: "n")
 
     exit_code = cli.main(["delete", "--from", "2026-08-01", "--to", "2026-08-31"])
@@ -237,31 +147,46 @@ def test_delete_prompts_for_confirmation_and_aborts_on_decline(monkeypatch, caps
     assert exit_code == 0
     out = capsys.readouterr().out
     assert "Aborted" in out
+    assert fake_delete.writes == []
 
 
-def test_delete_yes_flag_skips_confirmation(monkeypatch, capsys):
-    monkeypatch.setattr(service, "GarminSync", FakeSync)
+def test_delete_yes_flag_still_requires_specific_interactive_confirmation(fake_delete, monkeypatch, capsys):
 
-    def fail_if_prompted(prompt):
-        raise AssertionError("should not prompt when --yes is passed")
+    def confirm(prompt):
+        assert fake_delete.writes == []
+        out = capsys.readouterr().out
+        assert "external Garmin workouts" in out
+        assert "2026-08-01 | 'Easy Run' | id=10" in out
+        assert "2026-08-02 | 'Long Ride' | id=11" in out
+        return "y"
 
-    monkeypatch.setattr("builtins.input", fail_if_prompted)
+    monkeypatch.setattr("builtins.input", confirm)
 
     exit_code = cli.main(["delete", "--from", "2026-08-01", "--to", "2026-08-31", "--yes"])
 
     assert exit_code == 0
     out = capsys.readouterr().out
     assert "2 succeeded" in out
+    assert fake_delete.writes == [("unschedule", 1), ("delete", 10), ("unschedule", 2), ("delete", 11)]
 
 
-def test_delete_filters_by_sport_and_title(monkeypatch, capsys):
-    monkeypatch.setattr(service, "GarminSync", FakeSync)
+def test_delete_filters_by_sport_and_title(fake_delete, monkeypatch, capsys):
+    monkeypatch.setattr("builtins.input", lambda prompt: "y")
 
     exit_code = cli.main(
-        ["delete", "--from", "2026-08-01", "--to", "2026-08-31", "--sport", "running", "--yes"]
+        ["delete", "--from", "2026-08-01", "--to", "2026-08-31", "--sport", "running", "--title-match", "easy"]
     )
 
     assert exit_code == 0
     out = capsys.readouterr().out
     assert "Easy Run" in out
     assert "Long Ride" not in out
+    assert fake_delete.writes == [("unschedule", 1), ("delete", 10)]
+
+
+def test_delete_fails_without_a_terminal_even_with_yes(fake_delete, monkeypatch, capsys):
+    monkeypatch.setattr(cli.sys.stdin, "isatty", lambda: False)
+    monkeypatch.setattr(service, "GarminSync", forbidden)
+    assert cli.main(["delete", "--from", "2026-08-01", "--to", "2026-08-31", "--yes"]) == 1
+    assert "interactive terminal" in capsys.readouterr().err
+    assert fake_delete.writes == []

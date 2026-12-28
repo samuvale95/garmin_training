@@ -17,7 +17,7 @@ from datetime import date, timedelta
 from fastapi import APIRouter, Depends, Query
 from fastapi.concurrency import run_in_threadpool
 
-from .. import history, intensity, run_laps, llm, nutrition, paces, prescription, technique, workout_analysis, zone_recalibration
+from .. import athlete, history, intensity, run_laps, llm, nutrition, paces, prescription, technique, workout_analysis, zone_recalibration
 from . import garmin_session, routes_strava, schemas
 from .auth import current_user_id
 from .cache import (
@@ -95,7 +95,12 @@ def _workout_analysis(
         zones = _zones(user_id)
         res = workout_analysis.compute_workout_analysis(user_id, activity_id, zones=zones)
         if res is not None:
-            return _with_laps(user_id, res)
+            _with_laps(user_id, res)
+            if zones and zones.manual_bounds is not None:
+                activity = history.get_activity(user_id, activity_id) or {}
+                streams = history.load_workout_streams(user_id, activity.get("source", "garmin"), activity_id)
+                res.hr_time_in_zones = intensity.manual_zone_times(streams or {}, zones.manual_bounds)
+            return res
         # If not found in stored history, attempt live Strava streams
         try:
             streams = routes_strava._run(user_id, lambda sync: sync.get_activity_streams(activity_id))
@@ -107,9 +112,12 @@ def _workout_analysis(
                     "sport": "running",
                     "title": "Corsa",
                 }
-                return workout_analysis.compute_workout_analysis(
+                result = workout_analysis.compute_workout_analysis(
                     user_id, activity_id, zones=zones, fallback_streams=streams, fallback_activity=fallback_act
                 )
+                if result and zones and zones.manual_bounds is not None:
+                    result.hr_time_in_zones = intensity.manual_zone_times(streams, zones.manual_bounds)
+                return result
         except Exception:
             pass
         return None
@@ -220,6 +228,18 @@ async def coach_trend(
 
 
 def _zones(user_id: str) -> intensity.Zones | None:
+    bounds = athlete.get_settings(user_id)["zone_overrides"]["hr_upper_bpm"]
+    return intensity.Zones.from_manual(bounds) if bounds is not None else _automatic_zones(user_id)
+
+
+def _estimated_zones(user_id: str) -> zone_recalibration.ZoneRecalibrationResult:
+    return cache.get_or_call(
+        "coach:zone_estimate", user_id, history.streams_version(user_id), TTL_COACH_ZONES,
+        lambda: zone_recalibration.recalibrate_zones(user_id=user_id),
+    )
+
+
+def _automatic_zones(user_id: str) -> intensity.Zones | None:
     """The athlete's own zone boundaries, or nothing.
 
     Nothing is a supported answer and the screen says so: zones guessed from an age
@@ -251,7 +271,7 @@ def _zones(user_id: str) -> intensity.Zones | None:
     # this, "Come ti alleni" proposed a threshold while "Come ti alleni davvero" said there
     # were no zones -- two screens contradicting each other about the same athlete.
     def estimate() -> intensity.Zones:
-        result = zone_recalibration.recalibrate_zones(user_id=user_id, current_zones=None)
+        result = _estimated_zones(user_id)
         if not result.estimated_lthr:
             raise _NoZones
         return intensity.Zones.from_threshold(result.estimated_lthr, source="stimato")
@@ -270,11 +290,20 @@ async def coach_zones_recalibrate(
     """Analyze running stream history to estimate actual LTHR and Threshold Pace,
     proposing updated 5 zones and highlighting performance improvements."""
     def compute() -> schemas.ZoneRecalibrationResponse:
-        current = _zones(user_id)
+        overrides = athlete.get_settings(user_id)["zone_overrides"]
+        hr_bounds = overrides["hr_upper_bpm"]
+        pace_bounds = overrides["pace_upper_sec_per_km"]
+        current = intensity.Zones.from_manual(hr_bounds) if hr_bounds is not None else _automatic_zones(user_id)
+        pace_baseline = round((pace_bounds[2] + pace_bounds[3] + 1) / 2) if pace_bounds is not None else None
         result = zone_recalibration.recalibrate_zones(
             user_id=user_id,
             current_zones=current,
             lookback_days=lookback_days,
+            current_threshold_pace_sec=pace_baseline,
+        )
+        zone_recalibration.apply_zone_settings(
+            result, hr_bounds=hr_bounds, pace_bounds=pace_bounds,
+            automatic_lthr=current.threshold_hr if current and hr_bounds is None else None,
         )
         return schemas.ZoneRecalibrationResponse.from_model(result)
 
@@ -434,13 +463,19 @@ def coach_state(
         if block is None:
             return zones, None
 
-        profile = paces.build_profile(samples, aerobic_hr=zones.aerobic_hr, threshold_hr=zones.threshold_hr)
+        overrides = athlete.get_settings(user_id)["zone_overrides"]
+        profile = paces.build_profile(
+            samples, aerobic_hr=zones.aerobic_hr, threshold_hr=zones.threshold_hr,
+            manual_bounds=overrides["pace_upper_sec_per_km"],
+        )
         return zones, prescription.CoachPlan(
             zones=zones,
             block=block,
             profile=profile,
             prescriptions=prescription.prescribe(block, zones, profile, today=today),
-            sensitivity=intensity.threshold_sensitivity(histogram, zones.threshold_hr),
+            sensitivity=(
+                intensity.threshold_sensitivity(histogram, zones.threshold_hr) if zones.source != "manual" else []
+            ),
         )
 
     # Keyed on the stored streams as well as the range, so a run that syncs shows up on

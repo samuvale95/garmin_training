@@ -12,14 +12,15 @@ from uuid import uuid4
 
 import pytest
 
-from training_plan import db, plan_store
+from training_plan import db
 from training_plan.api import routes_plan, schemas
 
 
 @pytest.mark.anyio
-async def test_a_whole_plan_write_is_refused_and_changes_nothing():
-    db.ensure_schema()
-    plan_store.ensure_schema()
+async def test_a_whole_plan_write_is_refused_and_changes_nothing(monkeypatch):
+    def unexpected_db_access():
+        raise AssertionError("Old plan writes should return before accessing the database")
+    monkeypatch.setattr(db, "connect", unexpected_db_access)
     user_id = f"test-multi-{uuid4().hex[:8]}"
     response = await routes_plan.save_plan(
         schemas.PlanIn(
@@ -36,4 +37,3 @@ async def test_a_whole_plan_write_is_refused_and_changes_nothing():
     )
     assert response.status_code == 409
     assert json.loads(response.body)["category"] == "validation_failed"
-    assert plan_store.list_sessions(user_id) == []

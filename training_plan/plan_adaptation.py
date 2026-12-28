@@ -22,7 +22,7 @@ import logging
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass, field
 from datetime import date as date_type
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from typing import TYPE_CHECKING, Any
 from uuid import uuid4
 
@@ -192,8 +192,27 @@ class Proposal:
     source: str | None = None
 
 
+# Everything a session holds besides who it is: what an adaptation writes and an undo
+# must put back.
+_CONTENT_FIELDS = (
+    "date", "sport", "title", "description", "steps", "priority", "min_duration_minutes",
+    "short_variant", "is_short_active", "pool_length_m",
+)
+# What the generator writes, so the only sessions a replan may swap.
+REPLANNED_SPORTS = (plan_rules.RUNNING,)
+
+
 def _content(session: dict) -> dict:
-    return {k: session.get(k) for k in ("date", "sport", "title", "description", "steps")}
+    return {k: session[k] for k in _CONTENT_FIELDS if k in session}
+
+
+def _softened(session: dict) -> dict:
+    """The easy version of what the session actually asks for today, short version
+    included: a hard short variant left active would undo the softening."""
+    model = session_from_dict(session)
+    plain = dataclasses.replace(model, steps=model.effective_steps, short_variant=None, is_short_active=False)
+    easy = session_to_dict(adapt(plain))
+    return {**{k: easy[k] for k in ("title", "description", "steps")}, "short_variant": None, "is_short_active": False}
 
 
 def build_proposal(
@@ -203,9 +222,10 @@ def build_proposal(
     stored: Sequence[dict],
     trained_today: bool,
     replan: Callable[[], Any] | None = None,
+    plan_id: str = "default",
 ) -> Proposal:
-    """What the events ask for. `replan` is the generator's dry run, called only when a
-    replan event is among them. Pure apart from that call."""
+    """What the events ask for. `replan` is the generator's dry run of the program
+    `plan_id`, called only when a replan event is among them. Pure apart from that call."""
     replace = None
     source = None
     after_state = [dict(s) for s in stored]
@@ -213,8 +233,16 @@ def build_proposal(
     if replan_reason and replan is not None:
         result = replan()
         start, end = result.window.start, result.window.end
-        kept = [s for s in after_state if not (start.isoformat() <= s["date"] <= end.isoformat() and not s["locked"])]
-        proposed = [{**session_to_dict(s), "id": None, "locked": False} for s in result.proposed]
+
+        def swapped(s: dict) -> bool:
+            return (start.isoformat() <= s["date"] <= end.isoformat() and not s["locked"]
+                    and s.get("plan_id", plan_id) == plan_id and s["sport"] in REPLANNED_SPORTS)
+
+        kept = [s for s in after_state if not swapped(s)]
+        proposed = [
+            {**session_to_dict(s), "id": None, "locked": False, "plan_id": plan_id}
+            for s in result.proposed if s.sport in REPLANNED_SPORTS
+        ]
         after_state = kept + proposed
         replace = {"start": start, "end": end, "expected": result.expected}
         source = result.source
@@ -231,12 +259,14 @@ def build_proposal(
                 f"{_fmt(day).capitalize()} ({session['title']}) l'hai scelta tu, quindi resta: con {to_soften[day].lower()}, valuta tu se alleggerirla"
             )
             continue
-        easy = session_to_dict(adapt(session_from_dict(session)))
-        # A session kept from the plan is updated in place; one inside a replaced window
-        # is written softened by the replace itself.
-        if session.get("id") is not None and not _in(day, replace):
-            updates.append({"id": session["id"], "content": _content(easy), "before": _content(session)})
-        session.update({k: easy[k] for k in ("title", "description", "steps")})
+        easy = _softened(session)
+        # A session kept from the plan is updated in place; a new one, proposed by the
+        # replan, is written softened by the replace itself.
+        if session.get("id") is not None:
+            before = _content(session)
+            updates.append({"id": session["id"], "plan_id": session.get("plan_id"),
+                            "content": {**before, **easy}, "before": before})
+        session.update(easy)
         session["_softened"] = to_soften[day]
 
     # What the user sees: per day, the titles before and after.
@@ -252,34 +282,36 @@ def build_proposal(
         reason = f"Alleggerita: {softened.lower()}" if softened else f"Riscritta: {replan_reason.lower()}"
         changes.append(DayChange(day, before, after, reason))
 
-    ops: dict[str, Any] = {"updates": [{"id": u["id"], "content": u["content"]} for u in updates]}
-    undo: dict[str, Any] = {"updates": [{"id": u["id"], "content": u["before"]} for u in updates]}
+    ops: dict[str, Any] = {"updates": [{"id": u["id"], "plan_id": u["plan_id"], "content": u["content"]} for u in updates]}
+    undo: dict[str, Any] = {"updates": [{"id": u["id"], "plan_id": u["plan_id"], "content": u["before"]} for u in updates]}
     if replace is not None:
         start, end = replace["start"], replace["end"]
+
+        def in_scope(s: dict) -> bool:
+            return (start.isoformat() <= s["date"] <= end.isoformat() and not s.get("locked")
+                    and s.get("plan_id", plan_id) == plan_id and s["sport"] in REPLANNED_SPORTS)
+
         ops["replace"] = {
+            "plan_id": plan_id,
             "start": start.isoformat(),
             "end": end.isoformat(),
             "sessions": [
                 {k: v for k, v in s.items() if k not in ("id", "locked", "_softened", "origin")}
                 for s in after_state
-                if start.isoformat() <= s["date"] <= end.isoformat() and not s.get("locked")
+                if s.get("id") is None and in_scope(s)
             ],
             "expected": [replace["expected"][0].isoformat(), replace["expected"][1].isoformat(), replace["expected"][2]],
         }
         undo["replace"] = {
+            "plan_id": plan_id,
             "start": start.isoformat(),
             "end": end.isoformat(),
-            "sessions": [
-                _content(s) for s in stored if start.isoformat() <= s["date"] <= end.isoformat() and not s["locked"]
-            ],
+            # With their ids and origin: the same sessions come back, not copies.
+            "sessions": [{k: v for k, v in s.items() if k != "locked"} for s in stored if in_scope(s)],
         }
     for s in after_state:
         s.pop("_softened", None)
     return Proposal(list(events), changes, conflicts, ops, undo, source)
-
-
-def _in(day: date_type, replace: dict | None) -> bool:
-    return replace is not None and replace["start"] <= day <= replace["end"]
 
 
 # ---- 3. storage and application -----------------------------------------------------------
@@ -315,10 +347,11 @@ class AdaptationNotPending(Exception):
 
 
 def ensure_schema() -> None:
-    from . import db
+    from . import admins, db
 
     with db.connect() as conn:
         conn.execute(SCHEMA)
+        admins.restrict_api_tables(conn, "plan_adaptation")
 
 
 def handled_events(user_id: str, today: date_type) -> set[str]:
@@ -371,71 +404,196 @@ def current(user_id: str, today: date_type) -> dict | None:
     with db.connect() as conn, conn.cursor(row_factory=dict_row) as cur:
         cur.execute(
             "SELECT * FROM plan_adaptation WHERE user_id = %s AND "
-            "(status = 'pending' OR (status = 'applied' AND day = %s)) ORDER BY created_at DESC LIMIT 1",
+            # A question still open comes before what was applied on its own.
+            "(status = 'pending' OR (status = 'applied' AND day = %s)) "
+            "ORDER BY status = 'pending' DESC, created_at DESC LIMIT 1",
             [user_id, today],
         )
         return cur.fetchone()
 
 
-def _set_status(user_id: str, row_id: str, status: str) -> dict:
-    from . import db
-
-    with db.connect() as conn:
-        conn.execute("UPDATE plan_adaptation SET status = %s WHERE user_id = %s AND id = %s", [status, user_id, row_id])
-    return get(user_id, row_id)
+class UnknownProgram(Exception):
+    """The stored operations do not identify a currently followed program."""
 
 
-def _apply(user_id: str, ops: dict, *, check_expected: bool) -> None:
-    from . import plan_store
+def _apply_locked(cur, user_id: str, ops: dict, inverse: dict, today: date_type) -> None:
+    from . import plan_store, programs
 
     replace = ops.get("replace")
     if replace:
+        plan_id = replace.get("plan_id")
+        cur.execute("SELECT 1 FROM user_training_plan WHERE user_id = %s AND id = %s AND is_active",
+                    [user_id, plan_id])
+        if not cur.fetchone():
+            raise UnknownProgram(user_id)
+        start, end = map(date_type.fromisoformat, (replace["start"], replace["end"]))
+        if start < today:
+            raise plan_store.PlanChanged(user_id)
+
+    previous = {item["id"]: item["content"] for item in inverse.get("updates", [])}
+    completed = programs._completed_ids(cur, user_id)
+    for update in ops.get("updates", []):
+        current = plan_store._locked_session(cur, user_id, update["id"])
+        cur.execute("SELECT 1 FROM user_training_plan WHERE user_id = %s AND id = %s AND is_active",
+                    [user_id, current["plan_id"]])
+        if (not cur.fetchone() or current["locked"] or current["date"] < today.isoformat()
+                or (update.get("plan_id") and update["plan_id"] != current["plan_id"])
+                or _content(current) != previous.get(update["id"])
+                or (update["content"].get("date", current["date"]) != current["date"] and update["id"] in completed)):
+            raise plan_store.PlanChanged(user_id)
+
+    if replace:
         expected = None
-        if check_expected and replace.get("expected"):
+        if replace.get("expected"):
             since, until, seen = replace["expected"]
             expected = (date_type.fromisoformat(since), date_type.fromisoformat(until), seen)
-        plan_store.replace_unlocked(
-            user_id,
-            date_type.fromisoformat(replace["start"]),
-            date_type.fromisoformat(replace["end"]),
-            replace["sessions"],
-            origin="ai",
-            expected=expected,
+        result = plan_store._replace_unlocked(
+            cur, user_id, start, end, replace["sessions"], origin="ai", expected=expected,
+            plan_id=plan_id, sports=REPLANNED_SPORTS,
         )
+        if result.conflicts:
+            raise plan_store.PlanChanged(user_id)
     for update in ops.get("updates", []):
-        try:
-            plan_store.update_session(user_id, update["id"], update["content"], by_user=False)
-        except (plan_store.SessionLocked, plan_store.SessionNotFound):
-            # The user got to it first: their version wins.
-            logger.info("adaptation skipped session %s: changed by the user", update["id"])
+        old = previous[update["id"]]
+        changes = {key: value for key, value in update["content"].items() if old.get(key) != value}
+        plan_store._update_session(cur, user_id, update["id"], changes, by_user=False)
+
+
+def _update_threshold(cur, user_id: str, plan_id: str, threshold: int | None) -> None:
+    for table, selector, params in (
+        ("user_training_plan", "user_id = %s AND id = %s", [user_id, plan_id]),
+        ("user_plan", "user_id = %s", [user_id] if plan_id == "default" else []),
+    ):
+        if params:
+            cur.execute(
+                f"""UPDATE {table} SET updated_at = now(), skeleton =
+                    CASE WHEN %s::int IS NULL THEN skeleton - 'threshold_hr'
+                         ELSE jsonb_set(skeleton, '{{threshold_hr}}', to_jsonb(%s::int)) END
+                    WHERE {selector} AND jsonb_typeof(skeleton) = 'object'""",
+                [threshold, threshold, *params],
+            )
+
+
+def _apply(user_id: str, ops: dict, inverse: dict, today: date_type) -> None:
+    from . import db, programs
+
+    with db.connect() as conn, conn.cursor(row_factory=dict_row) as cur:
+        programs._lock(cur)
+        _apply_locked(cur, user_id, ops, inverse, today)
+    if ops.get("replace") or ops.get("updates"):
+        programs.calendar_changed(user_id)
+
+
+def _answer(user_id: str, row_id: str, action: str, today: date_type, now: datetime | None = None) -> dict:
+    from . import db, plan_store, programs, renewal
+
+    now = now or datetime.now(timezone.utc)
+
+    with db.connect() as conn, conn.cursor(row_factory=dict_row) as cur:
+        programs._lock(cur)
+        cur.execute("SELECT * FROM plan_adaptation WHERE user_id = %s AND id = %s FOR UPDATE", [user_id, row_id])
+        row = cur.fetchone()
+        if row is None:
+            raise AdaptationNotFound(row_id)
+        expected = "applied" if action == "undo" else "pending"
+        if row["status"] != expected or (action == "undo" and row["day"] != today):
+            raise AdaptationNotPending(row_id)
+
+        status, undo = "rejected", row["undo"]
+        # Next weeks of a renewed program: appended and taken back by `renewal`.
+        appended = row["ops"].get("renewal")
+        if appended:
+            try:
+                with conn.transaction():
+                    if action == "accept":
+                        undo = {"renewal": renewal.apply_locked(cur, user_id, appended, today)}
+                        status = "applied"
+                    elif action == "undo":
+                        renewal.undo_locked(cur, user_id, undo["renewal"], now)
+                        status = "undone"
+                    else:
+                        renewal.refused_locked(cur, user_id, appended, now)
+            except (plan_store.PlanChanged, plan_store.SessionLocked, plan_store.SessionNotFound):
+                if action == "undo":
+                    raise AdaptationNotPending(row_id) from None
+                status = "stale"
+            ops = row["ops"]
+        elif action in ("accept", "undo"):
+            status = "applied" if action == "accept" else "undone"
+            ops, inverse = (row["ops"], undo) if action == "accept" else (undo, row["ops"])
+            try:
+                with conn.transaction():  # Roll back all edits, then record a stale proposal.
+                    _apply_locked(cur, user_id, ops, inverse, today)
+                    if action == "accept" and (replace := undo.get("replace")):
+                        start, end = map(date_type.fromisoformat, (replace["start"], replace["end"]))
+                        replace["expected"] = [replace["start"], replace["end"],
+                                               plan_store._snapshot(cur, user_id, start, end)]
+                    if action == "accept" and (threshold := next(
+                        (e["key"].removeprefix("soglia:") for e in row["events"] if e["kind"] == "soglia"), ""
+                    )).isdigit() and (replace := ops.get("replace")):
+                        plan_id = replace["plan_id"]
+                        cur.execute("SELECT skeleton FROM user_training_plan WHERE user_id = %s AND id = %s",
+                                    [user_id, plan_id])
+                        skeleton = cur.fetchone()["skeleton"]
+                        if skeleton:
+                            undo["threshold"] = {"plan_id": plan_id, "value": skeleton.get("threshold_hr")}
+                            _update_threshold(cur, user_id, plan_id, int(threshold))
+                    elif action == "undo" and (threshold := ops.get("threshold")):
+                        _update_threshold(cur, user_id, threshold["plan_id"], threshold["value"])
+            except (plan_store.PlanChanged, plan_store.SessionLocked, plan_store.SessionNotFound, UnknownProgram):
+                if action == "undo":
+                    raise AdaptationNotPending(row_id) from None
+                status = "stale"
+
+        cur.execute(
+            """UPDATE plan_adaptation SET status = %s, day = %s, undo = %s
+               WHERE user_id = %s AND id = %s RETURNING *""",
+            [status, today if status == "applied" else row["day"], Jsonb(undo), user_id, row_id],
+        )
+        result = cur.fetchone()
+    if status in ("applied", "undone") and (appended or ops.get("replace") or ops.get("updates")):
+        programs.calendar_changed(user_id)
+    return result
 
 
 def accept(user_id: str, row_id: str) -> dict:
-    from . import plan_store
-
-    row = get(user_id, row_id)
-    if row["status"] != "pending":
-        raise AdaptationNotPending(row_id)
-    try:
-        _apply(user_id, row["ops"], check_expected=True)
-    except plan_store.PlanChanged:
-        return _set_status(user_id, row_id, "stale")
-    return _set_status(user_id, row_id, "applied")
+    return _answer(user_id, row_id, "accept", date_type.today())
 
 
 def reject(user_id: str, row_id: str) -> dict:
-    row = get(user_id, row_id)
-    if row["status"] != "pending":
-        raise AdaptationNotPending(row_id)
-    return _set_status(user_id, row_id, "rejected")
+    return _answer(user_id, row_id, "reject", date_type.today())
 
 
 def undo(user_id: str, row_id: str, today: date_type) -> dict:
-    row = get(user_id, row_id)
-    if row["status"] != "applied" or row["day"] != today:
-        raise AdaptationNotPending(row_id)
-    _apply(user_id, row["undo"], check_expected=False)
-    return _set_status(user_id, row_id, "undone")
+    return _answer(user_id, row_id, "undo", today)
+
+
+def _replan_target(stored: Sequence[dict], today: date_type) -> str | None:
+    """The one program a replan rewrites: the followed running program whose next run
+    comes first, else the one run in last. None without running: a replan writes runs."""
+    running = [s for s in stored if s["sport"] == plan_rules.RUNNING]
+    if not running:
+        return None
+    ahead = [s for s in running if s["date"] > today.isoformat()]
+    key = lambda s: (s["date"], s["plan_id"] != "default", s["plan_id"])  # noqa: E731
+    return (min(ahead, key=key) if ahead else max(running, key=key))["plan_id"]
+
+
+def _reported(user_id: str, stored: list[dict], today: date_type) -> list[dict]:
+    """The sessions a missed or different day may be read from. A program the AI carries on
+    says nothing about days a stopped, or never started, sync has not reported: no data is
+    not a skipped run. Other programs are read as before."""
+    from . import planning_basis, renewal
+
+    carried = {plan_id for plan_id in {s["plan_id"] for s in stored} if renewal.get(user_id, plan_id)}
+    if not carried:
+        return stored
+    known = planning_basis.history_state(user_id, today)
+    if known.connected and not known.stale:
+        return stored
+    last = known.known_until.isoformat() if known.known_until else ""
+    return [s for s in stored
+            if s["plan_id"] not in carried or s["date"] >= today.isoformat() or s["date"] <= last]
 
 
 def run_check(
@@ -447,22 +605,24 @@ def run_check(
     readiness_state: str | None,
     threshold_now: int | None,
     mode: str,
-    replan: Callable[[], Any],
+    replan: Callable[[str], Any],
 ) -> dict | None:
     """Detect, respond, and apply or propose. Returns the stored adaptation, or None when
     nothing new happened. The caller holds the generation lock."""
     from . import db, plan_store
 
-    skeleton = db.get_skeleton(user_id) or {}
+    # Only what the user is following: a program switched off is not adapted.
+    stored = plan_store.list_sessions(user_id, only_active=True)
+    target = _replan_target(stored, today)
+    skeleton = (db.get_skeleton(user_id, plan_id=target) if target else None) or {}
     threshold_planned = skeleton.get("threshold_hr")
     if threshold_now and not threshold_planned and skeleton:
         # First look since the threshold started being recorded: remember it, no event.
-        db.save_skeleton(user_id, {**skeleton, "threshold_hr": threshold_now})
+        db.save_skeleton(user_id, {**skeleton, "threshold_hr": threshold_now}, plan_id=target)
 
-    stored = plan_store.list_sessions(user_id)
     events = detect_events(
         today=today,
-        planned=stored,
+        planned=_reported(user_id, stored, today),
         days=days,
         checkins=checkins,
         readiness_state=readiness_state,
@@ -473,25 +633,28 @@ def run_check(
     if not events:
         return None
     trained_today = any(d.day == today and d.sessions > 0 for d in days)
-    needs_replan = any(e.kind in REPLAN_KINDS for e in events) and any(s["date"] > today.isoformat() for s in stored)
+    needs_replan = any(e.kind in REPLAN_KINDS for e in events) and any(
+        s["plan_id"] == target and s["sport"] == plan_rules.RUNNING and s["date"] > today.isoformat() for s in stored
+    )
     proposal = build_proposal(
         events=events,
         today=today,
         stored=stored,
         trained_today=trained_today,
-        replan=replan if needs_replan else None,
+        replan=(lambda: replan(target)) if needs_replan else None,
+        plan_id=target or "default",
     )
     if not proposal.changes and not proposal.conflicts:
         _record(user_id, today, proposal, "none")
         return None
     if mode == "automatico" and proposal.changes:
         try:
-            _apply(user_id, proposal.ops, check_expected=True)
-        except plan_store.PlanChanged:
+            _apply(user_id, proposal.ops, proposal.undo, today)
+        except (plan_store.PlanChanged, plan_store.SessionNotFound, UnknownProgram):
             return None  # the user is editing right now: look again next time
-        if threshold_now:
-            fresh = db.get_skeleton(user_id) or {}
+        if threshold_now and target:
+            fresh = db.get_skeleton(user_id, plan_id=target) or {}
             if fresh:
-                db.save_skeleton(user_id, {**fresh, "threshold_hr": threshold_now})
+                db.save_skeleton(user_id, {**fresh, "threshold_hr": threshold_now}, plan_id=target)
         return _record(user_id, today, proposal, "applied")
     return _record(user_id, today, proposal, "pending")

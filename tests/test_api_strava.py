@@ -1,9 +1,13 @@
+from contextlib import contextmanager
+from urllib.parse import parse_qs, urlencode, urlsplit
+
 import pytest
 from fastapi.testclient import TestClient
 
 from training_plan.api import app as fastapi_app
 from training_plan.api import routes_strava
-from training_plan.strava_sync import StravaAuthError
+from training_plan import strava_sync
+from training_plan.strava_sync import StravaAuthError, StravaRateLimitError
 
 
 class FakeStravaSync:
@@ -18,12 +22,13 @@ class FakeStravaSync:
     def __init__(self, *args, **kwargs):
         FakeStravaSync.instances.append(self)
 
-    def authorize_url(self) -> str:
-        return "https://www.strava.com/oauth/authorize?client_id=fake"
+    def authorize_url(self, *, state: str) -> str:
+        return "https://www.strava.com/oauth/authorize?" + urlencode({"client_id": "fake", "state": state})
 
     def exchange_code(self, code: str) -> None:
+        self.exchanges.append(code)
         if FakeStravaSync.connect_should_fail:
-            raise StravaAuthError("bad code")
+            raise StravaAuthError("sensitive provider response")
 
     def connection_status(self) -> dict:
         return FakeStravaSync.status_response
@@ -57,7 +62,30 @@ def fake_strava(monkeypatch):
     FakeStravaSync.shoes_response = []
     FakeStravaSync.athlete_response = {"name": "Samuele Valente", "image_url": "https://cdn.strava.com/a.jpg"}
     FakeStravaSync.connect_should_fail = False
+    FakeStravaSync.exchanges = []
+    FakeStravaSync.shoes_should_fail = False
     monkeypatch.setattr(routes_strava, "StravaSync", FakeStravaSync)
+
+    @contextmanager
+    def paths(user_id):
+        yield "tokens.json", "shoes.json"
+
+    monkeypatch.setattr(routes_strava, "materialized_strava_paths", paths)
+    states = set()
+
+    def consume(user_id, state):
+        try:
+            states.remove((user_id, state))
+        except KeyError:
+            return False
+        return True
+
+    def clear(user_id):
+        states.difference_update({entry for entry in states if entry[0] == user_id})
+
+    monkeypatch.setattr(routes_strava, "save_strava_state", lambda u, s: states.add((u, s)))
+    monkeypatch.setattr(routes_strava, "consume_strava_state", consume)
+    monkeypatch.setattr(routes_strava, "clear_strava_states", clear)
     return FakeStravaSync
 
 
@@ -81,38 +109,80 @@ def _session_payload(day=10, title="Ripetute 6x1000", sport="running"):
 def test_authorize_returns_url(client):
     response = client.get("/strava/authorize")
     assert response.status_code == 200
+    assert response.headers["cache-control"] == "no-store"
     assert response.json()["authorize_url"].startswith("https://www.strava.com/oauth/authorize")
+    assert _state(response) != _state(client.get("/strava/authorize"))
+
+
+def _state(response):
+    return parse_qs(urlsplit(response.json()["authorize_url"]).query)["state"][0]
+
+
+def test_authorize_rejects_batch(client):
+    response = client.post("/batch", json={"paths": ["/strava/authorize"]})
+    assert '"status": 422' in response.text
+    assert "authorize_url" not in response.text
 
 
 def test_connect_success(client):
-    response = client.post("/strava/connect", json={"code": "auth-code"})
+    payload = {"code": "auth-code", "state": _state(client.get("/strava/authorize"))}
+    response = client.post("/strava/connect", json=payload)
     assert response.status_code == 200
     assert response.json() == {"connected": True}
+    assert client.post("/strava/connect", json=payload).status_code == 422
+    assert FakeStravaSync.exchanges == ["auth-code"]
 
 
-def test_connect_failure_maps_to_auth_failed(client, fake_strava):
+def test_connect_failure_is_sanitized_and_consumes_state(client, fake_strava):
     fake_strava.connect_should_fail = True
-    response = client.post("/strava/connect", json={"code": "bad"})
-    assert response.status_code == 401
-    assert response.json()["category"] == "auth_failed"
+    payload = {"code": "bad", "state": _state(client.get("/strava/authorize"))}
+    response = client.post("/strava/connect", json=payload)
+    assert response.status_code == 503
+    assert "sensitive provider response" not in response.text
+    assert client.post("/strava/connect", json=payload).status_code == 422
+
+
+def test_connect_rate_limit_is_sanitized(client, monkeypatch):
+    def limit(self, code):
+        raise StravaRateLimitError("sensitive provider response")
+
+    monkeypatch.setattr(FakeStravaSync, "exchange_code", limit)
+    response = client.post("/strava/connect", json={"code": "x", "state": _state(client.get("/strava/authorize"))})
+    assert response.status_code == 429
+    assert "sensitive" not in response.text
+
+
+def test_connect_rejects_other_user_and_missing_state(client, monkeypatch):
+    state = _state(client.get("/strava/authorize"))
+    monkeypatch.setenv("DEV_AUTH_BYPASS_USER_ID", "someone-else")
+    wrong_user = client.post("/strava/connect", json={"code": "secret-auth-code", "state": state})
+    missing = client.post("/strava/connect", json={"code": "secret-auth-code"})
+    assert wrong_user.status_code == missing.status_code == 422
+    assert "secret-auth-code" not in missing.text
+    assert FakeStravaSync.exchanges == []
+    monkeypatch.setenv("DEV_AUTH_BYPASS_USER_ID", "test-user")
+    assert client.post("/strava/connect", json={"code": "x", "state": state}).status_code == 200
 
 
 def test_status_connected(client):
     response = client.get("/strava/status")
     assert response.status_code == 200
-    assert response.json() == {"connected": True}
+    assert response.json() == {"connected": True, "needs_reconnect": False, "last_sync_at": None}
 
 
 def test_status_not_connected(client, fake_strava):
-    fake_strava.status_response = {"connected": False}
+    fake_strava.status_response = {"connected": False, "needs_reconnect": True, "last_sync_at": "2026-12-20T08:00:00+00:00"}
     response = client.get("/strava/status")
-    assert response.json() == {"connected": False}
+    assert response.json() == fake_strava.status_response
 
 
 def test_disconnect(client):
+    state = _state(client.get("/strava/authorize"))
     response = client.post("/strava/disconnect")
     assert response.status_code == 200
     assert response.json() == {"connected": False}
+    assert client.post("/strava/connect", json={"code": "x", "state": state}).status_code == 422
+    assert FakeStravaSync.exchanges == []
 
 
 def test_activity_match_no_match(client):
@@ -176,6 +246,29 @@ def test_retire_shoe(client):
 def test_shoes_requires_connection(client, fake_strava):
     fake_strava.shoes_should_fail = True
     response = client.get("/strava/shoes")
+    assert response.status_code == 409
+    assert response.json()["category"] == "strava_not_connected"
+
+
+@pytest.mark.parametrize("endpoint", ["/strava/authorize", "/strava/shoes"])
+def test_strava_missing_configuration(client, monkeypatch, tmp_path, endpoint):
+    monkeypatch.delenv("STRAVA_CLIENT_ID", raising=False)
+    monkeypatch.delenv("STRAVA_CLIENT_SECRET", raising=False)
+    monkeypatch.setattr(routes_strava, "StravaSync", strava_sync.StravaSync)
+
+    @contextmanager
+    def paths(user_id):
+        yield tmp_path / "tokens.json", tmp_path / "shoes.json"
+
+    monkeypatch.setattr(routes_strava, "materialized_strava_paths", paths)
+    response = client.get(endpoint)
+    assert response.status_code == 503
+    assert response.json()["category"] == "integration_unavailable"
+
+
+def test_strava_keeps_401_for_passo_authentication(client, monkeypatch):
+    monkeypatch.delenv("DEV_AUTH_BYPASS_USER_ID")
+    response = client.get("/strava/shoes")
     assert response.status_code == 401
     assert response.json()["category"] == "auth_failed"
 
@@ -200,6 +293,6 @@ def test_athlete_is_cached_between_requests(client, fake_strava):
 def test_connecting_drops_the_previous_athlete(client, fake_strava):
     client.get("/strava/athlete")
     fake_strava.athlete_response = {"name": "Qualcun Altro", "image_url": None}
-    client.post("/strava/connect", json={"code": "auth-code"})
+    client.post("/strava/connect", json={"code": "auth-code", "state": _state(client.get("/strava/authorize"))})
 
     assert client.get("/strava/athlete").json()["name"] == "Qualcun Altro"

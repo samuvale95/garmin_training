@@ -21,7 +21,7 @@ from typing import Literal
 
 from psycopg.rows import dict_row
 
-from . import db
+from . import admins, db
 
 Effort = Literal["facile", "giusta", "dura", "troppo"]
 Body = Literal["bene", "stanco", "dolore"]
@@ -90,6 +90,7 @@ class CheckIn:
 def ensure_schema() -> None:
     with db.connect() as conn:
         conn.execute(SCHEMA)
+        admins.restrict_api_tables(conn, "checkin")
 
 
 def _from_row(row: dict) -> CheckIn:

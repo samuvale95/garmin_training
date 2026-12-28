@@ -17,6 +17,7 @@ from dataclasses import asdict, dataclass
 from datetime import date as date_type
 from datetime import timedelta
 
+from .levels import level_label
 from .models import PHASE_BASE, PHASE_BUILD, PHASE_PEAK, RaceGoal, race_phase
 
 PHASE_RACE = "gara"
@@ -52,7 +53,13 @@ LONG_RUN_SHARE_MANY_DAYS = 0.35
 EASY_DAYS_BEYOND_QUALITY = 2
 MIN_SESSION_MINUTES = 20
 BEFORE_RACE_RATIO = 0.75
+# The race week's training, the race not included: half the fullest week, never more
+# than these minutes per level, in a few short easy runs.
 RACE_WEEK_RATIO = 0.50
+RACE_WEEK_MINUTES = (60, 80, 90)
+RACE_WEEK_RUNS = 3
+RACE_WEEK_RUN_MINUTES = 25
+RACE_WEEK_LONGEST = 35
 
 PHASE_LABELS = {
     PHASE_BASE: "Base",
@@ -73,6 +80,10 @@ class SkeletonInputs:
     # Median running days per complete week recently; None without history.
     recent_running_days: int | None
     goal: RaceGoal | None = None
+    # Weeks to lay out when no race bounds them.
+    horizon_weeks: int = NO_GOAL_WEEKS
+    # Weeks already building before `start`, so a redrawn path keeps its lighter weeks.
+    lighter_offset: int = 0
 
 
 @dataclass
@@ -109,13 +120,13 @@ def _caps(inputs: SkeletonInputs) -> tuple[int, int, str]:
     """Weekly ceiling, longest-run cap, and how to name the ceiling in a reason."""
     index = inputs.effective_level - 1
     if inputs.goal is None:
-        return NO_GOAL_CEILING[index], NO_GOAL_LONG_RUN[index], f"il tetto del livello {inputs.effective_level}"
+        return NO_GOAL_CEILING[index], NO_GOAL_LONG_RUN[index], f"il tetto del livello {level_label(inputs.effective_level)}"
     for up_to, ceiling, long_run in DISTANCE_CAPS:
         if inputs.goal.distance_km <= up_to:
             return (
                 _round5(ceiling * LEVEL_CEILING_FACTOR[index]),
                 long_run,
-                f"il tetto per {inputs.goal.distance_km:g} km al livello {inputs.effective_level}",
+                f"il tetto per {inputs.goal.distance_km:g} km al livello {level_label(inputs.effective_level)}",
             )
     raise AssertionError("DISTANCE_CAPS ends with infinity")
 
@@ -127,7 +138,7 @@ def _weeks(inputs: SkeletonInputs) -> tuple[list[date_type], bool]:
     if goal is not None and _monday(goal.race_date) >= start:
         count = min((_monday(goal.race_date) - start).days // 7 + 1, MAX_WEEKS)
         return [start + timedelta(weeks=k) for k in range(count)], True
-    return [start + timedelta(weeks=k) for k in range(NO_GOAL_WEEKS)], False
+    return [start + timedelta(weeks=k) for k in range(inputs.horizon_weeks)], False
 
 
 def _running_days(inputs: SkeletonInputs, target: int) -> int:
@@ -169,8 +180,9 @@ def build_skeleton(inputs: SkeletonInputs) -> list[SkeletonWeek]:
 
         if to_race and remaining == 0:
             phase = PHASE_RACE
-            target = _round5(peak * RACE_WEEK_RATIO)
-            reason = f"Settimana della gara: {target} minuti, metà della settimana più carica ({peak})."
+            target = min(_round5(peak * RACE_WEEK_RATIO), RACE_WEEK_MINUTES[index])
+            reason = (f"{target} minuti di corsa facile oltre alla gara, in poche uscite brevi; "
+                      "il giorno prima si riposa.")
         elif to_race and remaining == 1 and len(mondays) >= 3:
             phase, before_race = PHASE_TAPER, True
             target = _round5(peak * BEFORE_RACE_RATIO)
@@ -180,7 +192,7 @@ def build_skeleton(inputs: SkeletonInputs) -> list[SkeletonWeek]:
             )
         else:
             phase = race_phase(inputs.goal, monday) if to_race else PHASE_HABIT
-            if (i + 1) % LIGHTER_EVERY == 0 and out:
+            if (i + 1 + inputs.lighter_offset) % LIGHTER_EVERY == 0 and out:
                 lighter = True
                 previous = out[-1].target_minutes
                 target = _round5(previous * LIGHTER_RATIO[index])
@@ -190,7 +202,7 @@ def build_skeleton(inputs: SkeletonInputs) -> list[SkeletonWeek]:
                 )
             elif i == 0 and thin:
                 target = _round5(start_volume)
-                reason = f"Si parte da {target} minuti, il volume d'avvio del livello {level}."
+                reason = f"Si parte da {target} minuti, il volume d'avvio del livello {level_label(level)}."
             else:
                 base = highest_build if highest_build is not None else start_volume
                 grown = _round5(base * (1 + growth))
@@ -206,12 +218,20 @@ def build_skeleton(inputs: SkeletonInputs) -> list[SkeletonWeek]:
                     reason = f"{target} minuti: +{round(growth * 100)}% sulla settimana più carica finora ({base})."
                 highest_build = max(highest_build or 0, target)
 
-        days = _running_days(inputs, target)
-        share = LONG_RUN_SHARE.get(days, LONG_RUN_SHARE_MANY_DAYS)
-        long_run = max(MIN_SESSION_MINUTES, min(_round5(target * share), long_cap))
+        if phase == PHASE_RACE:
+            usual = inputs.recent_running_days
+            days = max(1, min(RACE_WEEK_RUNS, target // RACE_WEEK_RUN_MINUTES,
+                              RACE_WEEK_RUNS if usual is None else usual + 1))
+            long_run = max(MIN_SESSION_MINUTES, min(_round5(target / days) + 5, RACE_WEEK_LONGEST))
+        else:
+            days = _running_days(inputs, target)
+            share = LONG_RUN_SHARE.get(days, LONG_RUN_SHARE_MANY_DAYS)
+            long_run = max(MIN_SESSION_MINUTES, min(_round5(target * share), long_cap))
         quality = min(_quality(level, phase, lighter, before_race), max(0, days - EASY_DAYS_BEYOND_QUALITY))
         label = PHASE_LABELS.get(phase, phase.capitalize())
         detail = f"lungo fino a {long_run} minuti, {days} giorni di corsa"
+        if phase == PHASE_RACE:
+            detail = f"al massimo {days} {'uscita' if days == 1 else 'uscite'}"
         if quality:
             detail += f", {quality} {'seduta' if quality == 1 else 'sedute'} di qualità"
         out.append(

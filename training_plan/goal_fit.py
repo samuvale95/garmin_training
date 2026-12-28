@@ -162,7 +162,9 @@ def assess_plan_fit(
     for session in ahead:
         start = _week_start(session.date)
         bucket = by_week.setdefault(start, WeekVolume(week_start=start, km=0.0, sessions=0))
-        bucket.km += session_distance_km(session)
+        # Kilometres are running ones: a ride would double the week's volume.
+        if session.sport == "running":
+            bucket.km += session_distance_km(session)
         bucket.sessions += 1
     weekly = [by_week[key] for key in sorted(by_week)]
 
@@ -285,7 +287,8 @@ def assess_plan_fit(
     # else -- that bug made a plan running flat into race day look perfectly tapered.
     if has_detail and len(weekly) >= 3 and peak_km:
         final_week = sum(
-            session_distance_km(s) for s in ahead if goal.race_date - timedelta(days=7) <= s.date < goal.race_date
+            session_distance_km(s) for s in running_ahead
+            if goal.race_date - timedelta(days=7) <= s.date < goal.race_date
         )
         if final_week > peak_km * TAPER_FRACTION:
             observations.append(
