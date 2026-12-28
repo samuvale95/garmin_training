@@ -1,0 +1,1121 @@
+{
+  "stretch": {
+    "usage": {
+      "locations": [
+        {
+          "screen": "Oggi · figura della seduta principale (recupero), quando la scheda non mostra un gesto",
+          "size": "68 × ~90 px (54 × ~72 px fino a 359 px di viewport)",
+          "source": [
+            "web/src/components/v2/oggi/TodayScreen.tsx:210",
+            "web/src/components/v2/oggi/TodayScreen.tsx:229",
+            "web/src/components/v2/oggi/TodayScreen.tsx:255",
+            "web/src/components/v2/oggi/oggi.module.css:49",
+            "web/src/components/v2/oggi/oggi.module.css:171"
+          ]
+        },
+        {
+          "screen": "Dettaglio seduta del piano (/session/[id]) e workout Garmin (/workout/[id])",
+          "size": "clamp(56 px, 18vw, 80 px) di larghezza",
+          "source": [
+            "web/src/app/session/[id]/page.tsx:164",
+            "web/src/app/workout/[id]/page.tsx:230",
+            "web/src/components/SessionDetailBody.tsx:79",
+            "web/src/components/v2/SessionFigure.tsx:10",
+            "web/src/app/globals.css:594"
+          ]
+        },
+        {
+          "screen": "Piano · anteprima di una bozza con una sola seduta (/week/programs/drafts/[id])",
+          "size": "clamp(56 px, 18vw, 80 px) di larghezza",
+          "source": [
+            "web/src/app/(tabs)/week/programs/drafts/[id]/page.tsx:16",
+            "web/src/components/v2/piano/DraftPreview.tsx:146",
+            "web/src/components/v2/piano/DraftPreview.tsx:152",
+            "web/src/app/globals.css:594"
+          ]
+        },
+        {
+          "screen": "Dev · /dev/anim, Tipi di seduta",
+          "size": "Larghezza fluida fino a 150 px",
+          "source": [
+            "web/src/app/dev/anim/AnimGallery.tsx:254",
+            "web/src/app/dev/anim/AnimGallery.tsx:257",
+            "web/src/app/dev/anim/anim.module.css:8"
+          ]
+        },
+        {
+          "screen": "Dev · /dev/screens/oggi/animazioni e scheda Oggi di prova con ?anim=recupero",
+          "size": "Galleria min(88 px, 75%). Test cieco (?blind=…) a larghezza piena o con ?size=68: 68 px standard, 86 px forza, 108 px nuoto. Scheda Oggi: 68 × ~90 px (54 × ~72 px fino a 359 px di viewport)",
+          "source": [
+            "web/src/app/dev/screens/oggi/[id]/OggiFixture.tsx:229",
+            "web/src/app/dev/screens/oggi/[id]/OggiFixture.tsx:250",
+            "web/src/app/dev/screens/oggi/[id]/OggiFixture.tsx:304",
+            "web/src/app/dev/screens/oggi/[id]/OggiFixture.tsx:320",
+            "web/src/app/dev/screens/oggi/[id]/OggiFixture.tsx:326"
+          ]
+        },
+        {
+          "screen": "Dev · /dev/anim, galleria Runner",
+          "size": "Larghezza fluida fino a 150 px",
+          "source": [
+            "web/src/app/dev/anim/AnimGallery.tsx:35",
+            "web/src/app/dev/anim/AnimGallery.tsx:273",
+            "web/src/app/dev/anim/anim.module.css:8"
+          ]
+        }
+      ],
+      "current_playback": {
+        "mode": "loop",
+        "fps": 12,
+        "atlas_frames": 30,
+        "steps_per_loop": 30,
+        "duration_s": 2.5,
+        "source": [
+          "web/src/components/v2/RunnerAnim.tsx:41",
+          "web/src/components/v2/RunnerAnim.tsx:193",
+          "web/src/lib/sessionVisuals.ts:21"
+        ]
+      },
+      "frame": "393:521 CSS. Atlante pieno 228 × 302 px e compatto 168 × 223 px.",
+      "current_art": "Piedi sfalsati, mani unite in alto e inclinazione lenta in avanti."
+    },
+    "mode": "loop",
+    "motion": "Con i piedi sfalsati e le mani unite sopra la testa, si inclina dolcemente in avanti e risale.",
+    "image_prompt": "Use ref-1.png and start-end.png to draw the same woman, with her cap, ponytail, tank top and long trousers, in right-facing side profile. Match the expressive black brush ink. Center the full figure with generous motion clearance on a flat, uniform pure white (#FFFFFF) 9:16 canvas. Plant both shoes in a staggered stance, knees soft, torso tall and hands clasped high above her cap. The woman is the only subject.",
+    "video_prompt": "Create a single 4-second 720p 9:16 shot with a locked camera. Match the supplied reference woman, cap, ponytail, tank top, long trousers and expressive black brush ink. Keep her in right-facing side profile, full body centered at constant scale with clear margins on flat, uniform pure white (#FFFFFF). Keep her shoes planted. She reaches her clasped hands up and forward, hinges gently at the hips, holds the stretch briefly and rises. Show only the woman. Use the supplied pose at both ends and match pose, framing and motion phase for a seamless loop.",
+    "end_frame": "same",
+    "target_fps": 24,
+    "target_frames": 96
+  },
+  "celebrate": {
+    "usage": {
+      "locations": [
+        {
+          "screen": "Oggi · scheda della seduta principale, segnata come fatta",
+          "size": "68 × ~90 px (54 × ~72 px fino a 359 px di viewport)",
+          "source": [
+            "web/src/components/v2/oggi/TodayScreen.tsx:210",
+            "web/src/components/v2/oggi/TodayScreen.tsx:232",
+            "web/src/components/v2/oggi/TodayScreen.tsx:256",
+            "web/src/components/v2/oggi/oggi.module.css:49",
+            "web/src/app/dev/screens/oggi/[id]/OggiFixture.tsx:124"
+          ]
+        },
+        {
+          "screen": "Oggi · riepilogo dopo la corsa, dopo un check-in con condizione diversa da stanco o dolore. Figura visibile a caricamento concluso e fuori dallo stato Settimana completa",
+          "size": "64 px senza anello. Con anello clamp(44 px, 16vw, 64 px) di larghezza",
+          "source": [
+            "web/src/components/v2/oggi/TodayScreen.tsx:298",
+            "web/src/components/v2/oggi/TodayScreen.tsx:308",
+            "web/src/components/v2/oggi/TodayScreen.tsx:325",
+            "web/src/components/v2/oggi/oggi.module.css:81"
+          ]
+        },
+        {
+          "screen": "Piano · conferma «È nel calendario» dopo attivazione della bozza",
+          "size": "132 × ~175 px",
+          "source": [
+            "web/src/components/v2/piano/DraftPreview.tsx:334",
+            "web/src/components/v2/piano/DraftPreview.tsx:438"
+          ]
+        },
+        {
+          "screen": "Dev · /dev/anim, galleria Runner",
+          "size": "Larghezza fluida fino a 150 px",
+          "source": [
+            "web/src/app/dev/anim/AnimGallery.tsx:36",
+            "web/src/app/dev/anim/AnimGallery.tsx:273",
+            "web/src/app/dev/anim/anim.module.css:8"
+          ]
+        }
+      ],
+      "current_playback": {
+        "mode": "loop",
+        "fps": 12,
+        "atlas_frames": 24,
+        "steps_per_loop": 24,
+        "duration_s": 2,
+        "source": [
+          "web/src/components/v2/RunnerAnim.tsx:42",
+          "web/src/components/v2/RunnerAnim.tsx:193"
+        ]
+      },
+      "frame": "393:521 CSS. Atlante pieno 228 × 302 px.",
+      "current_art": "Da gomiti piegati, lieve molleggio e doppio pugno verso l’alto."
+    },
+    "mode": "loop",
+    "motion": "Piega appena le ginocchia, alza entrambi i pugni sopra la testa e torna alla posa di partenza.",
+    "image_prompt": "Use ref-1.png and start-end.png to draw the same woman, with her cap, ponytail, tank top and long trousers, in right-facing side profile. Match the expressive black brush ink. Center the full figure with generous motion clearance on a flat, uniform pure white (#FFFFFF) 9:16 canvas. Show her standing with soft knees, bent elbows and both fists at chest height, with space above her cap for both arms. The woman is the only subject.",
+    "video_prompt": "Create a single 4-second 720p 9:16 shot with a locked camera. Match the supplied reference woman, cap, ponytail, tank top, long trousers and expressive black brush ink. Keep her in right-facing side profile, full body centered at constant scale with clear margins on flat, uniform pure white (#FFFFFF). She dips at the knees, straightens and pumps both fists above her cap in one clear cheer, then lowers them to chest height. Show only the woman. Use the supplied pose at both ends and match pose, framing and motion phase for a seamless loop.",
+    "end_frame": "same",
+    "target_fps": 24,
+    "target_frames": 96
+  },
+  "laces": {
+    "usage": {
+      "locations": [
+        {
+          "screen": "Oggi · scheda della seduta principale, corsa in preparazione con una proposta di adattamento",
+          "size": "68 × ~90 px (54 × ~72 px fino a 359 px di viewport)",
+          "source": [
+            "web/src/components/v2/oggi/TodayScreen.tsx:210",
+            "web/src/components/v2/oggi/TodayScreen.tsx:232",
+            "web/src/components/v2/oggi/TodayScreen.tsx:256",
+            "web/src/components/v2/oggi/oggi.module.css:49",
+            "web/src/app/dev/screens/oggi/[id]/OggiFixture.tsx:126"
+          ]
+        },
+        {
+          "screen": "Dettaglio /session/[id] · banner «La tua prima seduta è in calendario» dopo il salvataggio dell’unica seduta",
+          "size": "60 × ~80 px",
+          "source": [
+            "web/src/app/session/[id]/page.tsx:163",
+            "web/src/components/v2/Moment.tsx:34",
+            "web/src/components/v2/Moment.tsx:21"
+          ]
+        },
+        {
+          "screen": "Dev · /dev/anim, galleria Runner",
+          "size": "Larghezza fluida fino a 150 px",
+          "source": [
+            "web/src/app/dev/anim/AnimGallery.tsx:37",
+            "web/src/app/dev/anim/AnimGallery.tsx:273",
+            "web/src/app/dev/anim/anim.module.css:8"
+          ]
+        }
+      ],
+      "current_playback": {
+        "mode": "loop",
+        "fps": 12,
+        "atlas_frames": 30,
+        "steps_per_loop": 30,
+        "duration_s": 2.5,
+        "source": [
+          "web/src/components/v2/RunnerAnim.tsx:43",
+          "web/src/components/v2/RunnerAnim.tsx:193"
+        ]
+      },
+      "frame": "393:521 CSS. Atlante pieno 228 × 302 px.",
+      "current_art": "Su un ginocchio, con due estremità del laccio che si tendono."
+    },
+    "mode": "loop",
+    "motion": "In ginocchio stringe il laccio della scarpa anteriore e riporta le mani vicino al nodo.",
+    "image_prompt": "Use ref-1.png and start-end.png to draw the same woman, with her cap, ponytail, tank top and long trousers, in right-facing side profile. Match the expressive black brush ink. Center the full figure with generous motion clearance on a flat, uniform pure white (#FFFFFF) 9:16 canvas. Pose her on one knee, front shoe flat, rear toe braced, torso bent over the front shoe and both hands holding its lace ends. Show only the woman and her outfit.",
+    "video_prompt": "Create a single 4-second 720p 9:16 shot with a locked camera. Match the supplied reference woman, cap, ponytail, tank top, long trousers and expressive black brush ink. Keep her in right-facing side profile, full body centered at constant scale with clear margins on flat, uniform pure white (#FFFFFF). Keep the kneeling pose and front shoe planted. She pulls the lace ends outward once until the bow is snug, then brings her hands back near the knot. The laces belong to the same shoe throughout. Use the supplied pose at both ends and match pose, framing and motion phase for a seamless loop.",
+    "end_frame": "same",
+    "target_fps": 24,
+    "target_frames": 96
+  },
+  "drink": {
+    "usage": {
+      "locations": [
+        {
+          "screen": "Oggi · riepilogo dopo la corsa, prima del check-in. Figura visibile a caricamento concluso e fuori dallo stato Settimana completa",
+          "size": "64 px senza anello. Con anello clamp(44 px, 16vw, 64 px) di larghezza",
+          "source": [
+            "web/src/components/v2/oggi/TodayScreen.tsx:298",
+            "web/src/components/v2/oggi/TodayScreen.tsx:308",
+            "web/src/components/v2/oggi/TodayScreen.tsx:325",
+            "web/src/components/v2/oggi/oggi.module.css:81",
+            "web/src/app/dev/screens/oggi/[id]/OggiFixture.tsx:132"
+          ]
+        },
+        {
+          "screen": "Dev · /dev/anim, galleria Runner",
+          "size": "Larghezza fluida fino a 150 px",
+          "source": [
+            "web/src/app/dev/anim/AnimGallery.tsx:38",
+            "web/src/app/dev/anim/AnimGallery.tsx:273",
+            "web/src/app/dev/anim/anim.module.css:8"
+          ]
+        }
+      ],
+      "current_playback": {
+        "mode": "loop",
+        "fps": 12,
+        "atlas_frames": 30,
+        "steps_per_loop": 30,
+        "duration_s": 2.5,
+        "source": [
+          "web/src/components/v2/RunnerAnim.tsx:44",
+          "web/src/components/v2/RunnerAnim.tsx:193"
+        ]
+      },
+      "frame": "393:521 CSS. Atlante pieno 228 × 302 px.",
+      "current_art": "Borraccia piccola davanti al busto, sollevata fino alle labbra."
+    },
+    "mode": "loop",
+    "motion": "Alza la borraccia, beve un sorso e la riabbassa.",
+    "image_prompt": "Use ref-1.png and start-end.png to draw the same woman, with her cap, ponytail, tank top and long trousers, in right-facing side profile. Match the expressive black brush ink. Center the full figure with generous motion clearance on a flat, uniform pure white (#FFFFFF) 9:16 canvas. Show her standing with one hand holding a small sports bottle upright just ahead of her waist, the other arm relaxed. The bottle is the sole prop.",
+    "video_prompt": "Create a single 4-second 720p 9:16 shot with a locked camera. Match the supplied reference woman, cap, ponytail, tank top, long trousers and expressive black brush ink. Keep her in right-facing side profile, full body centered at constant scale with clear margins on flat, uniform pure white (#FFFFFF). She raises the bottle to her lips, tips it for one sip with a slight head tilt, then lowers it upright to her waist. Keep the bottle in the same hand as the sole prop. Use the supplied pose at both ends and match pose, framing and motion phase for a seamless loop.",
+    "end_frame": "same",
+    "target_fps": 24,
+    "target_frames": 96
+  },
+  "finish": {
+    "usage": {
+      "locations": [
+        {
+          "screen": "Oggi · card «Settimana completa», link a /today/festa",
+          "size": "52 × ~69 px",
+          "source": [
+            "web/src/components/v2/oggi/TodayScreen.tsx:380",
+            "web/src/components/v2/oggi/oggi.module.css:88",
+            "web/src/app/dev/screens/oggi/[id]/OggiFixture.tsx:150"
+          ]
+        },
+        {
+          "screen": "Oggi · banner «Seduta fatta»",
+          "size": "60 × ~80 px",
+          "source": [
+            "web/src/components/v2/oggi/TodayScreen.tsx:82",
+            "web/src/components/tabs-views/TodayView.tsx:493",
+            "web/src/components/v2/Moment.tsx:21"
+          ]
+        },
+        {
+          "screen": "Dev · /dev/anim, galleria Runner",
+          "size": "Larghezza fluida fino a 150 px",
+          "source": [
+            "web/src/app/dev/anim/AnimGallery.tsx:39",
+            "web/src/app/dev/anim/AnimGallery.tsx:273",
+            "web/src/app/dev/anim/anim.module.css:8"
+          ]
+        }
+      ],
+      "current_playback": {
+        "mode": "loop",
+        "fps": 12,
+        "atlas_frames": 30,
+        "steps_per_loop": 30,
+        "duration_s": 2.5,
+        "source": [
+          "web/src/components/v2/RunnerAnim.tsx:45",
+          "web/src/components/v2/RunnerAnim.tsx:193"
+        ]
+      },
+      "frame": "393:521 CSS. Atlante pieno 228 × 302 px.",
+      "current_art": "In piedi, sventola una piccola bandiera a scacchi."
+    },
+    "mode": "loop",
+    "motion": "Sventola due volte una bandierina a scacchi all’altezza della testa.",
+    "image_prompt": "Use ref-1.png and start-end.png to draw the same woman, with her cap, ponytail, tank top and long trousers, in right-facing side profile. Match the expressive black brush ink. Center the full figure with generous motion clearance on a flat, uniform pure white (#FFFFFF) 9:16 canvas. Pose her standing with one bent arm holding a small black-and-white checkered flag on a short handle near head height. The flag is the sole prop.",
+    "video_prompt": "Create a single 4-second 720p 9:16 shot with a locked camera. Match the supplied reference woman, cap, ponytail, tank top, long trousers and expressive black brush ink. Keep her in right-facing side profile, full body centered at constant scale with clear margins on flat, uniform pure white (#FFFFFF). She waves the small checkered flag twice with short wrist arcs while staying planted. Let the fabric ripple with each wave and settle on the return. The flag is the sole prop. Use the supplied pose at both ends and match pose, framing and motion phase for a seamless loop.",
+    "end_frame": "same",
+    "target_fps": 24,
+    "target_frames": 96
+  },
+  "recover": {
+    "usage": {
+      "locations": [
+        {
+          "screen": "Oggi · scheda Riposo",
+          "size": "clamp(88 px, 29vw, 122 px) di larghezza",
+          "source": [
+            "web/src/components/v2/oggi/TodayScreen.tsx:91",
+            "web/src/components/v2/oggi/TodayScreen.tsx:408",
+            "web/src/components/v2/oggi/oggi.module.css:93",
+            "web/src/app/dev/screens/oggi/[id]/OggiFixture.tsx:153"
+          ]
+        },
+        {
+          "screen": "Oggi · riepilogo dopo la corsa, dopo check-in «stanco» o «dolore». Figura visibile a caricamento concluso e fuori dallo stato Settimana completa",
+          "size": "64 px senza anello. Con anello clamp(44 px, 16vw, 64 px) di larghezza",
+          "source": [
+            "web/src/components/v2/oggi/TodayScreen.tsx:298",
+            "web/src/components/v2/oggi/TodayScreen.tsx:308",
+            "web/src/components/v2/oggi/TodayScreen.tsx:325",
+            "web/src/components/v2/oggi/oggi.module.css:81",
+            "web/src/app/dev/screens/oggi/[id]/OggiFixture.tsx:146"
+          ]
+        },
+        {
+          "screen": "Oggi · figura della seduta principale (riposo), quando la scheda non mostra un gesto",
+          "size": "68 × ~90 px (54 × ~72 px fino a 359 px di viewport)",
+          "source": [
+            "web/src/components/v2/oggi/TodayScreen.tsx:210",
+            "web/src/components/v2/oggi/TodayScreen.tsx:229",
+            "web/src/components/v2/oggi/TodayScreen.tsx:255",
+            "web/src/components/v2/oggi/oggi.module.css:49",
+            "web/src/components/v2/oggi/oggi.module.css:171"
+          ]
+        },
+        {
+          "screen": "Dettaglio seduta del piano (/session/[id]) e workout Garmin (/workout/[id])",
+          "size": "clamp(56 px, 18vw, 80 px) di larghezza",
+          "source": [
+            "web/src/app/session/[id]/page.tsx:164",
+            "web/src/app/workout/[id]/page.tsx:230",
+            "web/src/components/SessionDetailBody.tsx:79",
+            "web/src/components/v2/SessionFigure.tsx:10",
+            "web/src/app/globals.css:594"
+          ]
+        },
+        {
+          "screen": "Piano · anteprima di una bozza con una sola seduta (/week/programs/drafts/[id])",
+          "size": "clamp(56 px, 18vw, 80 px) di larghezza",
+          "source": [
+            "web/src/app/(tabs)/week/programs/drafts/[id]/page.tsx:16",
+            "web/src/components/v2/piano/DraftPreview.tsx:146",
+            "web/src/components/v2/piano/DraftPreview.tsx:152",
+            "web/src/app/globals.css:594"
+          ]
+        },
+        {
+          "screen": "Dev · /dev/anim, Tipi di seduta",
+          "size": "Larghezza fluida fino a 150 px",
+          "source": [
+            "web/src/app/dev/anim/AnimGallery.tsx:254",
+            "web/src/app/dev/anim/AnimGallery.tsx:257",
+            "web/src/app/dev/anim/anim.module.css:8"
+          ]
+        },
+        {
+          "screen": "Dev · /dev/screens/oggi/animazioni e scheda Oggi di prova con ?anim=riposo",
+          "size": "Galleria min(88 px, 75%). Test cieco (?blind=…) a larghezza piena o con ?size=68: 68 px standard, 86 px forza, 108 px nuoto. Scheda Oggi: 68 × ~90 px (54 × ~72 px fino a 359 px di viewport)",
+          "source": [
+            "web/src/app/dev/screens/oggi/[id]/OggiFixture.tsx:229",
+            "web/src/app/dev/screens/oggi/[id]/OggiFixture.tsx:250",
+            "web/src/app/dev/screens/oggi/[id]/OggiFixture.tsx:304",
+            "web/src/app/dev/screens/oggi/[id]/OggiFixture.tsx:320",
+            "web/src/app/dev/screens/oggi/[id]/OggiFixture.tsx:326"
+          ]
+        },
+        {
+          "screen": "Dev · /dev/anim, galleria Runner",
+          "size": "Larghezza fluida fino a 150 px",
+          "source": [
+            "web/src/app/dev/anim/AnimGallery.tsx:40",
+            "web/src/app/dev/anim/AnimGallery.tsx:273",
+            "web/src/app/dev/anim/anim.module.css:8"
+          ]
+        }
+      ],
+      "current_playback": {
+        "mode": "loop",
+        "fps": 12,
+        "atlas_frames": 24,
+        "steps_per_loop": 24,
+        "duration_s": 2,
+        "source": [
+          "web/src/components/v2/RunnerAnim.tsx:46",
+          "web/src/components/v2/RunnerAnim.tsx:193",
+          "web/src/lib/sessionVisuals.ts:22"
+        ]
+      },
+      "frame": "393:521 CSS. Atlante pieno 228 × 302 px e compatto 168 × 223 px.",
+      "current_art": "Seduta a terra con ginocchia piegate, mano dietro in appoggio e lieve oscillazione."
+    },
+    "mode": "loop",
+    "motion": "Seduta a terra con una mano in appoggio, respira lentamente e rilassa le spalle.",
+    "image_prompt": "Use ref-1.png and start-end.png to draw the same woman, with her cap, ponytail, tank top and long trousers, in right-facing side profile. Match the expressive black brush ink. Center the full figure with generous motion clearance on a flat, uniform pure white (#FFFFFF) 9:16 canvas. Pose her seated on the ground, knees bent, both shoes planted, one hand braced behind her and the other resting on the near knee. The woman is the only subject.",
+    "video_prompt": "Create a single 4-second 720p 9:16 shot with a locked camera. Match the supplied reference woman, cap, ponytail, tank top, long trousers and expressive black brush ink. Keep her in right-facing side profile, full body centered at constant scale with clear margins on flat, uniform pure white (#FFFFFF). Hold the seated contact points steady. Her chest rises on a slow breath, then her shoulders relax and her head settles into the starting tilt. Show only the woman. Use the supplied pose at both ends and match pose, framing and motion phase for a seamless loop.",
+    "end_frame": "same",
+    "target_fps": 24,
+    "target_frames": 96
+  },
+  "strength": {
+    "usage": {
+      "locations": [
+        {
+          "screen": "Oggi · figura della seduta principale (forza), quando la scheda non mostra un gesto",
+          "size": "86 × ~114 px (70 × ~93 px fino a 359 px di viewport)",
+          "source": [
+            "web/src/components/v2/oggi/TodayScreen.tsx:210",
+            "web/src/components/v2/oggi/TodayScreen.tsx:229",
+            "web/src/components/v2/oggi/TodayScreen.tsx:255",
+            "web/src/components/v2/oggi/oggi.module.css:49",
+            "web/src/components/v2/oggi/oggi.module.css:171"
+          ]
+        },
+        {
+          "screen": "Dettaglio seduta del piano (/session/[id]) e workout Garmin (/workout/[id])",
+          "size": "clamp(64 px, 22vw, 88 px) di larghezza",
+          "source": [
+            "web/src/app/session/[id]/page.tsx:164",
+            "web/src/app/workout/[id]/page.tsx:230",
+            "web/src/components/SessionDetailBody.tsx:79",
+            "web/src/components/v2/SessionFigure.tsx:10",
+            "web/src/app/globals.css:594"
+          ]
+        },
+        {
+          "screen": "Piano · anteprima di una bozza con una sola seduta (/week/programs/drafts/[id])",
+          "size": "clamp(64 px, 22vw, 88 px) di larghezza",
+          "source": [
+            "web/src/app/(tabs)/week/programs/drafts/[id]/page.tsx:16",
+            "web/src/components/v2/piano/DraftPreview.tsx:146",
+            "web/src/components/v2/piano/DraftPreview.tsx:152",
+            "web/src/app/globals.css:594"
+          ]
+        },
+        {
+          "screen": "Dev · /dev/anim, Tipi di seduta",
+          "size": "Larghezza fluida fino a 150 px",
+          "source": [
+            "web/src/app/dev/anim/AnimGallery.tsx:254",
+            "web/src/app/dev/anim/AnimGallery.tsx:257",
+            "web/src/app/dev/anim/anim.module.css:8"
+          ]
+        },
+        {
+          "screen": "Dev · /dev/screens/oggi/animazioni e scheda Oggi di prova con ?anim=forza",
+          "size": "Galleria min(88 px, 75%). Test cieco (?blind=…) a larghezza piena o con ?size=68: 68 px standard, 86 px forza, 108 px nuoto. Scheda Oggi: 86 × ~114 px (70 × ~93 px fino a 359 px di viewport)",
+          "source": [
+            "web/src/app/dev/screens/oggi/[id]/OggiFixture.tsx:229",
+            "web/src/app/dev/screens/oggi/[id]/OggiFixture.tsx:250",
+            "web/src/app/dev/screens/oggi/[id]/OggiFixture.tsx:304",
+            "web/src/app/dev/screens/oggi/[id]/OggiFixture.tsx:320",
+            "web/src/app/dev/screens/oggi/[id]/OggiFixture.tsx:326"
+          ]
+        },
+        {
+          "screen": "Dev · /dev/anim, galleria Runner",
+          "size": "Larghezza fluida fino a 150 px",
+          "source": [
+            "web/src/app/dev/anim/AnimGallery.tsx:41",
+            "web/src/app/dev/anim/AnimGallery.tsx:273",
+            "web/src/app/dev/anim/anim.module.css:8"
+          ]
+        }
+      ],
+      "current_playback": {
+        "mode": "loop",
+        "fps": 10.714285714285715,
+        "atlas_frames": 30,
+        "steps_per_loop": 30,
+        "duration_s": 2.8,
+        "source": [
+          "web/src/components/v2/RunnerAnim.tsx:47",
+          "web/src/components/v2/RunnerAnim.tsx:193",
+          "web/src/lib/sessionVisuals.ts:23"
+        ]
+      },
+      "frame": "393:521 CSS. Atlante pieno 228 × 302 px e compatto 168 × 223 px.",
+      "current_art": "Squat con due manubri alle spalle seguito da una spinta sopra la testa."
+    },
+    "mode": "loop",
+    "motion": "Fa uno squat con due manubri alle spalle, risale, li spinge sopra la testa e li riabbassa.",
+    "image_prompt": "Use ref-1.png and start-end.png to draw the same woman, with her cap, ponytail, tank top and long trousers, in right-facing side profile. Match the expressive black brush ink. Center the full figure with generous motion clearance on a flat, uniform pure white (#FFFFFF) 9:16 canvas. Stand with flat feet hip-width apart and two short dumbbells at shoulder height, one in each hand. Leave space above for the full overhead press. The dumbbells are the sole props.",
+    "video_prompt": "Create a single 4-second 720p 9:16 shot with a locked camera. Match the supplied reference woman, cap, ponytail, tank top, long trousers and expressive black brush ink. Keep her in right-facing side profile, full body centered at constant scale with clear margins on flat, uniform pure white (#FFFFFF). She squats with both dumbbells at her shoulders, stands and presses them overhead, then lowers them to her shoulders. Keep her feet planted and both dumbbells legible throughout. Use the supplied pose at both ends and match pose, framing and motion phase for a seamless loop.",
+    "end_frame": "same",
+    "target_fps": 24,
+    "target_frames": 96
+  },
+  "bike": {
+    "usage": {
+      "locations": [
+        {
+          "screen": "Oggi · figura della seduta principale (bici), quando la scheda non mostra un gesto",
+          "size": "68 × ~90 px (54 × ~72 px fino a 359 px di viewport)",
+          "source": [
+            "web/src/components/v2/oggi/TodayScreen.tsx:210",
+            "web/src/components/v2/oggi/TodayScreen.tsx:229",
+            "web/src/components/v2/oggi/TodayScreen.tsx:255",
+            "web/src/components/v2/oggi/oggi.module.css:49",
+            "web/src/components/v2/oggi/oggi.module.css:171"
+          ]
+        },
+        {
+          "screen": "Dettaglio seduta del piano (/session/[id]) e workout Garmin (/workout/[id])",
+          "size": "clamp(56 px, 18vw, 80 px) di larghezza",
+          "source": [
+            "web/src/app/session/[id]/page.tsx:164",
+            "web/src/app/workout/[id]/page.tsx:230",
+            "web/src/components/SessionDetailBody.tsx:79",
+            "web/src/components/v2/SessionFigure.tsx:10",
+            "web/src/app/globals.css:594"
+          ]
+        },
+        {
+          "screen": "Piano · anteprima di una bozza con una sola seduta (/week/programs/drafts/[id])",
+          "size": "clamp(56 px, 18vw, 80 px) di larghezza",
+          "source": [
+            "web/src/app/(tabs)/week/programs/drafts/[id]/page.tsx:16",
+            "web/src/components/v2/piano/DraftPreview.tsx:146",
+            "web/src/components/v2/piano/DraftPreview.tsx:152",
+            "web/src/app/globals.css:594"
+          ]
+        },
+        {
+          "screen": "Dev · /dev/anim, Tipi di seduta",
+          "size": "Larghezza fluida fino a 150 px",
+          "source": [
+            "web/src/app/dev/anim/AnimGallery.tsx:254",
+            "web/src/app/dev/anim/AnimGallery.tsx:257",
+            "web/src/app/dev/anim/anim.module.css:8"
+          ]
+        },
+        {
+          "screen": "Dev · /dev/screens/oggi/animazioni e scheda Oggi di prova con ?anim=bici",
+          "size": "Galleria min(88 px, 75%). Test cieco (?blind=…) a larghezza piena o con ?size=68: 68 px standard, 86 px forza, 108 px nuoto. Scheda Oggi: 68 × ~90 px (54 × ~72 px fino a 359 px di viewport)",
+          "source": [
+            "web/src/app/dev/screens/oggi/[id]/OggiFixture.tsx:229",
+            "web/src/app/dev/screens/oggi/[id]/OggiFixture.tsx:250",
+            "web/src/app/dev/screens/oggi/[id]/OggiFixture.tsx:304",
+            "web/src/app/dev/screens/oggi/[id]/OggiFixture.tsx:320",
+            "web/src/app/dev/screens/oggi/[id]/OggiFixture.tsx:326"
+          ]
+        },
+        {
+          "screen": "Dev · /dev/anim, galleria Runner",
+          "size": "Larghezza fluida fino a 150 px",
+          "source": [
+            "web/src/app/dev/anim/AnimGallery.tsx:42",
+            "web/src/app/dev/anim/AnimGallery.tsx:273",
+            "web/src/app/dev/anim/anim.module.css:8"
+          ]
+        }
+      ],
+      "current_playback": {
+        "mode": "loop",
+        "fps": 20,
+        "atlas_frames": 30,
+        "steps_per_loop": 30,
+        "duration_s": 1.5,
+        "source": [
+          "web/src/components/v2/RunnerAnim.tsx:49",
+          "web/src/components/v2/RunnerAnim.tsx:193",
+          "web/src/lib/sessionVisuals.ts:24"
+        ]
+      },
+      "frame": "393:521 CSS. Atlante pieno 228 × 302 px e compatto 168 × 223 px.",
+      "current_art": "Bici da corsa di profilo, ruote in rotazione e pedalata in sella; casco nel disegno attuale."
+    },
+    "mode": "loop",
+    "motion": "Pedala seduta su una bici da corsa, con busto stabile e ruote in rotazione.",
+    "image_prompt": "Use ref-1.png and start-end.png to draw the same woman, with her cap, ponytail, tank top and long trousers, in right-facing side profile. Match the expressive black brush ink. Center the full figure with generous motion clearance on a flat, uniform pure white (#FFFFFF) 9:16 canvas. Seat her on a road bicycle with drop bars, hands on the hoods and feet on opposing pedals. Show both wheels and the whole rider. The bicycle is the sole prop.",
+    "video_prompt": "Create a single 4-second 720p 9:16 shot with a locked camera. Match the supplied reference woman, cap, ponytail, tank top, long trousers and expressive black brush ink. Keep her in right-facing side profile, full body centered at constant scale with clear margins on flat, uniform pure white (#FFFFFF). She pedals in place for two smooth crank turns, feet following the pedals and both wheels turning forward. Keep the whole bicycle level and centered in profile with the rider seated. Show only rider and bicycle. Use the supplied pose at both ends and match pose, framing and motion phase for a seamless loop.",
+    "end_frame": "same",
+    "target_fps": 24,
+    "target_frames": 96
+  },
+  "swim": {
+    "usage": {
+      "locations": [
+        {
+          "screen": "Oggi · figura della seduta principale (nuoto), quando la scheda non mostra un gesto",
+          "size": "108 × ~143 px (92 × ~122 px fino a 359 px), margini verticali −32 px senza ritaglio del canvas",
+          "source": [
+            "web/src/components/v2/oggi/TodayScreen.tsx:210",
+            "web/src/components/v2/oggi/TodayScreen.tsx:229",
+            "web/src/components/v2/oggi/TodayScreen.tsx:255",
+            "web/src/components/v2/oggi/oggi.module.css:49",
+            "web/src/components/v2/oggi/oggi.module.css:171"
+          ]
+        },
+        {
+          "screen": "Dettaglio seduta del piano (/session/[id]) e workout Garmin (/workout/[id])",
+          "size": "clamp(80 px, 27vw, 108 px) di larghezza, margini verticali −28 px senza ritaglio del canvas",
+          "source": [
+            "web/src/app/session/[id]/page.tsx:164",
+            "web/src/app/workout/[id]/page.tsx:230",
+            "web/src/components/SessionDetailBody.tsx:79",
+            "web/src/components/v2/SessionFigure.tsx:10",
+            "web/src/app/globals.css:594"
+          ]
+        },
+        {
+          "screen": "Piano · anteprima di una bozza con una sola seduta (/week/programs/drafts/[id])",
+          "size": "clamp(80 px, 27vw, 108 px) di larghezza, margini verticali −28 px senza ritaglio del canvas",
+          "source": [
+            "web/src/app/(tabs)/week/programs/drafts/[id]/page.tsx:16",
+            "web/src/components/v2/piano/DraftPreview.tsx:146",
+            "web/src/components/v2/piano/DraftPreview.tsx:152",
+            "web/src/app/globals.css:594"
+          ]
+        },
+        {
+          "screen": "Dev · /dev/anim, Tipi di seduta",
+          "size": "Larghezza fluida fino a 150 px",
+          "source": [
+            "web/src/app/dev/anim/AnimGallery.tsx:254",
+            "web/src/app/dev/anim/AnimGallery.tsx:257",
+            "web/src/app/dev/anim/anim.module.css:8"
+          ]
+        },
+        {
+          "screen": "Dev · /dev/screens/oggi/animazioni e scheda Oggi di prova con ?anim=nuoto",
+          "size": "Galleria min(88 px, 75%). Test cieco (?blind=…) a larghezza piena o con ?size=68: 68 px standard, 86 px forza, 108 px nuoto. Scheda Oggi: 108 × ~143 px (92 × ~122 px fino a 359 px), margini verticali −32 px senza ritaglio del canvas",
+          "source": [
+            "web/src/app/dev/screens/oggi/[id]/OggiFixture.tsx:229",
+            "web/src/app/dev/screens/oggi/[id]/OggiFixture.tsx:250",
+            "web/src/app/dev/screens/oggi/[id]/OggiFixture.tsx:304",
+            "web/src/app/dev/screens/oggi/[id]/OggiFixture.tsx:320",
+            "web/src/app/dev/screens/oggi/[id]/OggiFixture.tsx:326"
+          ]
+        },
+        {
+          "screen": "Dev · /dev/anim, galleria Runner",
+          "size": "Larghezza fluida fino a 150 px",
+          "source": [
+            "web/src/app/dev/anim/AnimGallery.tsx:43",
+            "web/src/app/dev/anim/AnimGallery.tsx:273",
+            "web/src/app/dev/anim/anim.module.css:8"
+          ]
+        }
+      ],
+      "current_playback": {
+        "mode": "loop",
+        "fps": 15,
+        "atlas_frames": 36,
+        "steps_per_loop": 36,
+        "duration_s": 2.4,
+        "source": [
+          "web/src/components/v2/RunnerAnim.tsx:50",
+          "web/src/components/v2/RunnerAnim.tsx:193",
+          "web/src/lib/sessionVisuals.ts:25"
+        ]
+      },
+      "frame": "393:521 CSS. Atlante pieno 228 × 302 px e compatto 168 × 223 px.",
+      "current_art": "Stile libero orizzontale, bracciata alternata e linee d’acqua sottili."
+    },
+    "mode": "loop",
+    "motion": "Nuota a stile libero alternando le braccia, con battuta di gambe e poche linee d’acqua.",
+    "image_prompt": "Use ref-1.png and start-end.png to draw the same woman, with her cap, ponytail, tank top and long trousers, in right-facing side profile. Match the expressive black brush ink. Center the full figure with generous motion clearance on a flat, uniform pure white (#FFFFFF) 9:16 canvas. Place her horizontal at the waterline, one arm reaching right and the other finishing near her hip. Center her in a wide middle band with fingertips and toes inside the canvas. Add just a few short brush-ink water lines.",
+    "video_prompt": "Create a single 4-second 720p 9:16 shot with a locked camera. Match the supplied reference woman, cap, ponytail, tank top, long trousers and expressive black brush ink. Keep her in right-facing side profile, full body centered at constant scale with clear margins on flat, uniform pure white (#FFFFFF). She swims freestyle in place with alternating arm recovery and a light flutter kick. Keep her whole horizontal figure in a wide central band, including the reaching hands and trailing feet. Use a few short brush-ink water lines as the only surrounding marks. Use the supplied pose at both ends and match pose, framing and motion phase for a seamless loop.",
+    "end_frame": "same",
+    "target_fps": 24,
+    "target_frames": 96
+  },
+  "long": {
+    "usage": {
+      "locations": [
+        {
+          "screen": "Oggi · figura della seduta principale (lungo), quando la scheda non mostra un gesto",
+          "size": "68 × ~90 px (54 × ~72 px fino a 359 px di viewport)",
+          "source": [
+            "web/src/components/v2/oggi/TodayScreen.tsx:210",
+            "web/src/components/v2/oggi/TodayScreen.tsx:229",
+            "web/src/components/v2/oggi/TodayScreen.tsx:255",
+            "web/src/components/v2/oggi/oggi.module.css:49",
+            "web/src/components/v2/oggi/oggi.module.css:171"
+          ]
+        },
+        {
+          "screen": "Dettaglio seduta del piano (/session/[id]) e workout Garmin (/workout/[id])",
+          "size": "clamp(56 px, 18vw, 80 px) di larghezza",
+          "source": [
+            "web/src/app/session/[id]/page.tsx:164",
+            "web/src/app/workout/[id]/page.tsx:230",
+            "web/src/components/SessionDetailBody.tsx:79",
+            "web/src/components/v2/SessionFigure.tsx:10",
+            "web/src/app/globals.css:594"
+          ]
+        },
+        {
+          "screen": "Piano · anteprima di una bozza con una sola seduta (/week/programs/drafts/[id])",
+          "size": "clamp(56 px, 18vw, 80 px) di larghezza",
+          "source": [
+            "web/src/app/(tabs)/week/programs/drafts/[id]/page.tsx:16",
+            "web/src/components/v2/piano/DraftPreview.tsx:146",
+            "web/src/components/v2/piano/DraftPreview.tsx:152",
+            "web/src/app/globals.css:594"
+          ]
+        },
+        {
+          "screen": "Dev · /dev/anim, Tipi di seduta",
+          "size": "Larghezza fluida fino a 150 px",
+          "source": [
+            "web/src/app/dev/anim/AnimGallery.tsx:254",
+            "web/src/app/dev/anim/AnimGallery.tsx:257",
+            "web/src/app/dev/anim/anim.module.css:8"
+          ]
+        },
+        {
+          "screen": "Dev · /dev/screens/oggi/animazioni e scheda Oggi di prova con ?anim=lungo",
+          "size": "Galleria min(88 px, 75%). Test cieco (?blind=…) a larghezza piena o con ?size=68: 68 px standard, 86 px forza, 108 px nuoto. Scheda Oggi: 68 × ~90 px (54 × ~72 px fino a 359 px di viewport)",
+          "source": [
+            "web/src/app/dev/screens/oggi/[id]/OggiFixture.tsx:229",
+            "web/src/app/dev/screens/oggi/[id]/OggiFixture.tsx:250",
+            "web/src/app/dev/screens/oggi/[id]/OggiFixture.tsx:304",
+            "web/src/app/dev/screens/oggi/[id]/OggiFixture.tsx:320",
+            "web/src/app/dev/screens/oggi/[id]/OggiFixture.tsx:326"
+          ]
+        },
+        {
+          "screen": "Dev · /dev/anim, galleria Runner",
+          "size": "Larghezza fluida fino a 150 px",
+          "source": [
+            "web/src/app/dev/anim/AnimGallery.tsx:45",
+            "web/src/app/dev/anim/AnimGallery.tsx:273",
+            "web/src/app/dev/anim/anim.module.css:8"
+          ]
+        }
+      ],
+      "current_playback": {
+        "mode": "loop",
+        "fps": 30,
+        "atlas_frames": 24,
+        "steps_per_loop": 24,
+        "duration_s": 0.8,
+        "source": [
+          "web/src/components/v2/RunnerAnim.tsx:52",
+          "web/src/components/v2/RunnerAnim.tsx:193",
+          "web/src/lib/sessionVisuals.ts:16"
+        ]
+      },
+      "frame": "393:521 CSS. Atlante pieno 228 × 302 px e compatto 168 × 223 px.",
+      "current_art": "Cadenza calma, orizzonte con sole basso e strada nel disegno attuale."
+    },
+    "mode": "loop",
+    "motion": "Corre con una falcata lunga e tranquilla, busto alto e uno zainetto idrico ben visibile.",
+    "image_prompt": "Use ref-1.png and start-end.png to draw the same woman, with her cap, ponytail, tank top and long trousers, in right-facing side profile. Match the expressive black brush ink. Center the full figure with generous motion clearance on a flat, uniform pure white (#FFFFFF) 9:16 canvas. Draw a relaxed long running stride, torso tall, front foot about to land and rear leg stretched behind. Give her a compact hydration pack with a clear outline behind her shoulders, as the sole accessory.",
+    "video_prompt": "Create a single 4-second 720p 9:16 shot with a locked camera. Match the supplied reference woman, cap, ponytail, tank top, long trousers and expressive black brush ink. Keep her in right-facing side profile, full body centered at constant scale with clear margins on flat, uniform pure white (#FFFFFF). She runs in place with long, relaxed strides, a gentle flight phase and steady, unhurried cadence. Keep the small hydration pack snug and visible as the sole accessory. Use the supplied pose at both ends and match pose, framing and motion phase for a seamless loop.",
+    "end_frame": "same",
+    "target_fps": 24,
+    "target_frames": 96
+  },
+  "tempo": {
+    "usage": {
+      "locations": [
+        {
+          "screen": "Oggi · figura della seduta principale (soglia), quando la scheda non mostra un gesto",
+          "size": "68 × ~90 px (54 × ~72 px fino a 359 px di viewport)",
+          "source": [
+            "web/src/components/v2/oggi/TodayScreen.tsx:210",
+            "web/src/components/v2/oggi/TodayScreen.tsx:229",
+            "web/src/components/v2/oggi/TodayScreen.tsx:255",
+            "web/src/components/v2/oggi/oggi.module.css:49",
+            "web/src/components/v2/oggi/oggi.module.css:171"
+          ]
+        },
+        {
+          "screen": "Dettaglio seduta del piano (/session/[id]) e workout Garmin (/workout/[id])",
+          "size": "clamp(56 px, 18vw, 80 px) di larghezza",
+          "source": [
+            "web/src/app/session/[id]/page.tsx:164",
+            "web/src/app/workout/[id]/page.tsx:230",
+            "web/src/components/SessionDetailBody.tsx:79",
+            "web/src/components/v2/SessionFigure.tsx:10",
+            "web/src/app/globals.css:594"
+          ]
+        },
+        {
+          "screen": "Piano · anteprima di una bozza con una sola seduta (/week/programs/drafts/[id])",
+          "size": "clamp(56 px, 18vw, 80 px) di larghezza",
+          "source": [
+            "web/src/app/(tabs)/week/programs/drafts/[id]/page.tsx:16",
+            "web/src/components/v2/piano/DraftPreview.tsx:146",
+            "web/src/components/v2/piano/DraftPreview.tsx:152",
+            "web/src/app/globals.css:594"
+          ]
+        },
+        {
+          "screen": "Dev · /dev/anim, Tipi di seduta",
+          "size": "Larghezza fluida fino a 150 px",
+          "source": [
+            "web/src/app/dev/anim/AnimGallery.tsx:254",
+            "web/src/app/dev/anim/AnimGallery.tsx:257",
+            "web/src/app/dev/anim/anim.module.css:8"
+          ]
+        },
+        {
+          "screen": "Dev · /dev/screens/oggi/animazioni e scheda Oggi di prova con ?anim=soglia",
+          "size": "Galleria min(88 px, 75%). Test cieco (?blind=…) a larghezza piena o con ?size=68: 68 px standard, 86 px forza, 108 px nuoto. Scheda Oggi: 68 × ~90 px (54 × ~72 px fino a 359 px di viewport)",
+          "source": [
+            "web/src/app/dev/screens/oggi/[id]/OggiFixture.tsx:229",
+            "web/src/app/dev/screens/oggi/[id]/OggiFixture.tsx:250",
+            "web/src/app/dev/screens/oggi/[id]/OggiFixture.tsx:304",
+            "web/src/app/dev/screens/oggi/[id]/OggiFixture.tsx:320",
+            "web/src/app/dev/screens/oggi/[id]/OggiFixture.tsx:326"
+          ]
+        },
+        {
+          "screen": "Dev · /dev/anim, galleria Runner",
+          "size": "Larghezza fluida fino a 150 px",
+          "source": [
+            "web/src/app/dev/anim/AnimGallery.tsx:46",
+            "web/src/app/dev/anim/AnimGallery.tsx:273",
+            "web/src/app/dev/anim/anim.module.css:8"
+          ]
+        }
+      ],
+      "current_playback": {
+        "mode": "loop",
+        "fps": 30,
+        "atlas_frames": 20,
+        "steps_per_loop": 20,
+        "duration_s": 0.6666666666666666,
+        "source": [
+          "web/src/components/v2/RunnerAnim.tsx:53",
+          "web/src/components/v2/RunnerAnim.tsx:193",
+          "web/src/lib/sessionVisuals.ts:17"
+        ]
+      },
+      "frame": "393:521 CSS. Atlante pieno 228 × 302 px e compatto 168 × 223 px.",
+      "current_art": "Inclinazione in avanti e passo sostenuto, con cronometro disegnato a lato."
+    },
+    "mode": "loop",
+    "motion": "Corre a ritmo deciso e costante, con busto leggermente inclinato e gomiti compatti.",
+    "image_prompt": "Use ref-1.png and start-end.png to draw the same woman, with her cap, ponytail, tank top and long trousers, in right-facing side profile. Match the expressive black brush ink. Center the full figure with generous motion clearance on a flat, uniform pure white (#FFFFFF) 9:16 canvas. Pose her mid-stride with a slight whole-body forward lean, elbows close in, one foot landing under her hips and the other heel lifting. The woman is the only subject.",
+    "video_prompt": "Create a single 4-second 720p 9:16 shot with a locked camera. Match the supplied reference woman, cap, ponytail, tank top, long trousers and expressive black brush ink. Keep her in right-facing side profile, full body centered at constant scale with clear margins on flat, uniform pure white (#FFFFFF). She runs in place at a brisk, even tempo with a slight forward lean, compact arm drive and repeated, equally spaced footfalls. Hold the same cadence throughout. Show only the woman. Use the supplied pose at both ends and match pose, framing and motion phase for a seamless loop.",
+    "end_frame": "same",
+    "target_fps": 24,
+    "target_frames": 96
+  },
+  "intervals": {
+    "usage": {
+      "locations": [
+        {
+          "screen": "Oggi · figura della seduta principale (ripetute), quando la scheda non mostra un gesto",
+          "size": "68 × ~90 px (54 × ~72 px fino a 359 px di viewport)",
+          "source": [
+            "web/src/components/v2/oggi/TodayScreen.tsx:210",
+            "web/src/components/v2/oggi/TodayScreen.tsx:229",
+            "web/src/components/v2/oggi/TodayScreen.tsx:255",
+            "web/src/components/v2/oggi/oggi.module.css:49",
+            "web/src/components/v2/oggi/oggi.module.css:171"
+          ]
+        },
+        {
+          "screen": "Dettaglio seduta del piano (/session/[id]) e workout Garmin (/workout/[id])",
+          "size": "clamp(56 px, 18vw, 80 px) di larghezza",
+          "source": [
+            "web/src/app/session/[id]/page.tsx:164",
+            "web/src/app/workout/[id]/page.tsx:230",
+            "web/src/components/SessionDetailBody.tsx:79",
+            "web/src/components/v2/SessionFigure.tsx:10",
+            "web/src/app/globals.css:594"
+          ]
+        },
+        {
+          "screen": "Piano · anteprima di una bozza con una sola seduta (/week/programs/drafts/[id])",
+          "size": "clamp(56 px, 18vw, 80 px) di larghezza",
+          "source": [
+            "web/src/app/(tabs)/week/programs/drafts/[id]/page.tsx:16",
+            "web/src/components/v2/piano/DraftPreview.tsx:146",
+            "web/src/components/v2/piano/DraftPreview.tsx:152",
+            "web/src/app/globals.css:594"
+          ]
+        },
+        {
+          "screen": "Dev · /dev/anim, Tipi di seduta",
+          "size": "Larghezza fluida fino a 150 px",
+          "source": [
+            "web/src/app/dev/anim/AnimGallery.tsx:254",
+            "web/src/app/dev/anim/AnimGallery.tsx:257",
+            "web/src/app/dev/anim/anim.module.css:8"
+          ]
+        },
+        {
+          "screen": "Dev · /dev/screens/oggi/animazioni e scheda Oggi di prova con ?anim=ripetute",
+          "size": "Galleria min(88 px, 75%). Test cieco (?blind=…) a larghezza piena o con ?size=68: 68 px standard, 86 px forza, 108 px nuoto. Scheda Oggi: 68 × ~90 px (54 × ~72 px fino a 359 px di viewport)",
+          "source": [
+            "web/src/app/dev/screens/oggi/[id]/OggiFixture.tsx:229",
+            "web/src/app/dev/screens/oggi/[id]/OggiFixture.tsx:250",
+            "web/src/app/dev/screens/oggi/[id]/OggiFixture.tsx:304",
+            "web/src/app/dev/screens/oggi/[id]/OggiFixture.tsx:320",
+            "web/src/app/dev/screens/oggi/[id]/OggiFixture.tsx:326"
+          ]
+        },
+        {
+          "screen": "Dev · /dev/anim, galleria Runner",
+          "size": "Larghezza fluida fino a 150 px",
+          "source": [
+            "web/src/app/dev/anim/AnimGallery.tsx:47",
+            "web/src/app/dev/anim/AnimGallery.tsx:273",
+            "web/src/app/dev/anim/anim.module.css:8"
+          ]
+        }
+      ],
+      "current_playback": {
+        "mode": "loop",
+        "fps": 30,
+        "atlas_frames": 40,
+        "steps_per_loop": 137,
+        "duration_s": 4.566666666666666,
+        "source": [
+          "web/src/components/v2/RunnerAnim.tsx:55",
+          "web/src/components/v2/RunnerAnim.tsx:193",
+          "web/src/lib/sessionVisuals.ts:18"
+        ]
+      },
+      "frame": "393:521 CSS. Atlante pieno 228 × 302 px e compatto 168 × 223 px.",
+      "current_art": "Due serie di pose: 17 scatto × 4 e 23 corsetta × 3, con pista disegnata."
+    },
+    "mode": "loop",
+    "motion": "Scatta a ginocchia alte, rallenta in una corsetta compatta e riparte con uno scatto.",
+    "image_prompt": "Use ref-1.png and start-end.png to draw the same woman, with her cap, ponytail, tank top and long trousers, in right-facing side profile. Match the expressive black brush ink. Center the full figure with generous motion clearance on a flat, uniform pure white (#FFFFFF) 9:16 canvas. Start in a powerful sprint stride with the front knee high, opposite elbow driving forward and trailing foot pushing off. The woman is the only subject.",
+    "video_prompt": "Create a single 4-second 720p 9:16 shot with a locked camera. Match the supplied reference woman, cap, ponytail, tank top, long trousers and expressive black brush ink. Keep her in right-facing side profile, full body centered at constant scale with clear margins on flat, uniform pure white (#FFFFFF). She runs in place: a strong high-knee sprint, a clear deceleration into short, low jogging steps, then a decisive reacceleration. Give each gait a distinct silhouette. Show only the woman. Use the supplied pose at both ends and match pose, framing and motion phase for a seamless loop.",
+    "end_frame": "same",
+    "target_fps": 24,
+    "target_frames": 96
+  },
+  "fartlek": {
+    "usage": {
+      "locations": [
+        {
+          "screen": "Oggi · figura della seduta principale (fartlek), quando la scheda non mostra un gesto",
+          "size": "68 × ~90 px (54 × ~72 px fino a 359 px di viewport)",
+          "source": [
+            "web/src/components/v2/oggi/TodayScreen.tsx:210",
+            "web/src/components/v2/oggi/TodayScreen.tsx:229",
+            "web/src/components/v2/oggi/TodayScreen.tsx:255",
+            "web/src/components/v2/oggi/oggi.module.css:49",
+            "web/src/components/v2/oggi/oggi.module.css:171"
+          ]
+        },
+        {
+          "screen": "Dettaglio seduta del piano (/session/[id]) e workout Garmin (/workout/[id])",
+          "size": "clamp(56 px, 18vw, 80 px) di larghezza",
+          "source": [
+            "web/src/app/session/[id]/page.tsx:164",
+            "web/src/app/workout/[id]/page.tsx:230",
+            "web/src/components/SessionDetailBody.tsx:79",
+            "web/src/components/v2/SessionFigure.tsx:10",
+            "web/src/app/globals.css:594"
+          ]
+        },
+        {
+          "screen": "Piano · anteprima di una bozza con una sola seduta (/week/programs/drafts/[id])",
+          "size": "clamp(56 px, 18vw, 80 px) di larghezza",
+          "source": [
+            "web/src/app/(tabs)/week/programs/drafts/[id]/page.tsx:16",
+            "web/src/components/v2/piano/DraftPreview.tsx:146",
+            "web/src/components/v2/piano/DraftPreview.tsx:152",
+            "web/src/app/globals.css:594"
+          ]
+        },
+        {
+          "screen": "Dev · /dev/anim, Tipi di seduta",
+          "size": "Larghezza fluida fino a 150 px",
+          "source": [
+            "web/src/app/dev/anim/AnimGallery.tsx:254",
+            "web/src/app/dev/anim/AnimGallery.tsx:257",
+            "web/src/app/dev/anim/anim.module.css:8"
+          ]
+        },
+        {
+          "screen": "Dev · /dev/screens/oggi/animazioni e scheda Oggi di prova con ?anim=fartlek",
+          "size": "Galleria min(88 px, 75%). Test cieco (?blind=…) a larghezza piena o con ?size=68: 68 px standard, 86 px forza, 108 px nuoto. Scheda Oggi: 68 × ~90 px (54 × ~72 px fino a 359 px di viewport)",
+          "source": [
+            "web/src/app/dev/screens/oggi/[id]/OggiFixture.tsx:229",
+            "web/src/app/dev/screens/oggi/[id]/OggiFixture.tsx:250",
+            "web/src/app/dev/screens/oggi/[id]/OggiFixture.tsx:304",
+            "web/src/app/dev/screens/oggi/[id]/OggiFixture.tsx:320",
+            "web/src/app/dev/screens/oggi/[id]/OggiFixture.tsx:326"
+          ]
+        },
+        {
+          "screen": "Dev · /dev/anim, galleria Runner",
+          "size": "Larghezza fluida fino a 150 px",
+          "source": [
+            "web/src/app/dev/anim/AnimGallery.tsx:48",
+            "web/src/app/dev/anim/AnimGallery.tsx:273",
+            "web/src/app/dev/anim/anim.module.css:8"
+          ]
+        }
+      ],
+      "current_playback": {
+        "mode": "loop",
+        "fps": 30,
+        "atlas_frames": 40,
+        "steps_per_loop": 240,
+        "duration_s": 8.0,
+        "source": [
+          "web/src/components/v2/RunnerAnim.tsx:57",
+          "web/src/components/v2/RunnerAnim.tsx:193",
+          "web/src/lib/sessionVisuals.ts:19"
+        ]
+      },
+      "frame": "393:521 CSS. Atlante pieno 228 × 302 px e compatto 168 × 223 px.",
+      "current_art": "Due serie di pose (18 rapide e 22 facili), in blocchi irregolari, su terreno ondulato."
+    },
+    "mode": "loop",
+    "motion": "Alterna corsa sciolta e due accelerazioni elastiche di durata diversa, come seguendo cambi di terreno.",
+    "image_prompt": "Use ref-1.png and start-end.png to draw the same woman, with her cap, ponytail, tank top and long trousers, in right-facing side profile. Match the expressive black brush ink. Center the full figure with generous motion clearance on a flat, uniform pure white (#FFFFFF) 9:16 canvas. Pose her in a light upright running step with loose arms, a small lift through the hips and the trailing shoe off the ground. The woman is the only subject.",
+    "video_prompt": "Create a single 4-second 720p 9:16 shot with a locked camera. Match the supplied reference woman, cap, ponytail, tank top, long trousers and expressive black brush ink. Keep her in right-facing side profile, full body centered at constant scale with clear margins on flat, uniform pure white (#FFFFFF). She runs in place with a buoyant torso and relaxed arms: easy steps, a brief springy surge, easy steps, then a longer flowing surge before easing back. Show playful changes in stride length. Show only the woman. Use the supplied pose at both ends and match pose, framing and motion phase for a seamless loop.",
+    "end_frame": "same",
+    "target_fps": 24,
+    "target_frames": 96
+  },
+  "race": {
+    "usage": {
+      "locations": [
+        {
+          "screen": "Oggi · figura della seduta principale (gara), quando la scheda non mostra un gesto",
+          "size": "68 × ~90 px (54 × ~72 px fino a 359 px di viewport)",
+          "source": [
+            "web/src/components/v2/oggi/TodayScreen.tsx:210",
+            "web/src/components/v2/oggi/TodayScreen.tsx:229",
+            "web/src/components/v2/oggi/TodayScreen.tsx:255",
+            "web/src/components/v2/oggi/oggi.module.css:49",
+            "web/src/components/v2/oggi/oggi.module.css:171"
+          ]
+        },
+        {
+          "screen": "Dettaglio seduta del piano (/session/[id]) e workout Garmin (/workout/[id])",
+          "size": "clamp(56 px, 18vw, 80 px) di larghezza",
+          "source": [
+            "web/src/app/session/[id]/page.tsx:164",
+            "web/src/app/workout/[id]/page.tsx:230",
+            "web/src/components/SessionDetailBody.tsx:79",
+            "web/src/components/v2/SessionFigure.tsx:10",
+            "web/src/app/globals.css:594"
+          ]
+        },
+        {
+          "screen": "Piano · anteprima di una bozza con una sola seduta (/week/programs/drafts/[id])",
+          "size": "clamp(56 px, 18vw, 80 px) di larghezza",
+          "source": [
+            "web/src/app/(tabs)/week/programs/drafts/[id]/page.tsx:16",
+            "web/src/components/v2/piano/DraftPreview.tsx:146",
+            "web/src/components/v2/piano/DraftPreview.tsx:152",
+            "web/src/app/globals.css:594"
+          ]
+        },
+        {
+          "screen": "Dev · /dev/anim, Tipi di seduta",
+          "size": "Larghezza fluida fino a 150 px",
+          "source": [
+            "web/src/app/dev/anim/AnimGallery.tsx:254",
+            "web/src/app/dev/anim/AnimGallery.tsx:257",
+            "web/src/app/dev/anim/anim.module.css:8"
+          ]
+        },
+        {
+          "screen": "Dev · /dev/screens/oggi/animazioni e scheda Oggi di prova con ?anim=gara",
+          "size": "Galleria min(88 px, 75%). Test cieco (?blind=…) a larghezza piena o con ?size=68: 68 px standard, 86 px forza, 108 px nuoto. Scheda Oggi: 68 × ~90 px (54 × ~72 px fino a 359 px di viewport)",
+          "source": [
+            "web/src/app/dev/screens/oggi/[id]/OggiFixture.tsx:229",
+            "web/src/app/dev/screens/oggi/[id]/OggiFixture.tsx:250",
+            "web/src/app/dev/screens/oggi/[id]/OggiFixture.tsx:304",
+            "web/src/app/dev/screens/oggi/[id]/OggiFixture.tsx:320",
+            "web/src/app/dev/screens/oggi/[id]/OggiFixture.tsx:326"
+          ]
+        },
+        {
+          "screen": "Dev · /dev/anim, galleria Runner",
+          "size": "Larghezza fluida fino a 150 px",
+          "source": [
+            "web/src/app/dev/anim/AnimGallery.tsx:49",
+            "web/src/app/dev/anim/AnimGallery.tsx:273",
+            "web/src/app/dev/anim/anim.module.css:8"
+          ]
+        }
+      ],
+      "current_playback": {
+        "mode": "loop",
+        "fps": 30,
+        "atlas_frames": 19,
+        "steps_per_loop": 19,
+        "duration_s": 0.6333333333333333,
+        "source": [
+          "web/src/components/v2/RunnerAnim.tsx:58",
+          "web/src/components/v2/RunnerAnim.tsx:193",
+          "web/src/lib/sessionVisuals.ts:20"
+        ]
+      },
+      "frame": "393:521 CSS. Atlante pieno 228 × 302 px e compatto 168 × 223 px.",
+      "current_art": "Corsa veloce con pettorale, nastro del traguardo e paletti."
+    },
+    "mode": "loop",
+    "motion": "Scatta a ritmo di gara con ampia fase di volo, braccia energiche e pettorale bianco.",
+    "image_prompt": "Use ref-1.png and start-end.png to draw the same woman, with her cap, ponytail, tank top and long trousers, in right-facing side profile. Match the expressive black brush ink. Center the full figure with generous motion clearance on a flat, uniform pure white (#FFFFFF) 9:16 canvas. Pose her mid-sprint with split legs in flight and strong opposing arm drive. Add a broad white race bib with a bold black outline, its blank face clearly visible on the near side of the tank top. The bib is the sole accessory.",
+    "video_prompt": "Create a single 4-second 720p 9:16 shot with a locked camera. Match the supplied reference woman, cap, ponytail, tank top, long trousers and expressive black brush ink. Keep her in right-facing side profile, full body centered at constant scale with clear margins on flat, uniform pure white (#FFFFFF). She sprints in place at a sustained race pace, with forceful arm drive and long airborne strides. Keep the blank white race bib, outlined in black, visibly pinned to her tank top as the sole accessory. Use the supplied pose at both ends and match pose, framing and motion phase for a seamless loop.",
+    "end_frame": "same",
+    "target_fps": 24,
+    "target_frames": 96
+  }
+}
