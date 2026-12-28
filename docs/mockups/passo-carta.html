@@ -1,0 +1,470 @@
+<!doctype html>
+<html lang="it">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Passo · tema Carta · mockup Oggi / Piano / Forma</title>
+<meta name="description" content="Prototipo autonomo (HTML+CSS+JS, nessuna dipendenza) delle tre schermate Oggi, Piano, Forma nel tema Carta.">
+<style>
+/* ===== Token (da web/src/app/globals.css, tema carta) ===== */
+:root{
+  --bg:#f6f3ed; --surface:#fff; --ink:#121110; --muted:#6f6962; --line:rgb(20 18 15 / .14); --hair:rgb(20 18 15 / .08);
+  --brand:#ff5a12; --brand-text:#c2410c; --on-brand:#121110; --focus:#c2410c;
+  --font-ui:Inter,-apple-system,"Segoe UI",system-ui,sans-serif;
+  --font-disp:"Barlow Condensed","Helvetica Neue Condensed","Arial Narrow","Roboto Condensed",sans-serif;
+  --font-serif:"Instrument Serif",Georgia,"Times New Roman",serif;
+  --s1:4px;--s2:8px;--s3:12px;--s4:16px;--s5:24px;--s6:32px;--s7:48px;
+  --ease:cubic-bezier(.2,.8,.2,1);
+}
+*{box-sizing:border-box;margin:0}
+html{-webkit-text-size-adjust:100%}
+body{background:#e9e4da;color:var(--ink);font:400 16px/1.5 var(--font-ui);min-height:100dvh}
+button{font:inherit;color:inherit;background:none;border:0;cursor:pointer;touch-action:manipulation;-webkit-tap-highlight-color:transparent}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px;border-radius:4px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.skip{position:absolute;left:8px;top:-60px;background:var(--ink);color:#fff;padding:10px 14px;border-radius:8px;z-index:50}
+.skip:focus{top:8px}
+
+/* ===== Stage: confronto desktop ===== */
+.stage{max-width:1360px;margin:0 auto;padding:var(--s5) var(--s4) var(--s6)}
+.stage-head{display:none}
+.phones{display:flex;gap:var(--s5);justify-content:center;align-items:flex-start}
+.phone{position:relative;display:none;flex-direction:column;width:390px;height:100dvh;background:var(--bg);overflow:hidden}
+body[data-screen="oggi"] #p-oggi,body[data-screen="piano"] #p-piano,body[data-screen="forma"] #p-forma{display:flex}
+.screen{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:var(--s5) var(--s4) var(--s6)}
+.screen>*+*{margin-top:var(--s5)}
+
+/* mobile: schermo intero, una schermata alla volta */
+@media (max-width:899px){
+  .stage{padding:0}
+  .phone{width:100%}
+}
+/* desktop: tre schermate affiancate */
+@media (min-width:900px){
+  body{padding:0}
+  .stage-head{display:flex;justify-content:space-between;align-items:baseline;gap:var(--s4);padding:0 var(--s2) var(--s4);flex-wrap:wrap}
+  .stage-head h1{font:800 28px/1 var(--font-disp);text-transform:uppercase;letter-spacing:.01em}
+  .stage-head p{color:#5b564f;font-size:14px}
+  .phones{gap:20px;flex-wrap:wrap}
+  .phone{display:flex !important;width:390px;height:780px;border-radius:34px;border:1px solid rgb(20 18 15 / .28);box-shadow:0 0 0 6px #f0ece3}
+  .phone.is-focus{border-color:var(--ink);box-shadow:0 0 0 6px var(--brand)}
+}
+
+/* ===== Tipografia ===== */
+.kicker{font:700 12px/1.2 var(--font-ui);letter-spacing:.12em;text-transform:uppercase;color:var(--brand-text)}
+.meta{font-size:14px;color:var(--muted)}
+.disp{font-family:var(--font-disp);font-weight:800;text-transform:uppercase;line-height:.9;font-variant-numeric:tabular-nums;letter-spacing:0}
+.num{font-family:var(--font-disp);font-weight:700;font-variant-numeric:tabular-nums;line-height:1}
+.unit{font:600 13px/1 var(--font-ui);color:var(--muted);letter-spacing:.02em}
+.serif{font-family:var(--font-serif);font-style:italic;color:var(--muted)}
+.top{display:flex;justify-content:space-between;align-items:baseline;gap:var(--s3)}
+.top h2{font:800 15px/1 var(--font-disp);text-transform:uppercase;letter-spacing:.14em}
+.top .meta{white-space:nowrap}
+hr.rule{border:0;border-top:2px solid var(--ink);margin:0}
+hr.hair{border:0;border-top:1px solid var(--line);margin:0}
+
+/* ===== Bottone ===== */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--s2);min-height:52px;padding:0 var(--s5);border-radius:999px;background:var(--brand);color:var(--on-brand);font:800 16px/1 var(--font-disp);text-transform:uppercase;letter-spacing:.1em;transition:transform .12s var(--ease),background .12s}
+.btn:active{transform:scale(.98)}
+.btn:hover{background:#ff6e2e}
+.btn svg{width:18px;height:18px;transition:transform .25s var(--ease)}
+.btn[aria-expanded="true"] svg{transform:rotate(180deg)}
+.link{min-height:44px;display:inline-flex;align-items:center;font-weight:600;font-size:14px;color:var(--brand-text);text-decoration:underline;text-underline-offset:3px}
+
+/* ===== OGGI ===== */
+.hero{padding-top:var(--s2)}
+.hero h1{font-family:var(--font-disp);font-weight:800;text-transform:uppercase;line-height:.86;letter-spacing:-.005em;font-size:clamp(88px,29vw,116px);margin:var(--s3) 0 var(--s2)}
+.hero h1 .x{color:var(--brand)}
+.hero h1 small{display:block;font-size:.34em;letter-spacing:.06em;line-height:1;margin-top:10px}
+.hero-sub{font-size:17px;max-width:30ch;color:var(--ink)}
+.facts{display:flex;gap:var(--s5);align-items:flex-end;padding:var(--s4) 0;border-top:2px solid var(--ink)}
+.fact{display:flex;flex-direction:column;gap:6px}
+.fact .num{font-size:40px}
+.fact .num i{font:600 15px var(--font-ui);font-style:normal;color:var(--muted);margin-left:3px}
+.profile-wrap{display:flex;flex-direction:column;gap:var(--s2)}
+.profile{width:100%;height:auto;display:block}
+.panel{overflow:hidden;max-height:0;opacity:0;transition:max-height .35s var(--ease),opacity .2s}
+.panel.open{opacity:1}
+.phases{list-style:none;padding:0;border-top:1px solid var(--line)}
+.phases li{display:grid;grid-template-columns:28px 1fr auto;gap:var(--s3);align-items:baseline;padding:12px 0;border-bottom:1px solid var(--line)}
+.phases .n{font:700 20px var(--font-disp);color:var(--muted)}
+.phases b{font-weight:600}
+.phases .p{font:700 22px var(--font-disp);font-variant-numeric:tabular-nums;white-space:nowrap}
+.phases .p i{font:600 12px var(--font-ui);color:var(--muted);font-style:normal}
+.phases li.hard .n{color:var(--brand-text)}
+.phases li.hard .p{color:var(--brand-text)}
+.sec-list{list-style:none;padding:0}
+.sec-list li{display:flex;justify-content:space-between;gap:var(--s4);padding:10px 0;border-top:1px solid var(--hair);font-size:15px}
+.sec-list li span:first-child{color:var(--muted)}
+.sec-list li span:last-child{text-align:right}
+
+/* ===== PIANO ===== */
+.week-head h1{font:800 44px/.9 var(--font-disp);text-transform:uppercase}
+.week-head .row{display:flex;gap:var(--s5);margin-top:var(--s4);padding-top:var(--s3);border-top:2px solid var(--ink)}
+.week-head .row div{display:flex;flex-direction:column;gap:6px}
+.week-head .num{font-size:32px}
+.agenda{list-style:none;padding:0}
+.day{border-top:1px solid var(--line)}
+.day:last-child{border-bottom:1px solid var(--line)}
+.day>button{display:grid;grid-template-columns:44px 1fr 64px;gap:var(--s3);align-items:center;width:100%;text-align:left;min-height:68px;padding:10px 0;position:relative}
+.dname{display:flex;flex-direction:column;gap:2px}
+.dname b{font:800 15px/1 var(--font-disp);text-transform:uppercase;letter-spacing:.12em}
+.dname span{font:700 26px/1 var(--font-disp);font-variant-numeric:tabular-nums}
+.dmain{display:flex;flex-direction:column;gap:2px;min-width:0}
+.dmain strong{font-weight:700;font-size:16px;line-height:1.25}
+.dmain span{font-size:14px;color:var(--muted)}
+.dsym{width:64px;height:30px}
+.day.rest>button{min-height:44px;padding:4px 0}
+.day.rest .dmain strong{font-weight:500;color:var(--muted);font-size:14px}
+.day.rest .dname span{font-size:18px;color:var(--muted)}
+.day.rest .dname b{color:var(--muted)}
+.day.today{background:var(--ink);color:#f6f3ed;margin:0 calc(var(--s4) * -1);padding:0 var(--s4);border-top-color:var(--ink)}
+.day.today .dmain span{color:#d7d1c7}
+.day.today .dname b,.day.today .badge{color:var(--brand)}
+.badge{font:800 11px/1 var(--font-ui);letter-spacing:.14em;text-transform:uppercase;color:var(--brand-text)}
+.detail{display:none;padding:0 0 var(--s4) 56px;font-size:14px;color:var(--muted)}
+.day.open .detail{display:block}
+.day.today .detail{color:#d7d1c7;padding-left:calc(56px)}
+.day.today.open{padding-bottom:var(--s1)}
+.legend{display:flex;gap:var(--s4);flex-wrap:wrap;font-size:13px;color:var(--muted);align-items:center}
+.legend span{display:inline-flex;gap:6px;align-items:center}
+.legend svg{width:16px;height:16px}
+
+/* ===== FORMA ===== */
+.forma-head h1{font:800 15px/1 var(--font-disp);text-transform:uppercase;letter-spacing:.14em;margin-bottom:var(--s3)}
+.readout{display:flex;align-items:flex-end;justify-content:space-between;gap:var(--s4);border-top:2px solid var(--ink);padding-top:var(--s4)}
+.readout .big{display:flex;align-items:baseline;gap:8px}
+.readout .big .num{font-size:96px;font-weight:800;line-height:.82}
+.readout .big .unit{font-size:15px;max-width:9ch;line-height:1.15}
+.delta{text-align:right;display:flex;flex-direction:column;gap:6px;align-items:flex-end}
+.delta .num{font-size:36px;color:var(--brand-text)}
+.delta .unit{max-width:14ch}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:999px;padding:3px;gap:2px}
+.seg button{min-height:44px;min-width:56px;padding:0 var(--s3);border-radius:999px;font:700 13px var(--font-ui);color:var(--muted);transition:background .15s,color .15s}
+.seg button[aria-pressed="true"]{background:var(--ink);color:#f6f3ed}
+.chart-wrap{margin:0 calc(var(--s2) * -1)}
+#chart{width:100%;height:auto;display:block;touch-action:pan-y;cursor:crosshair;overflow:visible}
+#chart:focus-visible{outline-offset:4px}
+#chart text{font:600 11px var(--font-ui);fill:var(--muted)}
+.grid line{stroke:var(--hair);stroke-width:1}
+.axis{stroke:var(--ink);stroke-width:1.5}
+.series{fill:none;stroke:var(--ink);stroke-width:2.5;stroke-linejoin:round;stroke-linecap:round}
+.cursor line{stroke:var(--ink);stroke-width:1;stroke-dasharray:3 3}
+.cursor circle{fill:var(--brand);stroke:var(--ink);stroke-width:2}
+.fine{display:flex;flex-direction:column}
+.fine .r{display:grid;grid-template-columns:1fr auto;gap:var(--s3);align-items:baseline;padding:12px 0;border-top:1px solid var(--line)}
+.fine .r b{font-weight:600}
+.fine .r small{display:block;color:var(--muted);font-size:13px;font-weight:400}
+.fine .v{text-align:right}
+.fine .v .num{font-size:28px}
+.fine .v .d{font-size:13px;color:var(--brand-text);font-weight:600;display:block;margin-top:2px}
+table.data{width:100%;border-collapse:collapse;font-size:14px;font-variant-numeric:tabular-nums}
+table.data th,table.data td{padding:8px 0;border-top:1px solid var(--hair);text-align:left}
+table.data td:last-child,table.data th:last-child{text-align:right}
+details summary{min-height:44px;display:flex;align-items:center;cursor:pointer;font-weight:600;font-size:14px;color:var(--brand-text)}
+
+/* ===== Navigazione ===== */
+.nav{display:grid;grid-template-columns:repeat(3,1fr);border-top:1px solid var(--line);background:var(--bg);padding-bottom:env(safe-area-inset-bottom)}
+.nav button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:64px;color:var(--muted);font:600 12px/1 var(--font-ui);letter-spacing:.02em}
+.nav button[aria-current="page"]{color:var(--ink);font-weight:800}
+.nav svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2;stroke-linejoin:round;stroke-linecap:round}
+.nav button[aria-current="page"] svg{fill:var(--brand);stroke:var(--ink)}
+.nav button[aria-current="page"] .cut{stroke:var(--bg)}
+
+@media (prefers-reduced-motion:reduce){*{transition:none !important;animation:none !important}}
+</style>
+</head>
+<body data-screen="oggi">
+<a class="skip" href="#main">Vai al contenuto</a>
+<noscript><p style="padding:16px">Il prototipo richiede JavaScript per cambiare schermata; le tre schermate sono comunque leggibili da desktop.</p></noscript>
+
+<!-- Simboli SVG originali: profilo di intensità (altezza = intensità, larghezza = durata) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <symbol id="chev" viewBox="0 0 24 24"><path d="M5 9l7 7 7-7" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="square"/></symbol>
+  </defs>
+</svg>
+
+<div class="stage" id="main">
+  <header class="stage-head">
+    <h1>Passo · tema Carta</h1>
+    <p>Mockup 390 px · Oggi, Piano, Forma · dati dimostrativi · funziona offline</p>
+  </header>
+
+  <div class="phones">
+
+  <!-- ============ OGGI ============ -->
+  <section class="phone" id="p-oggi" aria-label="Schermata Oggi">
+    <main class="screen">
+      <div class="top"><span class="kicker">Mercoledì 16 dicembre</span><span class="meta">Settimana 51</span></div>
+
+      <div class="hero">
+        <span class="kicker" style="color:var(--ink)">Soglia</span>
+        <h1><span>3<span class="x">×</span>2</span><small>chilometri</small></h1>
+        <p class="hero-sub">Tre blocchi a ritmo soglia, due minuti di trotto tra l’uno e l’altro.</p>
+      </div>
+
+      <div class="facts" role="group" aria-label="Riepilogo seduta">
+        <div class="fact"><span class="num">4:10<i>/km</i></span><span class="unit">Ritmo blocchi</span></div>
+        <div class="fact"><span class="num">51<i>min</i></span><span class="unit">Durata</span></div>
+        <div class="fact"><span class="num">11,2<i>km</i></span><span class="unit">Distanza</span></div>
+      </div>
+
+      <div class="profile-wrap">
+        <svg class="profile" id="prof-today" viewBox="0 0 342 76" role="img" aria-label="Profilo di intensità: due chilometri facili, tre blocchi a soglia separati da recuperi, due chilometri di defaticamento."></svg>
+        <div class="meta" style="display:flex;justify-content:space-between"><span>Riscaldamento</span><span>3 blocchi</span><span>Defaticamento</span></div>
+      </div>
+
+      <div>
+        <button class="btn" id="cta" aria-expanded="false" aria-controls="det">Dettagli seduta <svg aria-hidden="true"><use href="#chev"/></svg></button>
+        <div class="panel" id="det" role="region" aria-label="Dettagli seduta">
+          <ol class="phases" style="margin-top:var(--s5)">
+            <li><span class="n">1</span><b>Riscaldamento facile</b><span class="p">2 km <i>5:30</i></span></li>
+            <li class="hard"><span class="n">2</span><b>Blocco 1 · soglia</b><span class="p">2 km <i>4:10</i></span></li>
+            <li><span class="n">·</span><span class="meta">Recupero trotto</span><span class="p">2′</span></li>
+            <li class="hard"><span class="n">3</span><b>Blocco 2 · soglia</b><span class="p">2 km <i>4:10</i></span></li>
+            <li><span class="n">·</span><span class="meta">Recupero trotto</span><span class="p">2′</span></li>
+            <li class="hard"><span class="n">4</span><b>Blocco 3 · soglia</b><span class="p">2 km <i>4:10</i></span></li>
+            <li><span class="n">5</span><b>Defaticamento</b><span class="p">2 km <i>5:30</i></span></li>
+          </ol>
+          <p class="meta" style="margin-top:var(--s3)">I blocchi si corrono a sensazione «impegnativo ma controllato»: si riesce a dire poche parole.</p>
+        </div>
+      </div>
+
+      <ul class="sec-list" aria-label="Info di contorno">
+        <li><span>Frequenza cardiaca</span><span>158–168 bpm</span></li>
+        <li><span>Percorso</span><span>Lungofiume, piano</span></li>
+        <li><span>Meteo alle 18</span><span>7 °C, asciutto</span></li>
+      </ul>
+    </main>
+    <nav class="nav" aria-label="Sezioni"></nav>
+  </section>
+
+  <!-- ============ PIANO ============ -->
+  <section class="phone" id="p-piano" aria-label="Schermata Piano">
+    <main class="screen">
+      <div class="week-head">
+        <span class="kicker">14 – 20 dicembre</span>
+        <h1 style="margin-top:var(--s2)">Settimana 51</h1>
+        <div class="row">
+          <div><span class="num">62<i class="unit" style="margin-left:3px">km</i></span><span class="unit">Volume</span></div>
+          <div><span class="num">5<i class="unit" style="margin-left:3px">corse</i></span><span class="unit">Sedute</span></div>
+          <div><span class="num">2</span><span class="unit">Riposi</span></div>
+        </div>
+      </div>
+
+      <ol class="agenda" id="agenda"></ol>
+
+      <div class="legend" aria-label="Legenda profili">
+        <span><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="11" width="14" height="4" fill="#121110"/></svg>Facile</span>
+        <span><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="7" width="14" height="8" fill="#121110"/></svg>Medio</span>
+        <span><svg viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="1" width="14" height="14" fill="#ff5a12" stroke="#121110" stroke-width="1.5"/></svg>Soglia</span>
+      </div>
+    </main>
+    <nav class="nav" aria-label="Sezioni"></nav>
+  </section>
+
+  <!-- ============ FORMA ============ -->
+  <section class="phone" id="p-forma" aria-label="Schermata Forma">
+    <main class="screen">
+      <div class="forma-head">
+        <h1>Forma</h1>
+        <div class="readout" aria-live="polite">
+          <div class="big"><span class="num" id="r-val">54</span><span class="unit">punti di forma</span></div>
+          <div class="delta"><span class="num" id="r-delta">+6</span><span class="unit" id="r-delta-l">rispetto a 4 settimane fa</span></div>
+        </div>
+        <p class="meta" id="r-date" style="margin-top:var(--s2)">Settimana del 14 dicembre</p>
+      </div>
+
+      <div>
+        <div class="seg" role="group" aria-label="Intervallo del grafico">
+          <button type="button" data-r="4" aria-pressed="false">4 sett.</button>
+          <button type="button" data-r="8" aria-pressed="false">8 sett.</button>
+          <button type="button" data-r="12" aria-pressed="true">12 sett.</button>
+        </div>
+      </div>
+
+      <div class="chart-wrap">
+        <svg id="chart" viewBox="0 0 358 230" tabindex="0" role="img" aria-label="Andamento della forma. Usa le frecce sinistra e destra per scorrere le settimane."></svg>
+      </div>
+      <p class="sr" id="chart-sum"></p>
+
+      <div class="fine">
+        <div class="r"><div><b>Volume ultimi 7 giorni</b><small>chilometri corsi</small></div><div class="v"><span class="num">52 <span class="unit">km</span></span><span class="d">+4 km vs settimana prima</span></div></div>
+        <div class="r"><div><b>Ritmo soglia</b><small>media blocchi, minuti al km</small></div><div class="v"><span class="num">4:10 <span class="unit">/km</span></span><span class="d">−4 s/km in 8 settimane</span></div></div>
+        <div class="r" style="border-bottom:1px solid var(--line)"><div><b>Lungo più lungo</b><small>ultime 4 settimane</small></div><div class="v"><span class="num">18 <span class="unit">km</span></span><span class="d">+2 km</span></div></div>
+      </div>
+
+      <details>
+        <summary>Tabella dei dati</summary>
+        <table class="data"><thead><tr><th>Settimana del</th><th>Forma (punti)</th></tr></thead><tbody id="tbody"></tbody></table>
+      </details>
+      <p class="meta">Dati dimostrativi, non reali. «Forma» = carico di allenamento cronico, media mobile ponderata di 6 settimane.</p>
+    </main>
+    <nav class="nav" aria-label="Sezioni"></nav>
+  </section>
+
+  </div>
+</div>
+
+<script>
+(function(){
+"use strict";
+var NS="http://www.w3.org/2000/svg";
+function el(n,a,p){var e=document.createElementNS(NS,n);for(var k in a)e.setAttribute(k,a[k]);if(p)p.appendChild(e);return e;}
+var INK="#121110",BR="#ff5a12";
+
+/* ---------- Navigazione: icone geometriche, attive piene ---------- */
+var SCREENS=[
+ {id:"oggi",label:"Oggi",svg:'<circle cx="12" cy="12" r="8.5"/><path class="cut" d="M12 7.5v5l3 2"/>'},
+ {id:"piano",label:"Piano",svg:'<rect x="3.5" y="4.5" width="17" height="16" rx="2"/><path class="cut" d="M3.5 9.5h17M8 2.5v4M16 2.5v4"/>'},
+ {id:"forma",label:"Forma",svg:'<path d="M3.5 20.5l6-9 4 4 7-10.5v15.5z"/>'}
+];
+document.querySelectorAll(".phone").forEach(function(ph){
+  var own=ph.id.slice(2),nav=ph.querySelector(".nav");
+  SCREENS.forEach(function(s){
+    var b=document.createElement("button");b.type="button";b.dataset.go=s.id;
+    if(s.id===own)b.setAttribute("aria-current","page");
+    b.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true">'+s.svg+'</svg><span>'+s.label+'</span>';
+    nav.appendChild(b);
+  });
+});
+var desktop=window.matchMedia("(min-width:900px)");
+function go(id,fromHash){
+  if(!/^(oggi|piano|forma)$/.test(id))id="oggi";
+  document.body.dataset.screen=id;
+  document.querySelectorAll(".phone").forEach(function(p){p.classList.toggle("is-focus",desktop.matches&&p.id==="p-"+id&&!fromHash);});
+  var ph=document.getElementById("p-"+id);
+  if(desktop.matches){ph.scrollIntoView({block:"nearest",inline:"center",behavior:"auto"});}
+  else{var sc=ph.querySelector(".screen");if(sc){sc.scrollTop=0;sc.focus&&sc.setAttribute("tabindex","-1");sc.focus({preventScroll:true});}}
+  if(!fromHash&&history.replaceState)history.replaceState(null,"","#"+id);
+}
+document.addEventListener("click",function(e){var b=e.target.closest("[data-go]");if(b)go(b.dataset.go);});
+window.addEventListener("hashchange",function(){go(location.hash.slice(1),true);});
+
+/* ---------- Profili di intensità ---------- */
+/* seg: [durata relativa, livello 0..4]; 0 = riposo/recupero, 1 facile, 2 medio, 3 soglia, 4 ripetute */
+function profile(svg,segs,w,h,gap,opts){
+  opts=opts||{};
+  var tot=segs.reduce(function(a,s){return a+s[0];},0),avail=w-gap*(segs.length-1),x=0;
+  var base=h-1;
+  segs.forEach(function(s){
+    var sw=s[0]/tot*avail,lv=s[1],hh=lv===0?3:(h-4)*(lv/4)+ (lv>0?2:0);
+    var hard=lv>=3;
+    el("rect",{x:x.toFixed(2),y:(base-hh).toFixed(2),width:sw.toFixed(2),height:hh.toFixed(2),fill:hard&&!opts.mono?BR:(opts.fill||INK),stroke:hard&&!opts.mono?(opts.stroke||INK):"none","stroke-width":opts.sw||1.5},svg);
+    x+=sw+gap;
+  });
+  el("line",{x1:0,x2:w,y1:base+.5,y2:base+.5,stroke:opts.axis||INK,"stroke-width":1.5},svg);
+}
+profile(document.getElementById("prof-today"),[[11,1],[8.3,3],[2,0],[8.3,3],[2,0],[8.3,3],[11,1]],342,76,4);
+
+/* ---------- Piano ---------- */
+var DAYS=[
+ {d:"Lun",n:14,rest:true,t:"Riposo",s:"Recupero completo",segs:null,x:"Giornata libera dopo il lungo di domenica."},
+ {d:"Mar",n:15,t:"Facile",s:"8 km · 5:35/km",segs:[[1,1]],x:"Corsa facile in zona 2. Se le gambe sono pesanti, accorcia a 6 km."},
+ {d:"Mer",n:16,t:"Soglia 3×2 km",s:"11,2 km · blocchi 4:10/km",today:true,segs:[[11,1],[8.3,3],[2,0],[8.3,3],[2,0],[8.3,3],[11,1]],x:"Riscaldamento 2 km, 3 blocchi da 2 km con 2′ di trotto, defaticamento 2 km."},
+ {d:"Gio",n:17,rest:true,t:"Riposo",s:"",segs:null,x:"Mobilità facoltativa 15 minuti."},
+ {d:"Ven",n:18,t:"Facile + allunghi",s:"7 km · 4 × 20″",segs:[[10,1],[.6,3],[1,1],[.6,3],[1,1],[.6,3],[1,1],[.6,3],[8,1]],x:"Quattro allunghi da 20″ nella seconda metà, recupero camminando."},
+ {d:"Sab",n:19,t:"Medio",s:"10 km · 4:50/km",segs:[[3,1],[14,2],[3,1]],x:"Ritmo costante e rilassato, 2 km facili ai due lati."},
+ {d:"Dom",n:20,t:"Lungo",s:"18 km · 5:20/km",segs:[[20,1],[4,2]],x:"Ultimi 3 km progressivi verso 5:00/km."}
+];
+var ag=document.getElementById("agenda");
+DAYS.forEach(function(D,i){
+  var li=document.createElement("li");li.className="day"+(D.rest?" rest":"")+(D.today?" today":"");
+  var id="dd"+i;
+  var b=document.createElement("button");b.type="button";b.setAttribute("aria-expanded","false");b.setAttribute("aria-controls",id);
+  b.innerHTML='<span class="dname"><b>'+D.d+'</b><span>'+D.n+'</span></span>'+
+   '<span class="dmain">'+(D.today?'<span class="badge">Oggi</span>':'')+'<strong>'+D.t+'</strong>'+(D.s?'<span>'+D.s+'</span>':'')+'</span><span class="dsymwrap"></span>';
+  var sw=b.querySelector(".dsymwrap");
+  if(D.segs){
+    var sv=el("svg",{viewBox:"0 0 64 30","class":"dsym",role:"img","aria-label":"Profilo di intensità "+D.t},null);
+    sw.appendChild(sv);
+    profile(sv,D.segs,64,30,1.5,D.today?{fill:"#f6f3ed",stroke:"#f6f3ed",axis:"#f6f3ed",sw:1}:{sw:1});
+  }else{
+    var sv2=el("svg",{viewBox:"0 0 64 30","class":"dsym","aria-hidden":"true"},null);
+    el("line",{x1:20,x2:44,y1:15,y2:15,stroke:"#8f877e","stroke-width":2,"stroke-linecap":"round"},sv2);
+    sw.appendChild(sv2);
+  }
+  var det=document.createElement("p");det.className="detail";det.id=id;det.textContent=D.x;
+  b.addEventListener("click",function(){var o=li.classList.toggle("open");b.setAttribute("aria-expanded",o);});
+  li.appendChild(b);li.appendChild(det);ag.appendChild(li);
+});
+
+/* ---------- Oggi: CTA dettagli ---------- */
+var cta=document.getElementById("cta"),det=document.getElementById("det");
+cta.addEventListener("click",function(){
+  var open=cta.getAttribute("aria-expanded")!=="true";
+  cta.setAttribute("aria-expanded",open);
+  if(open){det.classList.add("open");det.style.maxHeight=det.scrollHeight+"px";}
+  else{det.classList.remove("open");det.style.maxHeight="0px";}
+  cta.firstChild.nodeValue=open?"Nascondi dettagli ":"Dettagli seduta ";
+});
+
+/* ---------- Forma: grafico ---------- */
+var LABELS=["28 set","5 ott","12 ott","19 ott","26 ott","2 nov","9 nov","16 nov","23 nov","30 nov","7 dic","14 dic"];
+var VALS=[41,42,44,43,46,47,49,48,50,51,52,54];
+var range=12,sel=VALS.length-1;
+var chart=document.getElementById("chart");
+var M={l:34,r:14,t:14,b:30},W=358,H=230,PW=W-M.l-M.r,PH=H-M.t-M.b;
+function fmt(n){return String(n).replace(".",",");}
+function draw(){
+  while(chart.firstChild)chart.removeChild(chart.firstChild);
+  var from=VALS.length-range,v=VALS.slice(from),l=LABELS.slice(from);
+  var lo=Math.floor(Math.min.apply(null,v)/5)*5-5,hi=Math.ceil(Math.max.apply(null,v)/5)*5+5;
+  var X=function(i){return M.l+(v.length===1?0:i/(v.length-1)*PW);},Y=function(n){return M.t+(1-(n-lo)/(hi-lo))*PH;};
+  var g=el("g",{"class":"grid"},chart);
+  for(var t=lo;t<=hi;t+=5){el("line",{x1:M.l,x2:W-M.r,y1:Y(t),y2:Y(t)},g);var tx=el("text",{x:M.l-8,y:Y(t)+4,"text-anchor":"end"},chart);tx.textContent=t;}
+  var u=el("text",{x:0,y:8},chart);u.textContent="punti";u.setAttribute("style","font-weight:700");
+  el("line",{"class":"axis",x1:M.l,x2:W-M.r,y1:H-M.b,y2:H-M.b},chart);
+  var step=range===12?3:(range===8?2:1);
+  v.forEach(function(_,i){if((v.length-1-i)%step===0){var a=el("text",{x:X(i),y:H-10,"text-anchor":i===0?"start":(i===v.length-1?"end":"middle")},chart);a.textContent=l[i];}});
+  var d=v.map(function(n,i){return(i?"L":"M")+X(i).toFixed(1)+" "+Y(n).toFixed(1);}).join(" ");
+  el("path",{"class":"series",d:d},chart);
+  v.forEach(function(n,i){el("circle",{cx:X(i),cy:Y(n),r:2.5,fill:INK},chart);});
+  var si=Math.max(0,Math.min(v.length-1,sel-from));
+  var c=el("g",{"class":"cursor"},chart);
+  el("line",{x1:X(si),x2:X(si),y1:M.t,y2:H-M.b},c);
+  el("circle",{cx:X(si),cy:Y(v[si]),r:6},c);
+  chart._geo={X:X,n:v.length,from:from};
+  readout(from+si);
+  document.getElementById("chart-sum").textContent="Forma da "+v[0]+" a "+v[v.length-1]+" punti in "+range+" settimane.";
+}
+function readout(idx){
+  sel=idx;
+  var base=Math.max(0,idx-range>=0?idx-4:0);
+  var cmp=idx>=4?idx-4:0,dv=VALS[idx]-VALS[cmp],weeks=idx-cmp;
+  document.getElementById("r-val").textContent=VALS[idx];
+  document.getElementById("r-delta").textContent=(dv>0?"+":dv<0?"−":"")+Math.abs(dv);
+  document.getElementById("r-delta-l").textContent=weeks?"rispetto a "+weeks+(weeks===1?" settimana":" settimane")+" prima":"primo dato";
+  document.getElementById("r-date").textContent="Settimana del "+LABELS[idx];
+}
+function move(clientX){
+  var r=chart.getBoundingClientRect(),x=(clientX-r.left)/r.width*W,gm=chart._geo,best=0,bd=1e9;
+  for(var i=0;i<gm.n;i++){var dd=Math.abs(gm.X(i)-x);if(dd<bd){bd=dd;best=i;}}
+  sel=gm.from+best;draw();
+}
+chart.addEventListener("pointermove",function(e){move(e.clientX);});
+chart.addEventListener("pointerdown",function(e){move(e.clientX);});
+chart.addEventListener("keydown",function(e){
+  var from=VALS.length-range,n=sel;
+  if(e.key==="ArrowLeft")n=Math.max(from,sel-1);
+  else if(e.key==="ArrowRight")n=Math.min(VALS.length-1,sel+1);
+  else if(e.key==="Home")n=from;else if(e.key==="End")n=VALS.length-1;else return;
+  e.preventDefault();sel=n;draw();
+});
+document.querySelectorAll(".seg button").forEach(function(b){
+  b.addEventListener("click",function(){
+    range=+b.dataset.r;sel=VALS.length-1;
+    document.querySelectorAll(".seg button").forEach(function(o){o.setAttribute("aria-pressed",o===b);});
+    draw();
+  });
+});
+var tb=document.getElementById("tbody");
+VALS.slice().reverse().forEach(function(n,i){var j=VALS.length-1-i,tr=document.createElement("tr");tr.innerHTML="<td>"+LABELS[j]+"</td><td>"+n+" pt</td>";tb.appendChild(tr);});
+draw();
+
+go(location.hash.slice(1)||"oggi",true);
+})();
+</script>
+</body>
+</html>
