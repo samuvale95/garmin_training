@@ -1,10 +1,10 @@
-# Passo · 27 dicembre 2026
+# Passo · 29 dicembre 2026
 
 ## Obiettivo
 
 Completare il passaggio a database-first in calendario, onboarding e impostazioni, con quattro ingressi (AI guidata, YAML, MCP, manuale). Apertura immediata, animazioni di caricamento e per sport. Chiudere quando i flussi funzionano e i bug noti sono risolti.
 
-Fonte di ripartenza: `.delegations/note/2026-12-27-chiusura-sessione.md` (nota di chiusura del 27/12; ha precedenza su questo file per stato, domande aperte e prossima azione).
+Fonte di ripartenza: `.delegations/note/2026-12-27-chiusura-sessione.md` (nota di chiusura del 27/12; per quanto è successo dopo vale questo file).
 
 ## Feedback utente 26/12 dopo anteprima (vincolante)
 
@@ -13,6 +13,7 @@ Fonte di ripartenza: `.delegations/note/2026-12-27-chiusura-sessione.md` (nota d
 3. Animazioni: vedi «Animazioni» sotto (decisione 27/12: tutte con Gemini Omni).
 4. Serve l'elenco di ciò che manca e di ciò che è nascosto.
 5. Analisi approfondita dell'onboarding: parte fondamentale dell'app.
+6. Obiettivo UI/UX (28/12): Passo deve essere paragonabile per qualita alle migliori app di allenamento: WHOOP (la band senza schermo), Nike Run Club / Nike Training Club e simili.
 
 ## Completato
 
@@ -26,13 +27,20 @@ Fonte di ripartenza: `.delegations/note/2026-12-27-chiusura-sessione.md` (nota d
 - Limiti del piano (`training_plan/planning_basis.py`): anteprima, bozza, controllo e rinnovo partono dagli stessi dati; campi additivi (volume settimanale, corsa recente, minuti feriali/weekend, giorno del lungo) validati, in esportazione e cancellazione. Web: onboarding e Dati personali; Impostazioni → Disponibilità con limiti feriali/weekend separati (vale il minore). Onboarding invia solo i campi toccati. Dissolvenze entro 250 ms, movimento ridotto rispettato.
 - Settimana della gara: 1–3 corse facili oltre alla gara (max 60/80/90 minuti), riposo il giorno prima. Sincronizzazione ferma o mai fatta: volume fermo, avviso semplice. Controllo 7/28 giorni sul calendario intero. Riattivazione e generazione AI confrontano il contenuto, non il contatore.
 - Difetti dell'anteprima corretti: gara (`web/src/lib/raceSentence.ts`, tempo su due righe, righello, frase del passo); controllo bozza (livello e storico dell'utente, avvisi solo sui giorni che possono cambiare); 409 all'attivazione ora confronta ciò che è stato letto (`training_plan/draft_changes.py`), elenca le differenze e chiede di nuovo conferma.
+- 29/12, difetti chiusi (nel working tree, non in commit):
+  - Bozza dell'onboarding fra due schede: restano le risposte più recenti e un campo cancellato non riemerge.
+  - Profilo salvato altrove durante «Avanti»: non viene sovrascritto (`expected_updated_at`); per la corsa recente l'utente sceglie.
+  - Onboarding concluso: bozza vecchia, voci del profilo e note tolte dal browser; se il salvataggio fallisce la bozza resta.
+  - Sedute già salvate oltre i limiti di scrittura: accettate in riattivazione e reimportazione se identiche; una fase a durata zero non si sposta in un altro blocco.
+  - Programmi spenti: fuori da riepiloghi e progressi, anche nelle settimane chiuse; le attività registrate restano.
 
 ## Verifiche
 
+- 29/12, backend: 2464 passati, 0 falliti, 1 saltato. Web: 178/178, typecheck, lint 0 errori (1 avviso in `web/scripts/verify-calendar-drag.mjs`), `git diff --check` pulito. Non rifatte le prove nel browser né quelle su DB e servizi reali.
 - 27/12, backend: 2404 passati, 0 falliti, 1 saltato. Web: 151/151 (nota di chiusura; le delibere intermedie riportano 150/150). Browser a 390 e 1280 px su dati finti (deleghe 1227-141854-code-9574, 1227-144913-code-98852, 1227-145342-hard-25954, 1227-145342-code-25955). Verifica finale su impronta `811cb7ecec2b2f5b`: browser sui quattro difetti nei tre temi a 320–1280 px; 1000 sequenze casuali di spostamenti Garmin su `25d755cd83442086`, doppio avvio su DB vuoto e da a58dfed.
 - Non provato: con modello vero, sul DB reale, con Garmin, Strava, Supabase, notifiche e telefono reali (fluidità compresa). Il nuovo avviso delle sedute illeggibili non è stato guardato nel browser.
 - I test backend richiedono lo schema già creato nel DB di `DATABASE_URL`, separato da `PASSO_TEST_DATABASE_URL`. Un worker ha installato `postgresql@17` con Homebrew (non richiesto dall'utente).
-- Nessun commit nel repo dell'app: tutto il lavoro è nel working tree. Rinnovo, MCP, notifiche e timer non sono in git.
+- I 7 commit su development locale (a58dfed..682c8d1) sono spinti SOLO su origin/feat/db-first; il lavoro successivo è nel working tree. MAI 'git push' semplice da development: farebbe partire autodeploy sul DB reale prima del backup.
 - Anteprima su 127.0.0.1:4310 con dati finti: non aggiornata alle modifiche di oggi (servono `sincronizza.sh`, `ferma.sh`, `avvia.sh --build`).
 
 ## Animazioni
@@ -41,7 +49,7 @@ Fonte di ripartenza: `.delegations/note/2026-12-27-chiusura-sessione.md` (nota d
 - Clip e pose: progetto Flow «Dec 27 - 18:27», 20 clip generate, 240 crediti usati, 810 rimasti.
 - Pipeline: `scripts/anim-src/flow-batch/process_batch.py`, poi `~/personal/venvs/cad/bin/python scripts/pack_flow.py` (genera `web/public/anim` e `animAtlases.generated.ts`). `scripts/render_sports.py` superato, ancora nel repo.
 - Verifiche 28/12: test web 153/153, typecheck, lint 0 errori, build ok, viste in movimento a 390 e 1280 px; atlanti 6,39 MB.
-- In sospeso: approvazione dell'utente sulle animazioni, poi commit (working tree ancora senza commit).
+- Animazioni approvate in via ipotetica e in commit (a58dfed..682c8d1); clip Flow (circa 225 MB) solo in locale, ignorate da git.
 
 ## Decisioni
 
@@ -85,13 +93,20 @@ Stabili:
 3. Vecchie pagine `/sync` e `/diff` irraggiungibili: eliminare o ricollegare?
 4. Ridisegno: Tabellone o Diario?
 6. Regola della settimana di gara anche per i programmi importati?
-7. Rilascio: prima commit (rinnovo, MCP, notifiche e timer non sono in git), backup e prova di ripristino.
+7. Rilascio: backup verificato e prova di ripristino.
 8. Garmin, provenienza incerta: confermare la regola titolo+data (decisione aperta del 26/12).
 9. Programma in pausa, spostamento su giorno occupato, forza e calisthenics, settimana completa: scelte dell'agente da confermare (vedi Decisioni del 26/12).
+10. Salvare la data di pausa dei programmi, così mettere in pausa non cambia serie e badge passati? Serve una migrazione; consigliata.
+11. Prototipo Tabellone (`docs/mockups/tabellone/`): IN ATTESA del giudizio dell'utente; non integrato nell'app.
 
 ## Limiti noti
 
-- Scrittura concorrente fra lettura e salvataggio in «Avanti» dell'onboarding.
+- Bozza parziale di una versione precedente: cambiando la data della corsa recente, poi svuotandola e premendo «Avanti», la corsa salvata viene cancellata (riprodotto, caso raro).
+- Fase a durata zero già salvata: cambiare un'altra fase dello stesso blocco dà 422 finché non si toglie la fase zero (riprodotto).
+- «Avanti» quasi simultaneo in due schede può far riemergere in bozza la corsa appena salvata, identica a quella del server.
+- Mettere in pausa un programma può cambiare serie e badge passati (vedi domanda aperta 10).
+- Profilo, client senza `expected_updated_at` (pagine della versione precedente): possono solo creare il profilo o rimandare quello già salvato, altrimenti 409. Web e API vanno rilasciati insieme.
+- Ripetizioni: in lettura e reimportazione di sedute già salvate il tetto è 999; le sedute nuove si fermano a 99.
 - Freschezza dello storico: se la sincronizzazione periodica non gira e l'app resta chiusa, l'avviso compare anche a chi ha solo riposato. Un adattamento da check-in durante uno stop ignora i minuti non arrivati della settimana in corso.
 - All'avvio dell'API sul DB reale (anche con `dev-local.sh`) il giro orario aggancia i programmi AI esistenti e scrive o propone dopo 60 secondi, chiamando il modello vero. Come tenerlo spento: in cima al runbook.
 - Se Garmin non risponde né alla scrittura né alla rilettura, una copia aggiunta dall'utente nello stesso giorno può essere scambiata per lo spostamento.
@@ -99,16 +114,17 @@ Stabili:
 - Card post-allenamento e «Settimana completa» in Oggi compaiono solo se la lettura live dell'orologio contiene la registrazione (comportamento preesistente).
 - Riconoscimento dei vecchi link Garmin: le modifiche a soli campi fuori dal vecchio hash non vengono rilevate (vedi runbook).
 - Job e MFA Garmin pendente si perdono al riavvio. Senza la `TOKEN_ENCRYPTION_KEY` originale i collegamenti salvati non si usano. La cancellazione account è provata solo con Auth simulata.
-- Sedute illeggibili: un elemento del vecchio array senza `type` non viene migrato (resta in `user_plan`). Bozze o adattamenti salvati da a58dfed con sedute illeggibili non sono provati. Sedute leggibili ma fuori dai limiti di scrittura (una sola ripetizione, durata zero) sono ancora rifiutate da riattivazione e reimportazione YAML.
+- Sedute illeggibili: un elemento del vecchio array senza `type` non viene migrato (resta in `user_plan`). Bozze o adattamenti salvati da a58dfed con sedute illeggibili non sono provati.
 - Workflow GitHub keepalive verso Render ancora nel repo, disabilitato.
 - Orchestrazione: `ask` automatico rifiuta tutte le CLI per l'indice di pressione con quote reali basse; `ask-claude`, `ask-codex`, `ask-gemini` funzionavano.
 - Comando CLI `delete`: vedi domanda aperta 2.
 
 ## Non fatto
 
-Commit, rilascio, modifiche al DB remoto, prove con Garmin, Strava, Supabase, notifiche e telefono reali. Animazioni: 14 su 14 rifatte con Flow (28/12), in attesa di approvazione utente e commit. Ridisegno UX (gerarchia visiva, navigazione non a barra stile IA, diagramma del sito, elenco mancanze e funzioni nascoste, analisi onboarding): da fare dopo le osservazioni dell'utente.
+Rilascio, modifiche al DB remoto, prove con Garmin, Strava, Supabase, notifiche e telefono reali. In corso: difetti noti, confronto con le app di riferimento, nuova direzione visiva (gerarchia visiva, navigazione non a barra stile IA, diagramma del sito, elenco mancanze e funzioni nascoste, analisi onboarding).
 
 ## Prossima azione
 
-1. Approvazione dell'utente sulle animazioni Flow, poi commit. Da valutare: la festa «settimana completa» mostra «0 settimane di fila» con una sola seduta prevista.
-2. Poi, secondo il feedback, osservazioni dell'utente sull'anteprima locale su dati di prova (non usare `scripts/dev-local.sh` sul DB reale), e rilascio secondo il [runbook](docs/RILASCIO_DB_FIRST.md): backup verificato e ripristino isolato prima di avviare l'API sul DB reale.
+1. Giudizio dell'utente sul prototipo Tabellone e risposta sulla data di pausa dei programmi.
+2. Poi rilascio secondo il [runbook](docs/RILASCIO_DB_FIRST.md), con web e API insieme: backup verificato e ripristino isolato prima di avviare l'API sul DB reale. Per le prove locali non usare `scripts/dev-local.sh` sul DB reale.
+3. Da valutare: la festa «settimana completa» mostra «0 settimane di fila» con una sola seduta prevista.
