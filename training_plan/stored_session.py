@@ -12,7 +12,7 @@ import logging
 import math
 from typing import Any
 
-from .models import MAX_REPETITIONS, SUPPORTED_DURATION_TYPES, SUPPORTED_STEP_TYPES
+from .models import MAX_SAVED_REPETITIONS, SUPPORTED_DURATION_TYPES, SUPPORTED_STEP_TYPES
 
 logger = logging.getLogger(__name__)
 
@@ -59,7 +59,7 @@ def _steps_problem(steps: Any, *, inside_block: bool = False) -> str | None:
             return "forma"
         if "reps" not in item:
             problem = _step_problem(item)
-        elif inside_block or type(item["reps"]) is not int or not 1 <= item["reps"] <= MAX_REPETITIONS:
+        elif inside_block or type(item["reps"]) is not int or not 1 <= item["reps"] <= MAX_SAVED_REPETITIONS:
             problem = "ripetizioni"
         else:
             problem = _steps_problem(item.get("steps"), inside_block=True)

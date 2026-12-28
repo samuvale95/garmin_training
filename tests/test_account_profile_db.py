@@ -207,3 +207,66 @@ def test_account_deletion_removes_only_the_callers_rows(pg, monkeypatch):
         assert conn.execute("SELECT count(*) FROM garmin_credentials WHERE user_id = 'u'").fetchone()[0] == 0
         assert conn.execute("SELECT count(*) FROM strava_credentials WHERE user_id = 'v'").fetchone()[0] == 1
         assert conn.execute("SELECT deleted_user_id FROM account_deletion_audit").fetchall() == [("u",)]
+
+
+def _athlete_api(monkeypatch):
+    from importlib import import_module
+
+    from fastapi.testclient import TestClient
+
+    monkeypatch.setenv("DEV_AUTH_BYPASS_USER_ID", "alice")
+    return TestClient(import_module("training_plan.api.app").app)
+
+
+@pytest.mark.parametrize("answered", [True, False], ids=["existing profile", "no profile yet"])
+def test_a_write_made_on_an_old_read_of_the_athlete_is_refused(pg, monkeypatch, answered):  # noqa: F811
+    api = _athlete_api(monkeypatch)
+    if answered:
+        api.put("/profile/athlete", json={"runs_per_week": 3})
+    read = api.get("/profile/athlete").json()["athlete"]
+    version = read["updated_at"] if read else None
+    # Someone else saves between that read and our write.
+    other = {"runs_per_week": 5, "weight_kg": 70, "expected_updated_at": version}
+    assert api.put("/profile/athlete", json=other).status_code == 200
+    stale = api.put("/profile/athlete", json={"runs_per_week": 3, "expected_updated_at": version})
+    assert stale.status_code == 409 and stale.json()["code"] == "profile_changed", stale.text
+    stored = api.get("/profile/athlete").json()["athlete"]
+    assert (stored["runs_per_week"], stored["weight_kg"]) == (5, 70)
+    fresh = api.put("/profile/athlete", json={"runs_per_week": 4, "weight_kg": 70, "expected_updated_at": stored["updated_at"]})
+    assert fresh.status_code == 200 and fresh.json()["athlete"]["runs_per_week"] == 4
+
+
+def test_a_client_that_sends_no_version_can_create_but_never_overwrite(pg, monkeypatch):  # noqa: F811
+    api = _athlete_api(monkeypatch)
+    first = {"runs_per_week": 3, "weight_kg": 70.3, "injuries": ["piede", "ginocchio"],
+             "recent_distance_km": 5, "recent_seconds": 1500, "recent_date": "2026-12-01"}
+    assert api.put("/profile/athlete", json=first).status_code == 200
+    assert api.put("/profile/athlete", json=first).status_code == 200  # the same answers again
+    for older in ({"runs_per_week": 2}, {**first, "weight_kg": 71}):
+        refused = api.put("/profile/athlete", json=older)
+        assert refused.status_code == 409 and refused.json()["code"] == "profile_changed", refused.text
+        assert "Aggiorna la pagina" in refused.json()["message"]
+    stored = api.get("/profile/athlete").json()["athlete"]
+    assert (stored["runs_per_week"], stored["weight_kg"]) == (3, 70.3)
+
+
+@pytest.mark.parametrize("answered", [True, False], ids=["existing profile", "no profile yet"])
+def test_two_simultaneous_writes_on_the_same_read_save_only_one(pg, answered):
+    version = athlete.save_data("alice", {"runs_per_week": 2})["updated_at"] if answered else None
+
+    def write(runs):
+        try:
+            athlete.save_data("alice", {"runs_per_week": runs}, expected_updated_at=version)
+            return runs
+        except athlete.ProfileChanged:
+            return None
+
+    for _ in range(5):
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            saved = [runs for runs in pool.map(write, (3, 4)) if runs]
+        assert len(saved) == 1 and athlete.get_data("alice")["runs_per_week"] == saved[0]
+        if answered:
+            version = athlete.get_data("alice")["updated_at"]
+        else:
+            with db.connect() as conn:
+                conn.execute("DELETE FROM athlete_data WHERE user_id = 'alice'")

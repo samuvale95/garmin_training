@@ -4,7 +4,7 @@ import re
 from dataclasses import dataclass
 from datetime import date, datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 import math
 
@@ -20,6 +20,7 @@ from .models import (
     SWIM_STROKES,
     TargetRange,
     MAX_REPETITIONS,
+    MAX_SAVED_REPETITIONS,
     MIN_REPETITIONS,
     NAMED_DISTANCES_KM,
     SUPPORTED_DURATION_TYPES,
@@ -107,7 +108,7 @@ def _parse_pace_token(token: str) -> int:
     return total
 
 
-def parse_target_pace(raw: Any) -> PaceTarget:
+def parse_target_pace(raw: Any, *, saved: bool = False) -> PaceTarget:
     """Parse a 'target_pace' value into a PaceTarget. Raises ValueError if malformed.
 
     Accepts a single pace ("5:00", widened by DEFAULT_PACE_TOLERANCE_SECONDS in each
@@ -133,13 +134,13 @@ def parse_target_pace(raw: Any) -> PaceTarget:
         )
 
     first, second = parsed
-    if first == second:
+    if first == second and not saved:
         raise ValueError(f"invalid target_pace {_show(raw)}, the two bounds must differ")
     # Accept either order in the file; slower pace is the larger seconds-per-km.
     return PaceTarget(slower_sec_per_km=max(first, second), faster_sec_per_km=min(first, second))
 
 
-def _validate_step(label: str, raw_step: Any, errors: list[str]) -> Step | None:
+def _validate_step(label: str, raw_step: Any, errors: list[str], saved: bool = False) -> Step | None:
     step_type = raw_step.get("type") if isinstance(raw_step, dict) else None
     duration_type = raw_step.get("duration_type") if isinstance(raw_step, dict) else None
     duration_value = raw_step.get("duration_value") if isinstance(raw_step, dict) else None
@@ -160,10 +161,10 @@ def _validate_step(label: str, raw_step: Any, errors: list[str]) -> Step | None:
             f"{label}: invalid or missing 'duration_type', expected one of {SUPPORTED_DURATION_TYPES}"
         )
         return None
-    if not isinstance(duration_value, (int, float)) or isinstance(duration_value, bool) or not math.isfinite(duration_value) or duration_value <= 0:
+    if not isinstance(duration_value, (int, float)) or isinstance(duration_value, bool) or not math.isfinite(duration_value) or duration_value < 0 or (duration_value == 0 and not saved):
         errors.append(f"{label}: 'duration_value' must be a positive number")
         return None
-    if duration_type == "reps" and (duration_value != int(duration_value) or duration_value > MAX_STEP_REPS):
+    if duration_type == "reps" and not saved and (duration_value != int(duration_value) or duration_value > MAX_STEP_REPS):
         errors.append(f"{label}: repetitions must be a whole number between 1 and {MAX_STEP_REPS}")
         return None
 
@@ -171,20 +172,20 @@ def _validate_step(label: str, raw_step: Any, errors: list[str]) -> Step | None:
     raw_exercise = raw_step.get("exercise")
     if raw_exercise is not None:
         found = exercises.resolve(str(raw_exercise))
-        if found is None:
+        if found is None and not saved:
             hint = exercises.suggestions(str(raw_exercise))
             errors.append(
                 f"{label}: unknown exercise {_show(raw_exercise)}"
                 + (f", did you mean {', '.join(hint)}?" if hint else " (use a Garmin catalogue name such as PULL_UP)")
             )
             return None
-        exercise = found.key
+        exercise = found.key if found else str(raw_exercise)
 
     target_pace = None
     raw_target_pace = raw_step.get("target_pace")
     if raw_target_pace is not None:
         try:
-            target_pace = parse_target_pace(raw_target_pace)
+            target_pace = parse_target_pace(raw_target_pace, saved=saved)
         except ValueError as exc:
             errors.append(f"{label}: {exc}")
             return None
@@ -196,7 +197,7 @@ def _validate_step(label: str, raw_step: Any, errors: list[str]) -> Step | None:
     targets = {}
     for key, unit in (("target_power", "W"), ("target_hr", "bpm"), ("target_cadence", "rpm")):
         if raw_step.get(key) is not None:
-            band = _parse_range(raw_step.get(key))
+            band = _parse_range(raw_step.get(key), saved)
             if band is None:
                 errors.append(f"{label}: invalid {key} {_show(raw_step.get(key))}, expected a number or a range like '150-175' ({unit})")
                 return None
@@ -224,7 +225,7 @@ def _validate_step(label: str, raw_step: Any, errors: list[str]) -> Step | None:
     )
 
 
-def _parse_range(raw: Any) -> TargetRange | None:
+def _parse_range(raw: Any, saved: bool = False) -> TargetRange | None:
     """150 (widened by 5% each way, Garmin wants a band) or "150-175"."""
     if isinstance(raw, bool):
         return None
@@ -239,7 +240,7 @@ def _parse_range(raw: Any) -> TargetRange | None:
         return None
     if len(values) == 1:
         return _parse_range(values[0])
-    if len(values) != 2 or not all(map(math.isfinite, values)) or min(values) <= 0:
+    if len(values) != 2 or not all(map(math.isfinite, values)) or min(values) < 0 or (min(values) == 0 and not saved):
         return None
     return TargetRange(low=min(values), high=max(values))
 
@@ -254,14 +255,14 @@ def _choice(raw: Any, keys: dict, aliases: dict) -> str | None:
     return text if text in keys else None
 
 
-def _validate_repeat_block(label: str, raw_block: dict[str, Any], errors: list[str]) -> RepeatBlock | None:
+def _validate_repeat_block(label: str, raw_block: dict[str, Any], errors: list[str], saved: bool = False) -> RepeatBlock | None:
     """A `repeat:`/`steps:` mapping as a `RepeatBlock`, or None (having recorded why).
 
     A block's own steps are validated exactly like top-level ones -- only nesting a
     block inside a block is refused, since `RepeatBlock` is one level deep by design.
     """
     reps = raw_block.get("repeat")
-    if not isinstance(reps, int) or isinstance(reps, bool) or not MIN_REPETITIONS <= reps <= MAX_REPETITIONS:
+    if not isinstance(reps, int) or isinstance(reps, bool) or not (1 if saved else MIN_REPETITIONS) <= reps <= (MAX_SAVED_REPETITIONS if saved else MAX_REPETITIONS):
         errors.append(
             f"{label}: 'repeat' must be a whole number between {MIN_REPETITIONS} and {MAX_REPETITIONS}"
         )
@@ -278,14 +279,14 @@ def _validate_repeat_block(label: str, raw_block: dict[str, Any], errors: list[s
         if isinstance(raw_step, dict) and "repeat" in raw_step:
             errors.append(f"{step_label}: repeat blocks cannot be nested inside one another")
             continue
-        step = _validate_step(step_label, raw_step, errors)
+        step = _validate_step(step_label, raw_step, errors, saved)
         if step is not None:
             steps.append(step)
 
     return RepeatBlock(reps=reps, steps=steps) if steps else None
 
 
-def _validate_steps(index: int, raw_entry: dict[str, Any], errors: list[str]) -> list[SessionStep]:
+def _validate_steps(index: int, raw_entry: dict[str, Any], errors: list[str], saved: bool = False) -> list[SessionStep]:
     steps: list[SessionStep] = []
     raw_steps = raw_entry.get("steps", [])
     if not isinstance(raw_steps, list):
@@ -296,13 +297,13 @@ def _validate_steps(index: int, raw_entry: dict[str, Any], errors: list[str]) ->
         # has one, and a block has no 'type'/'duration_*' of its own.
         if isinstance(raw_step, dict) and "repeat" in raw_step:
             label = f"{_entry_label(index, raw_entry)}, block #{step_index + 1}"
-            block = _validate_repeat_block(label, raw_step, errors)
+            block = _validate_repeat_block(label, raw_step, errors, saved)
             if block is not None:
                 steps.append(block)
             continue
 
         label = f"{_entry_label(index, raw_entry)}, step #{step_index + 1}"
-        step = _validate_step(label, raw_step, errors)
+        step = _validate_step(label, raw_step, errors, saved)
         if step is not None:
             steps.append(step)
     return steps
@@ -421,11 +422,82 @@ class ParsedPlan:
     goal: RaceGoal | None = None
 
 
-def parse_sessions(raw_sessions: list[Any], lines: list[int] | None = None) -> tuple[list[TrainingSession], list[str]]:
+def _parse_entry(index: int, raw_entry: dict[str, Any], saved: bool) -> tuple[TrainingSession | None, list[str]]:
+    """One item of the `sessions` list, or its problems. `saved` reads the values the
+    write limits refuse but a stored session can hold."""
+    entry_errors: list[str] = []
+    entry_date = _validate_date(index, raw_entry, entry_errors)
+    sport = _validate_sport(index, raw_entry, entry_errors)
+    title = _validate_title(index, raw_entry, entry_errors)
+    steps = _validate_steps(index, raw_entry, entry_errors, saved)
+
+    priority = "key" if raw_entry.get("key") is True or str(raw_entry.get("priority", "")).lower() == "key" else "flexible"
+    raw_min = raw_entry.get("min_duration_minutes")
+    min_duration = float(raw_min) if isinstance(raw_min, (int, float)) and not isinstance(raw_min, bool) else None
+
+    if raw_min is not None and (min_duration is None or not math.isfinite(min_duration)
+                                or min_duration < 0 or (min_duration == 0 and not saved)):
+        entry_errors.append(f"{_entry_label(index, raw_entry)}: invalid min_duration_minutes")
+    raw_priority = raw_entry.get("priority")
+    if raw_priority is not None and str(raw_priority).lower() not in ("key", "flexible"):
+        entry_errors.append(f"{_entry_label(index, raw_entry)}: invalid priority")
+
+    short_variant = None
+    raw_sv = raw_entry.get("short_variant")
+    if isinstance(raw_sv, dict):
+        sv_title = str(raw_sv.get("title") or f"{title} (ridotta)")
+        sv_desc = raw_sv.get("description") or raw_sv.get("note")
+        sv_steps = _validate_steps(index, raw_sv, entry_errors, saved)
+        short_variant = ShortVariant(
+            title=sv_title,
+            description=str(sv_desc) if sv_desc else None,
+            steps=sv_steps,
+        )
+
+    elif raw_sv is not None:
+        entry_errors.append(f"{_entry_label(index, raw_entry)}: short_variant must be a mapping")
+
+    is_short_active = raw_entry.get("is_short_active", False)
+    if not isinstance(is_short_active, bool) or (is_short_active and short_variant is None):
+        entry_errors.append(f"{_entry_label(index, raw_entry)}: invalid is_short_active")
+
+    pool_length = None
+    raw_pool = raw_entry.get("pool_length", raw_entry.get("pool_length_m"))
+    if raw_pool is not None:
+        text = str(raw_pool).strip().lower().removesuffix("m").strip()
+        try:
+            pool_length = float(text)
+        except ValueError:
+            pool_length = None
+        if pool_length is None or not (0 < pool_length if saved else 10 <= pool_length <= 100):
+            entry_errors.append(f"{_entry_label(index, raw_entry)}: invalid pool_length {_show(raw_pool)}, expected the pool in metres (25, 50, ...)")
+
+    if entry_errors:
+        return None, entry_errors
+    return TrainingSession(
+        date=entry_date,
+        sport=sport,
+        title=title,
+        description=raw_entry.get("description"),
+        steps=steps,
+        priority=priority,
+        min_duration_minutes=min_duration,
+        short_variant=short_variant,
+        is_short_active=is_short_active,
+        pool_length_m=pool_length,
+    ), []
+
+
+def parse_sessions(
+    raw_sessions: list[Any], lines: list[int] | None = None,
+    already_saved: Callable[[TrainingSession], bool] | None = None,
+) -> tuple[list[TrainingSession], list[str]]:
     """The plan file's `sessions` list, validated: the sessions that passed, and every
     entry's problems. Shared by the file import and the plan generator, which asks the
     model for exactly this shape so its answer is checked by the same code. `lines` are
-    the file lines the entries start on, added to their errors when known."""
+    the file lines the entries start on, added to their errors when known.
+    `already_saved` says the user has that very session: it is then taken as it is, though
+    today's limits would refuse it."""
     errors: list[str] = []
     sessions: list[TrainingSession] = []
     if len(raw_sessions) > MAX_SESSIONS:
@@ -439,51 +511,11 @@ def parse_sessions(raw_sessions: list[Any], lines: list[int] | None = None) -> t
             errors.append(f"entry #{index + 1}: expected a mapping of fields, got {type(raw_entry).__name__}{where(index)}")
             continue
 
-        entry_errors: list[str] = []
-        entry_date = _validate_date(index, raw_entry, entry_errors)
-        sport = _validate_sport(index, raw_entry, entry_errors)
-        title = _validate_title(index, raw_entry, entry_errors)
-        steps = _validate_steps(index, raw_entry, entry_errors)
-
-        priority = "key" if raw_entry.get("key") is True or str(raw_entry.get("priority", "")).lower() == "key" else "flexible"
-        raw_min = raw_entry.get("min_duration_minutes")
-        min_duration = float(raw_min) if isinstance(raw_min, (int, float)) and not isinstance(raw_min, bool) else None
-
-        if raw_min is not None and (min_duration is None or not math.isfinite(min_duration) or min_duration <= 0):
-            entry_errors.append(f"{_entry_label(index, raw_entry)}: invalid min_duration_minutes")
-        raw_priority = raw_entry.get("priority")
-        if raw_priority is not None and str(raw_priority).lower() not in ("key", "flexible"):
-            entry_errors.append(f"{_entry_label(index, raw_entry)}: invalid priority")
-
-        short_variant = None
-        raw_sv = raw_entry.get("short_variant")
-        if isinstance(raw_sv, dict):
-            sv_title = str(raw_sv.get("title") or f"{title} (ridotta)")
-            sv_desc = raw_sv.get("description") or raw_sv.get("note")
-            sv_steps = _validate_steps(index, raw_sv, entry_errors)
-            short_variant = ShortVariant(
-                title=sv_title,
-                description=str(sv_desc) if sv_desc else None,
-                steps=sv_steps,
-            )
-
-        elif raw_sv is not None:
-            entry_errors.append(f"{_entry_label(index, raw_entry)}: short_variant must be a mapping")
-
-        is_short_active = raw_entry.get("is_short_active", False)
-        if not isinstance(is_short_active, bool) or (is_short_active and short_variant is None):
-            entry_errors.append(f"{_entry_label(index, raw_entry)}: invalid is_short_active")
-
-        pool_length = None
-        raw_pool = raw_entry.get("pool_length", raw_entry.get("pool_length_m"))
-        if raw_pool is not None:
-            text = str(raw_pool).strip().lower().removesuffix("m").strip()
-            try:
-                pool_length = float(text)
-            except ValueError:
-                pool_length = None
-            if pool_length is None or not 10 <= pool_length <= 100:
-                entry_errors.append(f"{_entry_label(index, raw_entry)}: invalid pool_length {_show(raw_pool)}, expected the pool in metres (25, 50, ...)")
+        session, entry_errors = _parse_entry(index, raw_entry, saved=False)
+        if entry_errors and already_saved is not None:
+            kept, kept_errors = _parse_entry(index, raw_entry, saved=True)
+            if not kept_errors and already_saved(kept):
+                session, entry_errors = kept, []
 
         errors.extend(error + where(index) for error in entry_errors)
         if entry_errors:
@@ -492,20 +524,7 @@ def parse_sessions(raw_sessions: list[Any], lines: list[int] | None = None) -> t
                 break
             continue
 
-        sessions.append(
-            TrainingSession(
-                date=entry_date,
-                sport=sport,
-                title=title,
-                description=raw_entry.get("description"),
-                steps=steps,
-                priority=priority,
-                min_duration_minutes=min_duration,
-                short_variant=short_variant,
-                is_short_active=is_short_active,
-                pool_length_m=pool_length,
-            )
-        )
+        sessions.append(session)
     return sessions, errors
 
 
@@ -619,7 +638,7 @@ def _load_document(text: str) -> tuple[Any, list[int]]:
         loader.dispose()
 
 
-def parse_plan_text(text: str) -> ParsedPlan:
+def parse_plan_text(text: str, already_saved: Callable[[TrainingSession], bool] | None = None) -> ParsedPlan:
     """Parse an exchange document with bounded size, depth and alias expansion."""
     try:
         if len(text.encode("utf-8")) > MAX_YAML_BYTES:
@@ -627,7 +646,7 @@ def parse_plan_text(text: str) -> ParsedPlan:
         raw, lines = _load_document(text)
         if not isinstance(raw, dict) or not isinstance(raw.get("sessions"), list):
             raise TrainingPlanValidationError(["Il file deve contenere una lista sessions"])
-        sessions, errors = parse_sessions(raw["sessions"], lines)
+        sessions, errors = parse_sessions(raw["sessions"], lines, already_saved)
         goal = _validate_goal(raw, errors)
     except (yaml.YAMLError, ValueError, TypeError, OverflowError, RecursionError) as exc:
         mark = getattr(exc, "problem_mark", None)

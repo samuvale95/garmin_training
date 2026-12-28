@@ -3158,6 +3158,11 @@ class AthleteDataIn(BaseModel):
     recent_distance_km: float | None = Field(default=None, ge=0.4, le=100, allow_inf_nan=False)
     recent_seconds: int | None = Field(default=None, ge=60, le=100_000)
     recent_date: date_type | None = None
+    # The `updated_at` the caller read (null: no profile yet). Sent, the write is refused
+    # with 409 `profile_changed` when the profile has moved on; not sent, it can only
+    # create the profile or repeat what is stored (`athlete.save_unversioned`).
+    # Not one of the answers, so left out of the dump.
+    expected_updated_at: datetime | None = Field(default=None, exclude=True)
 
     @model_validator(mode="after")
     def _whole_recent_time(self) -> "AthleteDataIn":

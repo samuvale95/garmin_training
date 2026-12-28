@@ -4,6 +4,10 @@ La PWA Next.js (`web/`) legge e scrive tramite FastAPI (`training_plan/api/`).
 Supabase Auth identifica l'utente. PostgreSQL conserva i dati applicativi. I
 lettori del calendario usano `plan_session` e i relativi `user_training_plan`
 dell'utente. I programmi attivi alimentano oggi, calendario aggregato e push.
+Riepiloghi (compresa la narrazione), progressi, nutrizione e obiettivi escludono
+le sedute dei programmi spenti. Riepiloghi e progressi applicano il filtro
+anche alle settimane chiuse e continuano a leggere tutte le attività
+registrate dallo storico. Una pausa può quindi cambiare serie e badge passati.
 YAML originale e `user_plan` restano disponibili per import, migrazione ed export.
 
 ## Quattro ingressi
@@ -11,7 +15,7 @@ YAML originale e `user_plan` restano disponibili per import, migrazione ed expor
 | Ingresso | Percorso e scrittura |
 | --- | --- |
 | AI guidata | `routes_programs.py` crea una bozza e avvia la generazione in background. `programs.py`, `plan_generator.py` e `credits.py` applicano vincoli e crediti. La proposta si convalida e si attiva separatamente. |
-| YAML | `POST /plan/drafts` accetta il documento. `parser.py` e `programs.py` producono l'anteprima. La CLI in `cli.py` usa lo stesso ingresso REST dopo il controllo locale. |
+| YAML | `POST /plan/drafts` accetta il documento. `parser.py` e `programs.py` producono l'anteprima. La CLI in `cli.py` usa lo stesso ingresso REST dopo il controllo locale della forma; i limiti li decide il server. |
 | MCP | `api/mcp_server.py` espone `/mcp` via Streamable HTTP. Crea bozze da YAML o JSON, con origine `import` e canale `mcp`. Usa gli stessi servizi di convalida e attivazione del REST. |
 | Manuale | `POST /plan/sessions` passa da `programs.py` a `plan_store.py`. Salva subito una seduta bloccata. Un programma inattivo esplicito resta inattivo. «Copia in Passo» usa la creazione manuale a partire dal dettaglio Garmin. |
 

@@ -54,7 +54,19 @@ async def put_athlete(
     for name in ("weekly_minutes", "recent_distance_km", "recent_seconds", "recent_date"):
         if name not in payload.model_fields_set:
             del data[name]
-    saved = await run_in_threadpool(athlete.save_data, user_id, data)
+    versioned = "expected_updated_at" in payload.model_fields_set
+    try:
+        if versioned:
+            saved = await run_in_threadpool(athlete.save_data, user_id, data,
+                                            expected_updated_at=payload.expected_updated_at)
+        else:
+            saved = await run_in_threadpool(athlete.save_unversioned, user_id, data)
+    except athlete.ProfileChanged:
+        return JSONResponse(status_code=409, content={
+            "code": "profile_changed", "category": "validation_failed", "details": [],
+            "message": ("Il profilo è appena stato modificato altrove. Riprova." if versioned else
+                        "Aggiorna la pagina e riprova: il profilo salvato non va sovrascritto."),
+        })
     return schemas.AthleteDataResponse(athlete=schemas.AthleteDataOut(**saved))
 
 

@@ -14,6 +14,7 @@ import logging
 from collections import Counter, defaultdict
 from datetime import date, datetime, timedelta, timezone
 from dataclasses import asdict
+from functools import cache
 from uuid import UUID, uuid4
 
 from psycopg.rows import dict_row
@@ -248,48 +249,89 @@ def _positive(value, ceiling):
     return isinstance(value, (int, float)) and math.isfinite(value) and 0 < value <= ceiling
 
 
-def _check_steps(steps, sport, label):
-    expanded = 0
+def _phase_problem(step, sport):
+    """What today's write limits refuse in one phase, or None."""
+    duration = step["duration_type"]
+    if step["type"] not in SUPPORTED_STEP_TYPES or duration not in SUPPORTED_DURATION_TYPES:
+        raise PlanningError("tipo di blocco o unità non valida")
+    exercise = exercises.resolve(step["exercise"]) if step.get("exercise") else None
+    if exercise is not None:
+        step["exercise"] = exercise.key
+    value = step["duration_value"]
+    if not _positive(value, {"time": 1440, "distance": 2000, "reps": MAX_STEP_REPS}[duration]):
+        return "durata, distanza o ripetizioni fuori dai limiti"
+    if duration == "reps" and (not value.is_integer() or sport not in ("strength_training", "calisthenics", "other")):
+        return "ripetizioni ammesse solo nelle sedute di forza o altro"
+    pace = step.get("target_pace")
+    if pace and not 0 < pace["faster_sec_per_km"] < pace["slower_sec_per_km"] <= 3600:
+        return "intervallo passo non valido"
+    targets = 1 if pace else 0
+    for key, ceiling in (("target_power", 2500), ("target_hr", 250), ("target_cadence", 300)):
+        band = step.get(key)
+        if band:
+            targets += 1
+            if not _positive(band["low"], ceiling) or not _positive(band["high"], ceiling) or band["low"] > band["high"]:
+                return f"intervallo {key} non valido"
+    if targets > 2:
+        return "sono ammessi al massimo due target per fase"
+    if step.get("exercise") and exercise is None:
+        return "esercizio non riconosciuto"
+    if step.get("stroke") is not None or step.get("equipment") is not None:
+        if sport != "swimming" or (step.get("stroke") is not None and step["stroke"] not in SWIM_STROKES) or (
+            step.get("equipment") is not None and step["equipment"] not in SWIM_EQUIPMENT
+        ):
+            return "stile o attrezzatura di nuoto non validi"
+    return None
+
+
+def _steps_with_block_context(steps):
+    """Distinguish repeat blocks by their nonzero phases and their order among identical blocks."""
+    occurrences = Counter()
     for step in steps:
-        if "reps" in step:
-            if not MIN_REPETITIONS <= step["reps"] <= MAX_REPETITIONS or not step["steps"]:
-                raise PlanningError(f"{label}: ripetizioni non valide")
-            expanded += step["reps"] * _check_steps(step["steps"], sport, label)
+        if "reps" not in step:
+            yield step, None
             continue
-        expanded += 1
-        duration = step["duration_type"]
-        if step["type"] not in SUPPORTED_STEP_TYPES or duration not in SUPPORTED_DURATION_TYPES:
-            raise PlanningError(f"{label}: tipo di blocco o unità non valida")
-        value = step["duration_value"]
-        if not _positive(value, {"time": 1440, "distance": 2000, "reps": MAX_STEP_REPS}[duration]):
-            raise PlanningError(f"{label}: durata, distanza o ripetizioni fuori dai limiti")
-        if duration == "reps" and (not value.is_integer() or sport not in ("strength_training", "calisthenics", "other")):
-            raise PlanningError(f"{label}: ripetizioni ammesse solo nelle sedute di forza o altro")
-        pace = step.get("target_pace")
-        if pace and not 0 < pace["faster_sec_per_km"] < pace["slower_sec_per_km"] <= 3600:
-            raise PlanningError(f"{label}: intervallo passo non valido")
-        targets = 1 if pace else 0
-        for key, ceiling in (("target_power", 2500), ("target_hr", 250), ("target_cadence", 300)):
-            band = step.get(key)
-            if band:
-                targets += 1
-                if not _positive(band["low"], ceiling) or not _positive(band["high"], ceiling) or band["low"] > band["high"]:
-                    raise PlanningError(f"{label}: intervallo {key} non valido")
-        if targets > 2:
-            raise PlanningError(f"{label}: sono ammessi al massimo due target per fase")
-        if step.get("exercise"):
-            exercise = exercises.resolve(step["exercise"])
-            if exercise is None:
-                raise PlanningError(f"{label}: esercizio non riconosciuto")
-            step["exercise"] = exercise.key
-        if step.get("stroke") is not None or step.get("equipment") is not None:
-            if sport != "swimming" or (step.get("stroke") is not None and step["stroke"] not in SWIM_STROKES) or (
-                step.get("equipment") is not None and step["equipment"] not in SWIM_EQUIPMENT
-            ):
-                raise PlanningError(f"{label}: stile o attrezzatura di nuoto non validi")
-    if expanded > 2000:
-        raise PlanningError(f"{label}: troppe fasi dopo l'espansione delle ripetizioni")
+        outline = _key([phase for phase in step["steps"] if phase["duration_value"] != 0])
+        block = (step["reps"], outline)
+        occurrences[block] += 1
+        yield step, (*block, occurrences[block])
+
+
+def _phase_location(phase, block):
+    if block is None:
+        return None
+    return block if phase["duration_value"] == 0 else block[0]
+
+
+def _check_steps(steps, sport, label, where, problems, within=None):
+    """Adds to `problems` one `(message, where, value)` for each phase or block over a limit;
+    returns the number of phases once the repetitions are expanded."""
+    expanded = 0
+    for step, block in _steps_with_block_context(steps):
+        wrong = None
+        if block is not None:
+            if not step["steps"]:
+                raise PlanningError(f"{label}: ripetizioni non valide")
+            if not MIN_REPETITIONS <= step["reps"] <= MAX_REPETITIONS:
+                wrong = "ripetizioni non valide"
+            expanded += step["reps"] * _check_steps(step["steps"], sport, label, where, problems, block)
+        else:
+            expanded += 1
+            try:
+                wrong = _phase_problem(step, sport)
+            except PlanningError as exc:
+                raise PlanningError(f"{label}: {exc}") from exc
+        if wrong:
+            problems.append((f"{label}: {wrong}", where, [_phase_location(step, within), step]))
     return expanded
+
+
+def within_limits(step, sport):
+    """Whether today's write limits accept this phase."""
+    try:
+        return _phase_problem(dict(step), sport) is None
+    except PlanningError:
+        return False
 
 
 def validate_session_shape(raw):
@@ -324,57 +366,185 @@ def validate_session_shape(raw):
                     raise PlanningError("La durata di una fase deve essere un numero")
 
 
-def validate_sessions(sessions):
-    """Return canonical proposals, with the same invariants for every input channel."""
+def _parsed(session):
+    """A stored or proposed session in one comparable shape; None for something that is not
+    a session at all."""
     from .api.schemas import TrainingSessionIn
-    from pydantic import ValidationError
 
+    try:
+        data = TrainingSessionIn.model_validate(
+            {k: v for k, v in session.items() if k not in ("id", "plan_id", "locked")}
+        ).model_dump(mode="json")
+    except (ValueError, TypeError, AttributeError):
+        return None
+    data["title"] = data["title"].strip()
+    return data
+
+
+def _key(value):
+    """One form for a value of a file and of a stored row: what the file format leaves out
+    when empty is left out, and an exercise goes by its catalogue name."""
+    def clean(value):
+        if isinstance(value, dict):
+            out = {k: clean(v) for k, v in value.items() if v not in (None, "")}
+            found = exercises.resolve(out["exercise"]) if out.get("exercise") else None
+            return {**out, "exercise": found.key} if found else out
+        if isinstance(value, list):
+            return [clean(v) for v in value]
+        return value.strip() if isinstance(value, str) else value
+
+    return json.dumps(clean(value), sort_keys=True, default=str)
+
+
+def _identity(session):
+    return (session["date"], session["sport"], session["title"])
+
+
+def _already_saved(load):
+    """`saved(session)`: the sessions among `load()` that the given one is a copy of -- same
+    day, sport and title. Read only if asked."""
+    @cache
+    def index():
+        found = defaultdict(list)
+        for session in filter(None, map(_parsed, load())):
+            found[_identity(session)].append(session)
+        return found
+
+    return lambda session: index().get(_identity(session), [])
+
+
+def saved_sessions(user_id):
+    return _already_saved(lambda: plan_store.list_sessions(user_id))
+
+
+def held_by(row):
+    """For a change to one stored session: it is compared with what that session holds."""
+    return lambda _: [s for s in [_parsed(row)] if s]
+
+
+def _any_stored(session):
+    """For what was read from the calendar itself."""
+    return [session]
+
+
+def reads_back(saved):
+    """For the parser: whether a session it would refuse is one the user has saved."""
+    def check(session):
+        raw = plan_generator.session_to_dict(session)
+        if not saved({**raw, "title": raw["title"].strip()}):
+            return False
+        try:
+            validate_sessions([raw], saved=saved)
+        except PlanningError:
+            return False
+        return True
+
+    return check
+
+
+def _phases(steps):
+    """Count stored phases and blocks, keeping the containing block's identity for zero phases."""
+    found = Counter()
+    for item, block in _steps_with_block_context(steps or []):
+        found[_key([None, item])] += 1
+        if block is not None:
+            found.update(_key([_phase_location(child, block), child]) for child in item["steps"])
+    return found
+
+
+def _refuse_new(session, saved, problems):
+    """Raise the first problem that is not a value the user already has saved, identical."""
+    same_sport = [ref for ref in saved if ref["sport"] == session["sport"]]
+    held = {"steps": Counter(), "variant_steps": Counter()}
+    for ref in same_sport:
+        main = _phases(ref["steps"])
+        held["steps"] |= main
+        # A short version may repeat phases of the whole session.
+        held["variant_steps"] |= main | _phases((ref["short_variant"] or {}).get("steps"))
+    used = {"steps": Counter(), "variant_steps": Counter()}
+    for message, where, value in problems:
+        if where in used:
+            key = _key(value)
+            used[where][key] += 1
+            known = used[where][key] <= held[where][key]
+        elif where == "title":
+            known = any(ref["title"] == value for ref in saved)
+        elif where == "variant_title":
+            known = any((ref["short_variant"] or {}).get("title", "").strip() == value for ref in saved)
+        elif where == "expanded":
+            known = any(_key(value) in (_key(ref["steps"]), _key((ref["short_variant"] or {}).get("steps")))
+                        for ref in same_sport)
+        else:
+            known = any(ref[where] == value for ref in (same_sport if where == "pool_length_m" else saved))
+        if not known:
+            raise PlanningError(message)
+
+
+def validate_sessions(sessions, *, saved=None):
+    """Return canonical proposals, with the same invariants for every input channel.
+
+    `saved(session)` gives the user's stored sessions it is a copy of. A value over a write
+    limit passes only if one of them holds it identically, as many times and in the same
+    place (outside blocks or in a block of as many repetitions, with the original block
+    required for a zero phase). The structural checks apply to every session."""
     if not isinstance(sessions, list):
         raise PlanningError("Le sedute devono essere una lista")
     if len(sessions) > MAX_SESSIONS:
-        raise PlanningError(f"Sono ammesse al massimo {MAX_SESSIONS} sedute", 413)
-    out = []
-    for i, raw in enumerate(sessions, 1):
-        label = f"Seduta {i}"
-        try:
-            fields = {k: v for k, v in raw.items() if k not in ("id", "plan_id", "locked", "acknowledge_insufficient_data")}
-            validate_session_shape(fields)
-            parsed = TrainingSessionIn.model_validate(fields).model_dump(
-                mode="python", exclude={"id", "plan_id", "locked", "acknowledge_insufficient_data"}
-            )
-        except AttributeError as exc:
-            raise PlanningError(f"{label}: controlla i campi") from exc
-        except PlanningError as exc:
-            raise PlanningError(f"{label}: {exc}") from exc
-        except ValidationError as exc:
-            fields = [".".join(map(str, error["loc"])) for error in exc.errors()]
-            raise PlanningError(f"{label}: controlla i campi", details=fields) from exc
-        if not date(1900, 1, 1) <= parsed["date"] <= date(9998, 12, 31):
-            raise PlanningError(f"{label}: data non valida")
-        parsed["date"] = parsed["date"].isoformat()
-        sport = parsed["sport"]
-        parsed["title"] = parsed["title"].strip()
-        if sport not in SUPPORTED_SPORTS or not 1 <= len(parsed["title"]) <= 200:
-            raise PlanningError(f"{label}: sport o titolo non valido")
-        if parsed["priority"] not in ("key", "flexible"):
-            raise PlanningError(f"{label}: priorità non valida")
-        minimum = parsed["min_duration_minutes"]
-        if minimum is not None and not _positive(minimum, 1440):
-            raise PlanningError(f"{label}: durata minima non valida")
-        pool = parsed["pool_length_m"]
-        if pool is not None and (sport != "swimming" or not math.isfinite(pool) or not 10 <= pool <= 100):
-            raise PlanningError(f"{label}: lunghezza della piscina non valida")
-        variant = parsed["short_variant"]
-        if parsed["is_short_active"] and variant is None:
-            raise PlanningError(f"{label}: versione breve mancante")
-        _check_steps(parsed["steps"], sport, label)
-        if variant is not None:
-            variant["title"] = variant["title"].strip()
-            if not 1 <= len(variant["title"]) <= 200:
-                raise PlanningError(f"{label}: titolo della versione breve non valido")
-            _check_steps(variant["steps"], sport, f"{label}, versione breve")
-        out.append(parsed)
-    return out
+        raise PlanningError(f"Sono ammesse al massimo {MAX_SESSIONS} sedute")
+    return [_canonical_session(raw, f"Seduta {i}", saved) for i, raw in enumerate(sessions, 1)]
+
+
+def _canonical_session(raw, label, saved):
+    from .api.schemas import TrainingSessionIn
+    from pydantic import ValidationError
+
+    try:
+        fields = {k: v for k, v in raw.items() if k not in ("id", "plan_id", "locked", "acknowledge_insufficient_data")}
+        validate_session_shape(fields)
+        parsed = TrainingSessionIn.model_validate(fields).model_dump(
+            mode="python", exclude={"id", "plan_id", "locked", "acknowledge_insufficient_data"}
+        )
+    except AttributeError as exc:
+        raise PlanningError(f"{label}: controlla i campi") from exc
+    except PlanningError as exc:
+        raise PlanningError(f"{label}: {exc}") from exc
+    except ValidationError as exc:
+        fields = [".".join(map(str, error["loc"])) for error in exc.errors()]
+        raise PlanningError(f"{label}: controlla i campi", details=fields) from exc
+    if not date(1900, 1, 1) <= parsed["date"] <= date(9998, 12, 31):
+        raise PlanningError(f"{label}: data non valida")
+    parsed["date"] = parsed["date"].isoformat()
+    sport = parsed["sport"]
+    parsed["title"] = parsed["title"].strip()
+    if sport not in SUPPORTED_SPORTS:
+        raise PlanningError(f"{label}: sport o titolo non valido")
+    if parsed["priority"] not in ("key", "flexible"):
+        raise PlanningError(f"{label}: priorità non valida")
+    variant = parsed["short_variant"]
+    if parsed["is_short_active"] and variant is None:
+        raise PlanningError(f"{label}: versione breve mancante")
+
+    problems = []
+    if not 1 <= len(parsed["title"]) <= 200:
+        problems.append((f"{label}: sport o titolo non valido", "title", parsed["title"]))
+    minimum = parsed["min_duration_minutes"]
+    if minimum is not None and not _positive(minimum, 1440):
+        problems.append((f"{label}: durata minima non valida", "min_duration_minutes", minimum))
+    pool = parsed["pool_length_m"]
+    if pool is not None and (sport != "swimming" or not math.isfinite(pool) or not 10 <= pool <= 100):
+        problems.append((f"{label}: lunghezza della piscina non valida", "pool_length_m", pool))
+    phase_lists = [(parsed["steps"], label, "steps")]
+    if variant is not None:
+        variant["title"] = variant["title"].strip()
+        if not 1 <= len(variant["title"]) <= 200:
+            problems.append((f"{label}: titolo della versione breve non valido", "variant_title", variant["title"]))
+        phase_lists.append((variant["steps"], f"{label}, versione breve", "variant_steps"))
+    for steps, name, where in phase_lists:
+        if _check_steps(steps, sport, name, where, problems) > 2000:
+            problems.append((f"{name}: troppe fasi dopo l'espansione delle ripetizioni", "expanded", steps))
+    if problems:
+        _refuse_new(parsed, saved(parsed) if saved else [], problems)
+    return parsed
 
 
 AI_SPORTS = {"running", "calisthenics", "strength_training", "cycling", "swimming"}
@@ -501,13 +671,13 @@ def _draft_data(payload):
     return {**payload, "name": name.strip(), "kind": kind, "mode": mode, "inputs": inputs}
 
 
-def _draft_content(data, *, parse_yaml):
+def _draft_content(data, *, parse_yaml, saved):
     text = data.get("original_yaml")
     try:
         if parse_yaml and text is not None:
             if not isinstance(text, str) or data["source"] != "import":
                 raise PlanningError("Testo YAML non valido")
-            parsed = parse_plan_text(text)
+            parsed = parse_plan_text(text, reads_back(saved))
             data["sessions"] = [plan_generator.session_to_dict(s) for s in parsed.sessions]
             data["parsed_goal"] = (
                 {**asdict(parsed.goal), "race_date": parsed.goal.race_date.isoformat(), "type": "race"}
@@ -515,7 +685,7 @@ def _draft_content(data, *, parse_yaml):
             )
             if not data["sessions"]:
                 raise PlanningError("Il file deve contenere almeno una seduta")
-        data["sessions"] = validate_sessions(data.get("sessions") or [])
+        data["sessions"] = validate_sessions(data.get("sessions") or [], saved=saved)
         _check_draft_sessions(data, data["sessions"])
     except UnicodeError as exc:
         raise PlanningError("Il file deve essere codificato in UTF-8") from exc
@@ -595,7 +765,7 @@ def create_draft(user_id, payload, *, channel=None):
             raise PlanningError("Identificativo o contenuto della richiesta non valido") from exc
     else:
         fingerprint = None
-    _draft_content(data, parse_yaml=has_yaml)
+    _draft_content(data, parse_yaml=has_yaml, saved=saved_sessions(user_id))
     with db.connect() as conn, conn.transaction(), conn.cursor(row_factory=dict_row) as cur:
         _lock(cur)
         if request_id:
@@ -656,7 +826,7 @@ def patch_draft(user_id, draft_id, expected_revision, changes):
         updated.update(sessions=changes.get("sessions", []), skeleton=None, generation_result=None)
     parse_yaml = "original_yaml" in changes or (draft.get("error") and not updated["sessions"]
                                                 and "sessions" not in changes)
-    _draft_content(updated, parse_yaml=bool(parse_yaml))
+    _draft_content(updated, parse_yaml=bool(parse_yaml), saved=saved_sessions(user_id))
     updated["status"] = "failed" if updated["error"] else "draft"
     with db.connect() as conn, conn.transaction(), conn.cursor(row_factory=dict_row) as cur:
         _lock(cur)
@@ -835,7 +1005,7 @@ def _known_minutes(session):
 
 def _session_identity(session):
     try:
-        session = validate_sessions([session])[0]
+        session = validate_sessions([session], saved=_any_stored)[0]
     except PlanningError:
         # Legacy rows can contain fields that are no longer writable.
         pass
@@ -864,10 +1034,11 @@ def _confirmations(missing, load, removed):
     return items
 
 
-def review(draft,context):
+def review(draft,context,*,saved=None):
     """Pure review shared by import, AI, editing, and the transaction's final gate."""
     conflicts, warnings, missing, notes, load = [], [], [], [], []
-    proposed = validate_sessions(draft["sessions"])
+    saved = saved or _already_saved(lambda: context["sessions"])
+    proposed = validate_sessions(draft["sessions"], saved=saved)
     _check_draft_sessions(draft, proposed)
     today = _today()
     target = draft.get("target_plan_id")
@@ -1200,7 +1371,7 @@ def create_session(user_id, payload):
                 if saved is not None and bytes(saved) == fingerprint:
                     return existing
                 if (saved is None and existing["origin"] == "manual" and target in (None, existing["plan_id"])
-                        and validate_sessions([existing])[0] == session):
+                        and validate_sessions([existing], saved=_any_stored)[0] == session):
                     return existing
                 raise PlanningError("Identificativo seduta già utilizzato", 409)
         proposal_context = context
@@ -1262,7 +1433,7 @@ def update_session(user_id, session_id, changes, *, notify=True, require_active=
             changes = {"short_variant": None, **changes}
         if "short_variant" in changes and changes["short_variant"] is None:
             changes = {"is_short_active": False, **changes}
-        normalized = validate_sessions([{**current, **changes}])[0]
+        normalized = validate_sessions([{**current, **changes}], saved=held_by(current))[0]
         content = {field: normalized[field] for field in changes if field in normalized}
         if normalized["date"] != current["date"] and session_id in _completed_ids(cur, user_id):
             raise PlanningError(DONE_DOES_NOT_MOVE, 409)
@@ -1272,7 +1443,8 @@ def update_session(user_id, session_id, changes, *, notify=True, require_active=
 
             def issues(plan_id, session):
                 active_ids = context["active_ids"] if plan_id in context["active_ids"] else [plan_id]
-                checked = review({"mode": "new", "sessions": [session]}, {**context, "active_ids": active_ids})
+                checked = review({"mode": "new", "sessions": [session]}, {**context, "active_ids": active_ids},
+                                 saved=_any_stored)  # stored, or already validated above
                 return {(issue["code"], issue.get("date")): issue["message"] for issue in checked["conflicts"]}
 
             previous = issues(current["plan_id"], current)
@@ -1913,7 +2085,7 @@ def _activation_review(user_id,plan_id,context):
     sessions=[s for s in context["sessions"] if s["plan_id"]==plan_id and s["date"]>=date.today().isoformat()]
     other={**context,"sessions":[s for s in context["sessions"] if s["plan_id"]!=plan_id]}
     draft={"mode":"new","goal_id":None,"sessions":sessions}
-    validation=review(draft,other)
+    validation=review(draft,other,saved=_any_stored)  # its own rows, nothing new
     if not sessions and any(s["plan_id"]==plan_id for s in context["sessions"]):
         # Only past sessions: there is nothing to add to the calendar, but it is a program.
         validation["conflicts"]=[c for c in validation["conflicts"] if c["code"]!="empty_program"]

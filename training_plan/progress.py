@@ -8,6 +8,10 @@ serves one thing, consistency, and follows three rules:
   applies to the whole history, and nothing can drift out of sync.
 - **Never volume.** Points come from showing up, respecting rest and listening to the
   body. Running more than planned earns nothing, and far more loses points.
+- **A week whose plan was done is part of the streak**, however few its sessions: it is
+  the week the app celebrates. Salva-serie tokens are still earned by active weeks only.
+- **The plan comes from active programs.** This applies to every week. Recorded
+  activities still count when their programs are paused.
 - **Resting when hurt never breaks a streak.** A week with pain reported is protected
   without spending a token.
 
@@ -78,6 +82,12 @@ class WeekState:
     token_spent: bool
     streak: int
     tokens: int
+    complete: bool = False  # every planned session of the week ticked off
+
+    @property
+    def counts(self) -> bool:
+        """Whether this week is one of the weeks of the streak."""
+        return self.active or self.complete
 
 
 @dataclass
@@ -126,6 +136,10 @@ class _Inputs:
     def _days(self, monday: date_type) -> list[date_type]:
         return [monday + timedelta(days=k) for k in range(7)]
 
+    def plan_done(self, monday: date_type) -> bool:
+        planned = [d for d in self._days(monday) if d in self.planned]
+        return bool(planned) and all(d in self.done_days for d in planned)
+
     def pain_in_week(self, monday: date_type) -> bool:
         return any(c.body == "dolore" for d, c in self.checkins.items() if monday <= d <= monday + timedelta(days=6))
 
@@ -161,6 +175,7 @@ def walk_weeks(inputs: _Inputs, until: date_type | None = None) -> list[WeekStat
         monday = this_week - timedelta(weeks=k)
         sessions = inputs.sessions(monday)
         active = sessions >= ACTIVE_WEEK_SESSIONS
+        complete = inputs.plan_done(monday)
         in_progress = monday + timedelta(days=6) >= inputs.today
         protected = token_spent = False
         if active:
@@ -168,8 +183,10 @@ def walk_weeks(inputs: _Inputs, until: date_type | None = None) -> list[WeekStat
             run += 1
             if run % TOKEN_EVERY == 0:
                 tokens = min(MAX_TOKENS, tokens + 1)
+        elif complete:
+            streak += 1
         elif in_progress:
-            pass  # a week still running only counts once it is active
+            pass  # a week still running only counts once it is active or complete
         elif inputs.pain_in_week(monday):
             protected = True
         elif tokens > 0 and streak > 0:
@@ -179,7 +196,7 @@ def walk_weeks(inputs: _Inputs, until: date_type | None = None) -> list[WeekStat
             streak = run = 0
         if not active and not in_progress:
             run = 0  # tokens come from consecutive active weeks only
-        out.append(WeekState(monday, sessions, active, protected, token_spent, streak, tokens))
+        out.append(WeekState(monday, sessions, active, protected, token_spent, streak, tokens, complete))
     return out
 
 
@@ -192,6 +209,24 @@ def streak_at(weeks: Sequence[WeekState], monday: date_type) -> int:
 
 def _planned_minutes(sessions: list) -> float:
     return sum(sum(plan_rules.easy_and_hard_minutes(s)) for s in sessions if s.sport == plan_rules.RUNNING)
+
+
+def _smart_choice(inputs: _Inputs, day: date_type, sessions: list) -> PointLine | None:
+    """A hard day eased after pain or tiredness was reported."""
+    hard = [s for s in sessions if plan_rules.session_kind(s) in plan_rules.HARD_KINDS]
+    if not hard:
+        return None
+    report = next(
+        (inputs.checkins[d] for d in (day, day - timedelta(days=1)) if d in inputs.checkins and inputs.checkins[d].body in ("dolore", "stanco")),
+        None,
+    )
+    if report is None:
+        return None
+    done = inputs.trained[day].run_minutes if day in inputs.trained else 0.0
+    if done > _planned_minutes(hard) * SMART_CHOICE_SHARE:
+        return None
+    said = report.pain_phrase().lower() if report.body == "dolore" else "stanchezza"
+    return PointLine(day, POINTS_SMART_CHOICE, f"{_fmt(day)}: hai ascoltato il corpo ({said} segnalato), seduta dura alleggerita")
 
 
 def week_points(inputs: _Inputs, monday: date_type, weeks: Sequence[WeekState]) -> list[PointLine]:
@@ -227,23 +262,8 @@ def week_points(inputs: _Inputs, monday: date_type, weeks: Sequence[WeekState]) 
             lines.append(PointLine(day, POINTS_CHECKIN, f"{_fmt(day)}: check-in fatto"))
 
     for day in planned_days:
-        if day >= today:
-            continue
-        hard = [s for s in inputs.planned[day] if plan_rules.session_kind(s) in plan_rules.HARD_KINDS]
-        if not hard:
-            continue
-        report = next(
-            (inputs.checkins[d] for d in (day, day - timedelta(days=1)) if d in inputs.checkins and inputs.checkins[d].body in ("dolore", "stanco")),
-            None,
-        )
-        if report is None:
-            continue
-        done = inputs.trained[day].run_minutes if day in inputs.trained else 0.0
-        if done <= _planned_minutes(hard) * SMART_CHOICE_SHARE:
-            said = report.pain_phrase().lower() if report.body == "dolore" else "stanchezza"
-            lines.append(
-                PointLine(day, POINTS_SMART_CHOICE, f"{_fmt(day)}: hai ascoltato il corpo ({said} segnalato), seduta dura alleggerita")
-            )
+        if day < today and (line := _smart_choice(inputs, day, inputs.planned[day])):
+            lines.append(line)
 
     state = next((w for w in weeks if w.monday == monday), None)
     if state and state.active:
@@ -285,13 +305,11 @@ def _badges(inputs: _Inputs, weeks: Sequence[WeekState], reached_level: int) -> 
         )
     ]
 
-    complete = None
-    for w in weeks:
-        days = [w.monday + timedelta(days=k) for k in range(7)]
-        planned_days = [d for d in days if d in inputs.planned]
-        if planned_days and days[-1] < inputs.today and all(d in inputs.done_days for d in planned_days):
-            complete = days[-1]
-            break
+    complete = next(
+        (w.monday + timedelta(days=6) for w in weeks
+         if w.monday + timedelta(days=6) < inputs.today and inputs.plan_done(w.monday)),
+        None,
+    )
     out.append(Badge("settimana_completa", "Settimana completa", "Tutte le sedute del piano di una settimana fatte.", complete is not None, complete, int(complete is not None), 1))
 
     best = max((w.streak for w in weeks), default=0)
@@ -299,7 +317,7 @@ def _badges(inputs: _Inputs, weeks: Sequence[WeekState], reached_level: int) -> 
         earned = next((w.monday + timedelta(days=6) for w in weeks if w.streak >= target), None)
         out.append(
             Badge(
-                f"serie_{target}", f"{target} settimane di fila", f"{target} settimane attive consecutive, con almeno {ACTIVE_WEEK_SESSIONS} allenamenti.",
+                f"serie_{target}", f"{target} settimane di fila", f"{target} settimane di fila, con almeno {ACTIVE_WEEK_SESSIONS} allenamenti o il piano completato.",
                 earned is not None, earned, min(best, target), target,
             )
         )
@@ -358,6 +376,7 @@ def build_progress(
     reached_level: int,
     done_ids: AbstractSet[str] = frozenset(),
 ) -> Progress:
+    """`planned` contains the sessions of the active programs."""
     inputs = _inputs(today, days, planned, checkins, done_ids)
     weeks = walk_weeks(inputs)
     this_monday = _monday(today)
@@ -365,7 +384,7 @@ def build_progress(
     total = sum(sum(l.points for l in week_points(inputs, w.monday, weeks)) for w in weeks)
     badges = _badges(inputs, weeks, reached_level)
     current = weeks[-1]
-    streak = current.streak if current.active else (weeks[-2].streak if len(weeks) > 1 else 0)
+    streak = current.streak if current.counts else (weeks[-2].streak if len(weeks) > 1 else 0)
     return Progress(
         streak=streak,
         tokens=current.tokens,
@@ -381,18 +400,19 @@ def build_progress(
 def summary_of_week(
     *, monday: date_type, today: date_type, days: Sequence["DayTraining"], planned: Sequence[dict], checkins: Sequence[CheckIn], reached_level: int,
     done_ids: AbstractSet[str] = frozenset(),
-) -> tuple[int, list[PointLine], list[Badge], int]:
-    """What the weekly summary shows: the streak as of that week, its points, its badges."""
+) -> tuple[int, list[PointLine], list[Badge], int, WeekState | None]:
+    """What the weekly summary shows: the streak as of that week, its points, its badges,
+    and what that week was."""
     inputs = _inputs(today, days, planned, checkins, done_ids)
     weeks = walk_weeks(inputs)
     state = next((w for w in weeks if w.monday == monday), None)
     if state is None:
         streak = 0
-    elif state.active or monday + timedelta(days=6) < today:
+    elif state.counts or monday + timedelta(days=6) < today:
         streak = state.streak
     else:
         previous = next((w for w in weeks if w.monday == monday - timedelta(weeks=1)), None)
         streak = previous.streak if previous else 0
     lines = week_points(inputs, monday, weeks)
     earned = [b for b in _badges(inputs, weeks, reached_level) if b.earned_on and monday <= b.earned_on <= monday + timedelta(days=6)]
-    return streak, lines, earned, sum(l.points for l in lines)
+    return streak, lines, earned, sum(l.points for l in lines), state

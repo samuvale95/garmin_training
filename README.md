@@ -2,6 +2,8 @@
 
 Passo organizza gli allenamenti in una PWA Next.js con API FastAPI e PostgreSQL. Il calendario legge le sedute dal database. Garmin riceve le sedute dei programmi attivi attraverso la sincronizzazione, se collegato. Strava importa le attività per confrontarle con il piano.
 
+Riepiloghi, progressi, nutrizione e obiettivi contano le sedute dei programmi attivi. Le attività registrate restano nello storico. Il filtro vale anche per le settimane chiuse nei riepiloghi e nei progressi, quindi mettere in pausa un programma può cambiare serie e badge passati.
+
 ## Aggiungere allenamenti
 
 I percorsi web qui descritti sono quelli dell'integrazione database-first in corso di verifica.
@@ -25,7 +27,7 @@ sessions:
         target_pace: "6:30-6:00"
 ```
 
-Usa minuti per `time`, chilometri per `distance` e minuti al chilometro per `target_pace`. Vedi [examples/sample_plan.yaml](examples/sample_plan.yaml). La CLI può verificare il file localmente.
+Usa minuti per `time`, chilometri per `distance` e minuti al chilometro per `target_pace`. Vedi [examples/sample_plan.yaml](examples/sample_plan.yaml). La CLI verifica localmente la forma del file; i limiti li controlla Passo alla creazione della bozza.
 
 ```bash
 PYTHON_DOTENV_DISABLED=1 garmin-training-import sync --file examples/sample_plan.yaml --dry-run

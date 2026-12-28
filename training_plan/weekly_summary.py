@@ -10,9 +10,9 @@ Two choices worth knowing:
 - **A plan is done by its sessions.** Which ones were is the shared rule's answer
   (`programs.completed_session_ids`): other activities are listed and counted, but never
   make a week complete. A moved session is matched on the day it was moved to.
-- **The streak is `progress`'s**: on the history, not the plan (a user with no plan
-  builds the habit too), protected by salva-serie tokens and by reported pain, and the
-  week in progress only joins it once it is active.
+- **The streak is `progress`'s**: on the history (a user with no plan builds the habit
+  too) and on weeks whose plan was done, protected by salva-serie tokens and by reported
+  pain; the week in progress only joins it once it is active or complete.
 """
 
 from __future__ import annotations
@@ -29,6 +29,7 @@ from .plan_skeleton import SkeletonWeek
 
 if TYPE_CHECKING:
     from .levels import DayTraining
+    from .progress import WeekState
 
 MAX_HIGHLIGHTS = 4
 # How far back the streak is counted.
@@ -126,7 +127,7 @@ def build_summary(
     """`all_checkins` spans the streak's weeks (pain protects a week), `checkins` this one."""
     from . import progress
 
-    streak_weeks, lines, badges, points = progress.summary_of_week(
+    streak_weeks, lines, badges, points, week = progress.summary_of_week(
         monday=monday,
         today=today,
         days=days,
@@ -178,7 +179,7 @@ def build_summary(
         else None,
     )
     summary.headline = _headline(summary)
-    summary.highlights = _highlights(summary)
+    summary.highlights = _highlights(summary, week)
     return summary
 
 
@@ -197,7 +198,7 @@ def _headline(s: WeekSummary) -> str:
     return f"{done}."
 
 
-def _highlights(s: WeekSummary) -> list[str]:
+def _highlights(s: WeekSummary, week: "WeekState | None") -> list[str]:
     """Health first, then the habit, then the plan, then how it felt."""
     from .checkin import AREA_PHRASES
 
@@ -205,10 +206,20 @@ def _highlights(s: WeekSummary) -> list[str]:
     for pain in s.pain_days:
         area = AREA_PHRASES.get(pain.area or "altro", "")
         out.append(" ".join(f"Dolore {area} {_day(pain.date)}: se torna, la seduta dura dopo va alleggerita.".split()))
-    if s.streak_weeks >= 2:
-        out.append(f"{s.streak_weeks}ª settimana di fila con almeno {ACTIVE_WEEK_SESSIONS} allenamenti.")
-    elif s.streak_weeks == 1:
+    # What is said is about the week shown: a streak carried over from the weeks before
+    # does not make this one active.
+    weeks = f"{s.streak_weeks} {'settimana' if s.streak_weeks == 1 else 'settimane'}"
+    if week is None or not week.counts:
+        if s.streak_weeks and s.complete:
+            out.append(f"Serie ferma a {weeks}.")
+        elif s.streak_weeks:
+            out.append(f"Serie a {weeks}: questa si aggiunge con {ACTIVE_WEEK_SESSIONS} allenamenti o il piano completato.")
+    elif s.streak_weeks >= 2:
+        out.append(f"{s.streak_weeks}ª settimana di fila.")
+    elif week.active:
         out.append(f"Settimana attiva: almeno {ACTIVE_WEEK_SESSIONS} allenamenti. La serie comincia qui.")
+    else:
+        out.append("Piano della settimana completato. La serie comincia qui.")
     if s.planned_sessions and s.complete:
         missed = s.planned_days - (s.planned_days_trained or 0)
         if s.planned_sessions_done == s.planned_sessions:
@@ -240,7 +251,7 @@ def facts(s: WeekSummary) -> dict:
         "sedute_pianificate_fatte": s.planned_sessions_done,
         "allenamenti_fatti": s.done_sessions,
         "minuti_di_corsa": s.done_minutes,
-        "settimane_attive_di_fila": s.streak_weeks,
+        "settimane_di_fila": s.streak_weeks,
         "sensazioni": s.efforts,
         "giorni_con_dolore": [{"giorno": _day(p.date), "zona": p.area} for p in s.pain_days],
         "punti": s.highlights,

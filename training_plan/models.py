@@ -14,6 +14,9 @@ MAX_STEP_REPS = 500
 # the API rather than clamped, so it is validated on the way in instead.
 MIN_REPETITIONS = 2
 MAX_REPETITIONS = 99
+# What a stored or re-imported session may hold: earlier releases had no limit on writing.
+# New sessions stop at MAX_REPETITIONS; this is only the ceiling against abusive files.
+MAX_SAVED_REPETITIONS = 999
 
 # Garmin Connect sportType payload fragments, keyed by our file-format sport value.
 SPORT_TYPE_PAYLOAD = {

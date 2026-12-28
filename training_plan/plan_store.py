@@ -33,7 +33,7 @@ from psycopg.rows import dict_row
 from psycopg.types.json import Jsonb
 
 from . import admins, db, stored_session
-from .models import sport_from_garmin_key
+from .models import DEFAULT_PACE_TOLERANCE_SECONDS, MAX_REPETITIONS, sport_from_garmin_key
 
 logger = logging.getLogger(__name__)
 
@@ -532,9 +532,22 @@ def delete_plan_sessions(user_id: str, plan_id: str) -> None:
         cur.execute("DELETE FROM plan_session WHERE user_id = %s AND plan_id = %s", [user_id, plan_id])
 
 
+def _halved_reps(block: dict, sport: str) -> int:
+    """Half the repetitions, within today's limits. A block holding a value that stands only
+    because it is saved keeps them: in a block of another size it would be new."""
+    from .programs import within_limits
+
+    reps = int(block["reps"])
+    if not all(within_limits(step, sport) for step in block.get("steps") or []):
+        return reps
+    return min(MAX_REPETITIONS, max(2, round(reps / 2)))
+
+
 def generate_fallback_short_variant(row: dict) -> dict:
     sport = (row.get("sport") or "running").lower()
-    title = row.get("title") or "Allenamento"
+    # Saved titles, repetitions and paces can be over today's limits: what is made up
+    # here has to be within them.
+    title = (row.get("title") or "Allenamento")[:180]
     raw_steps = row.get("steps") or []
 
     # Check for repeat blocks in raw steps
@@ -543,13 +556,11 @@ def generate_fallback_short_variant(row: dict) -> dict:
         short_steps = []
         for s in raw_steps:
             if isinstance(s, dict) and s.get("reps"):
-                reps = int(s["reps"])
-                short_reps = max(2, round(reps / 2))
-                short_steps.append({**s, "reps": short_reps})
+                short_steps.append({**s, "reps": _halved_reps(s, sport)})
             elif isinstance(s, dict) and s.get("type") in ("warmup", "cooldown"):
                 val = s.get("duration_value")
                 if isinstance(val, (int, float)) and s.get("duration_type") == "time":
-                    short_steps.append({**s, "duration_value": max(5, round(val * 0.7))})
+                    short_steps.append({**s, "duration_value": min(1440, max(5, round(val * 0.7)))})
                 else:
                     short_steps.append(s)
             else:
@@ -574,6 +585,12 @@ def generate_fallback_short_variant(row: dict) -> dict:
 
         short_min = 25 if dur <= 40 else 30
         short_step = {"type": "interval", "duration_type": "time", "duration_value": short_min}
+        if isinstance(target_pace, dict):  # the stored shape
+            slow, fast = target_pace["slower_sec_per_km"], target_pace["faster_sec_per_km"]
+            if slow == fast:  # widened as a single pace is on the way in
+                slow, fast = slow + DEFAULT_PACE_TOLERANCE_SECONDS, fast - DEFAULT_PACE_TOLERANCE_SECONDS
+            target_pace = ({"slower_sec_per_km": slow, "faster_sec_per_km": fast}
+                           if 0 < fast < slow <= 3600 else None)
         if target_pace:
             short_step["target_pace"] = target_pace
         return {
@@ -587,7 +604,7 @@ def generate_fallback_short_variant(row: dict) -> dict:
         if raw_steps:
             for s in raw_steps[:4]:
                 if isinstance(s, dict) and s.get("reps"):
-                    short_steps.append({**s, "reps": max(2, round(int(s["reps"]) / 2))})
+                    short_steps.append({**s, "reps": _halved_reps(s, sport)})
                 else:
                     short_steps.append(s)
         if not short_steps:
@@ -623,8 +640,9 @@ def toggle_short_variant(user_id: str, session_id: str) -> dict:
         changes = {"is_short_active": not row["is_short_active"]}
         if not row["short_variant"]:
             changes["short_variant"] = generate_fallback_short_variant(row)
-        from .programs import validate_sessions
-        validate_sessions([{**row, **changes}])
+        from .programs import held_by, validate_sessions
+        # What the session already holds, also where the generated version copies it, stays.
+        validate_sessions([{**row, **changes}], saved=held_by(row))
         return _update_session(cur, user_id, session_id, changes, by_user=True)
 
 

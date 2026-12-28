@@ -150,8 +150,9 @@ def test_declared_data_are_validated_editable_exported_and_deleted(store, client
     assert saved.json()["athlete"]["weekly_minutes"] == 150
     athlete_data = client.get("/profile/athlete").json()["athlete"]
     assert {key: athlete_data[key] for key in body} == body
-    # An older screen that does not know the new fields does not wipe them.
-    again = client.put("/profile/athlete", json={"runs_per_week": 4, "injuries": []}).json()["athlete"]
+    # A screen that does not send the new fields does not wipe them.
+    again = client.put("/profile/athlete", json={"runs_per_week": 4, "injuries": [],
+                                                 "expected_updated_at": athlete_data["updated_at"]}).json()["athlete"]
     assert again["weekly_minutes"] == 150 and again["recent_seconds"] == 3000 and again["runs_per_week"] == 4
     for wrong in ({"weekly_minutes": 5000}, {"recent_distance_km": 10},
                   {"recent_distance_km": 10, "recent_seconds": 3000, "recent_date": "2099-01-01"},
@@ -180,7 +181,9 @@ def test_declared_data_are_validated_editable_exported_and_deleted(store, client
     assert data["planning_constraints"][0]["data"]["long_run_day"] == 5
 
     clear = {key: None for key in ("weekly_minutes", "recent_distance_km", "recent_seconds", "recent_date")}
-    assert client.put("/profile/athlete", json=clear).status_code == 200
+    assert client.put("/profile/athlete", json=clear).status_code == 409  # no version: nothing is erased
+    version = client.get("/profile/athlete").json()["athlete"]["updated_at"]
+    assert client.put("/profile/athlete", json={**clear, "expected_updated_at": version}).status_code == 200
     athlete_data = client.get("/profile/athlete").json()["athlete"]
     assert {key: athlete_data[key] for key in clear} == clear
 

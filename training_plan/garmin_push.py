@@ -40,7 +40,15 @@ from .garmin_sync import (
     verification_error,
     workout_fingerprint,
 )
-from .models import TrainingSession, sport_from_garmin_key, sport_payload
+from .models import (
+    MAX_REPETITIONS,
+    MIN_REPETITIONS,
+    RepeatBlock,
+    TrainingSession,
+    flatten_steps,
+    sport_from_garmin_key,
+    sport_payload,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -1286,6 +1294,23 @@ def align(user_id: str, sync: GarminSync, session_ids: set[str]) -> set[str]:
     return pending
 
 
+def _unconfirmed(session: TrainingSession | None) -> str:
+    """A write Garmin did not confirm. A saved session can hold values that new ones may not
+    and Garmin may refuse: retrying would not help, so they are named."""
+    if session is not None:
+        cause = None
+        if any(step.duration_value == 0 for step in flatten_steps(session.steps)):
+            cause = "una fase di durata zero"
+        elif any(isinstance(item, RepeatBlock) and item.reps < MIN_REPETITIONS for item in session.steps):
+            cause = "un blocco da una sola ripetizione"
+        elif any(isinstance(item, RepeatBlock) and item.reps > MAX_REPETITIONS for item in session.steps):
+            cause = f"un blocco con più di {MAX_REPETITIONS} ripetizioni"
+        if cause:
+            return (f"Garmin non ha confermato «{session.title}»: la seduta ha {cause}, "
+                    "che Garmin può rifiutare. Correggi le fasi oppure riprova.")
+    return "Operazione Garmin non confermata. Puoi riprovare."
+
+
 def reconcile(user_id: str, sync: GarminSync, *, today: date_type | None = None,
               cancelled=None, progress=None, only: set[str] | None = None) -> ReconcileReport:
     """Reconcile a DB snapshot under the caller's PostgreSQL user lock."""
@@ -1384,7 +1409,7 @@ def reconcile(user_id: str, sync: GarminSync, *, today: date_type | None = None,
                 if saved:
                     saved("Ricollega Garmin nelle impostazioni")
                 raise
-            error = str(exc) if isinstance(exc, SyncConflict) else "Operazione Garmin non confermata. Puoi riprovare."
+            error = str(exc) if isinstance(exc, SyncConflict) else _unconfirmed(session)
             logger.warning("Garmin reconcile failed for a session", exc_info=True)
             _fail(user_id, sid, error, link.get("attempts") or 0)
             report.failed += 1

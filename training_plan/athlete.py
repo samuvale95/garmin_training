@@ -109,21 +109,57 @@ def get_data(user_id: str) -> dict[str, Any] | None:
     return _data_out(row) if row else None
 
 
-def save_data(user_id: str, data: dict[str, Any]) -> dict[str, Any]:
+class ProfileChanged(Exception):
+    """The profile is no longer the one the caller read before writing."""
+
+
+_UNCHECKED: Any = object()
+
+
+def save_data(user_id: str, data: dict[str, Any], *, expected_updated_at: Any = _UNCHECKED) -> dict[str, Any]:
     """Full replace (PUT semantics): every field is written, absent ones as NULL -- except
     the planning ones, kept when not given. `data` has already been validated at the HTTP
-    boundary (`schemas.AthleteDataIn`)."""
+    boundary (`schemas.AthleteDataIn`).
+
+    With `expected_updated_at` (the version the caller read, None for "no profile yet") the
+    write happens only if that is still the stored one, checked and written in one
+    statement; otherwise `ProfileChanged` and nothing is touched."""
     values = [Jsonb(sorted(set(data.get(f) or []))) if f == "injuries" else data.get(f) for f in _DATA_FIELDS]
     updates = ", ".join(f"{f} = EXCLUDED.{f}" for f in _DATA_FIELDS if f not in _PLANNING_FIELDS or f in data)
+    returning = f"RETURNING {', '.join(_DATA_FIELDS)}, updated_at"
+    insert = f"""INSERT INTO athlete_data (user_id, {', '.join(_DATA_FIELDS)})
+                 VALUES (%s, {', '.join(['%s'] * len(_DATA_FIELDS))})
+                 ON CONFLICT (user_id) DO"""
+    if expected_updated_at is _UNCHECKED:
+        sql, params = f"{insert} UPDATE SET {updates}, updated_at = now() {returning}", [user_id, *values]
+    elif expected_updated_at is None:
+        sql, params = f"{insert} NOTHING {returning}", [user_id, *values]
+    else:
+        written = [(f, v) for f, v in zip(_DATA_FIELDS, values) if f not in _PLANNING_FIELDS or f in data]
+        sql = (f"UPDATE athlete_data SET {', '.join(f'{f} = %s' for f, _ in written)}, updated_at = now() "
+               f"WHERE user_id = %s AND updated_at = %s {returning}")
+        params = [*(v for _, v in written), user_id, expected_updated_at]
     with db.connect() as conn, conn.cursor(row_factory=dict_row) as cur:
-        cur.execute(
-            f"""INSERT INTO athlete_data (user_id, {', '.join(_DATA_FIELDS)})
-                VALUES (%s, {', '.join(['%s'] * len(_DATA_FIELDS))})
-                ON CONFLICT (user_id) DO UPDATE SET {updates}, updated_at = now()
-                RETURNING {', '.join(_DATA_FIELDS)}, updated_at""",
-            [user_id, *values],
-        )
-        return _data_out(cur.fetchone())
+        cur.execute(sql, params)
+        row = cur.fetchone()
+    if row is None:
+        raise ProfileChanged()
+    return _data_out(row)
+
+
+def save_unversioned(user_id: str, data: dict[str, Any]) -> dict[str, Any]:
+    """For a client that does not say what it read (a page from before the versions): it
+    cannot know whether something newer is stored, so it may only create the profile, or
+    send back what is already there. Anything else raises `ProfileChanged`."""
+    try:
+        return save_data(user_id, data, expected_updated_at=None)
+    except ProfileChanged:
+        stored = get_data(user_id)
+        if stored is not None and all(
+            stored[f] == (sorted(set(value or [])) if f == "injuries" else value) for f, value in data.items()
+        ):
+            return stored
+        raise
 
 
 def _data_out(row: dict[str, Any]) -> dict[str, Any]:

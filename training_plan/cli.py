@@ -11,7 +11,7 @@ from datetime import date, datetime
 
 from dotenv import load_dotenv
 
-from . import plan_generator, programs, service
+from . import service
 from .garmin_sync import GarminMutationError, GarminSyncError, garmin_readonly
 from .models import RepeatBlock, SessionStep, TrainingSession
 from .parser import MAX_YAML_BYTES, TrainingPlanValidationError, parse_plan_text
@@ -59,6 +59,24 @@ def _login(args: argparse.Namespace) -> int:
     return 0
 
 
+def _body(response):
+    try:
+        return response.json()
+    except ValueError:
+        return None
+
+
+def _print_refusal(summary: str, error) -> None:
+    """The server's own words: `{"message": ..., "details": [...]}`."""
+    print(summary, file=sys.stderr)
+    if not isinstance(error, dict):
+        return
+    details = error.get("details")
+    for line in [error.get("message"), *(details if isinstance(details, list) else [])]:
+        if line:
+            print(line, file=sys.stderr)
+
+
 def _sync(args: argparse.Namespace) -> int:
     path = Path(args.file)
     try:
@@ -67,8 +85,9 @@ def _sync(args: argparse.Namespace) -> int:
         if len(data) > MAX_YAML_BYTES:
             raise TrainingPlanValidationError(["File too large (maximum 2 MB)."])
         yaml_text = data.decode("utf-8")
-        parsed = parse_plan_text(yaml_text)
-        programs.validate_sessions([plan_generator.session_to_dict(session) for session in parsed.sessions])
+        # Shape only. Which limits apply depends on what the account has saved, and only
+        # the server knows that: a value it could accept is not refused here.
+        parsed = parse_plan_text(yaml_text, lambda session: True)
         if not parsed.sessions:
             raise TrainingPlanValidationError(["The file must contain at least one session."])
     except (OSError, UnicodeError):
@@ -78,12 +97,9 @@ def _sync(args: argparse.Namespace) -> int:
         for error in exc.errors:
             print(error, file=sys.stderr)
         return 1
-    except programs.PlanningError as exc:
-        print(str(exc), file=sys.stderr)
-        return 1
-
     _print_dry_run(parsed.sessions)
     if args.dry_run:
+        print("Shape check only: Passo checks the limits when the draft is created.")
         return 0
     base = os.getenv("PASSO_API_URL", "").rstrip("/")
     token = os.getenv("PASSO_ACCESS_TOKEN")
@@ -101,12 +117,15 @@ def _sync(args: argparse.Namespace) -> int:
             allow_redirects=False,
         )
         if response.status_code != 201:
-            print(f"Passo rejected the draft (HTTP {response.status_code}).", file=sys.stderr)
+            _print_refusal(f"Passo rejected the draft (HTTP {response.status_code}).", _body(response))
             return 1
         draft = response.json()
         draft_id = draft["id"]
     except (requests.RequestException, ValueError, KeyError, TypeError):
         print("Unable to create the Passo draft. Retry or import via the app or MCP.", file=sys.stderr)
+        return 1
+    if draft.get("status") == "failed":
+        _print_refusal(f"Draft {draft_id} was saved with errors and cannot be activated.", draft.get("error"))
         return 1
     print(f"Draft {draft_id}. Open /week/programs/drafts/{draft_id} in Passo to review and activate.")
     return 0
@@ -212,7 +231,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     sync_parser = subparsers.add_parser("sync", help="Validate YAML and create a draft in Passo")
     sync_parser.add_argument("--file", required=True, help="Path to the training-plan YAML file")
-    sync_parser.add_argument("--dry-run", action="store_true", help="Validate and preview the file locally")
+    sync_parser.add_argument("--dry-run", action="store_true", help="Check the shape and preview the file locally")
     sync_parser.set_defaults(func=_sync)
 
     list_parser = subparsers.add_parser("list", help="List existing Garmin Connect calendar workouts")

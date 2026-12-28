@@ -1,7 +1,9 @@
 ## ADDED Requirements
 
-### Requirement: The streak counts active weeks and is protected by tokens
-The system SHALL walk the Monday-based weeks of the last 52, oldest first. An active week (at least `levels.ACTIVE_WEEK_SESSIONS` sessions) SHALL extend the streak; every 4 consecutive active weeks SHALL earn a token, keeping at most 2. An inactive week with pain reported in a check-in SHALL be protected without spending a token; any other inactive week SHALL spend a token if one is held and otherwise reset the streak to 0. A protected week SHALL keep the streak without extending it. The week in progress SHALL count only once it is active.
+### Requirement: The streak counts active and completed weeks and is protected by tokens
+The system SHALL walk the Monday-based weeks of the last 52, oldest first. An active week (at least `levels.ACTIVE_WEEK_SESSIONS` sessions) SHALL extend the streak; every 4 consecutive active weeks SHALL earn a token, keeping at most 2. An inactive week with pain reported in a check-in SHALL be protected without spending a token; any other inactive week SHALL spend a token if one is held and otherwise reset the streak to 0. A protected week SHALL keep the streak without extending it. A week with at least one planned session and every planned session done SHALL extend the streak whatever its number of sessions, without spending a token; only active weeks SHALL count towards earning tokens. The week in progress SHALL count only once it is active or complete. Planned sessions SHALL come from currently active programs for every week, including closed weeks. All recorded activities SHALL remain in the history used for progress.
+
+Known limitation. Pausing a program can change the streak, tokens, points and badges calculated for closed weeks. Preserving those results would require a schema migration to record when the program was paused. The user still needs to decide whether to make that change.
 
 #### Scenario: Token saves a week
 - **WHEN** a user has 4 active weeks, then an inactive week, then an active one
@@ -21,7 +23,8 @@ The system SHALL compute points per completed day and week, each with a reason i
 - planned rest day without training, in a week with at least one training: +5;
 - check-in saved: +3;
 - smart choice -- a planned hard day (`qualità` or `lungo`) with pain or tiredness reported that day or the day before, on which the user rested or ran at most 70% of the planned minutes: +10;
-- active week: +20; every planned day of the week trained: +20;
+- active week: +20;
+- closed week with every planned session completed: +20;
 - week with running minutes over 130% of the planned minutes: -10.
 Without any plan in a week, each training day SHALL give +10, at most 5 days a week. No rule SHALL give points for minutes or distance.
 
@@ -34,7 +37,7 @@ Without any plan in a week, each training day SHALL give +10, at most 5 days a w
 - **THEN** Thursday gives +10 with a reason naming the pain
 
 ### Requirement: Badges are verified by the data
-The system SHALL award, with the date first earned: first session; first week with every planned day trained; 4, 12 and 26 active weeks in a row; first smart choice; 7 check-ins; level 2; level 3. An unearned badge SHALL show its progress (for example 3/4).
+The system SHALL award, with the date first earned: first session; first closed week with every planned session completed; a streak of 4, 12 and 26 weeks; first smart choice; 7 check-ins; level 2; level 3. An unearned badge SHALL show its progress (for example 3/4).
 
 #### Scenario: Four in a row
 - **WHEN** the streak reaches 4 for the first time on the week of 14 September

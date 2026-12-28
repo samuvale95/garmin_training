@@ -13,7 +13,7 @@ from urllib3.exceptions import MaxRetryError, NewConnectionError
 from training_plan import garmin_push
 from training_plan.api import jobs
 from training_plan.garmin_sync import GarminRateLimitError, GarminSync, ScheduledWorkout
-from training_plan.models import ShortVariant, Step, TrainingSession, sport_from_garmin_key
+from training_plan.models import RepeatBlock, ShortVariant, Step, TrainingSession, sport_from_garmin_key
 
 TODAY = date(2026, 11, 2)
 
@@ -774,3 +774,26 @@ def test_matching_reads_garmin_sport_keys(world):
     sync.list_scheduled_workouts = lambda *a: [replace(w, sport="fitness_equipment") for w in listed(*a)]
     plan["a"] = session
     assert run(sync).adopted == 1 and links["a"]["workout_id"] == external
+
+
+@pytest.mark.parametrize("steps,named", [
+    ([Step("interval", "time", 0)], "una fase di durata zero"),
+    ([RepeatBlock(1, [Step("interval", "time", 5)])], "un blocco da una sola ripetizione"),
+], ids=["zero duration", "one repetition"])
+def test_a_refused_out_of_limit_session_fails_alone_and_says_why(world, monkeypatch, steps, named):
+    plan, links, sync = world
+    plan["old"] = _session(3, title="Vecchia", steps=steps)
+    plan["new"] = _session(4, title="Nuova", steps=[Step("interval", "time", 30)])
+    upload = sync.client.upload_workout
+
+    def refuse(payload):
+        if payload["workoutName"] == "Vecchia":
+            raise requests.HTTPError("400 Bad Request")
+        return upload(payload)
+
+    monkeypatch.setattr(sync.client, "upload_workout", refuse)
+    report = run(sync)
+    assert (report.pushed, report.failed) == (1, 1)
+    assert sync.client.calendar() == [("2026-11-04", "Nuova")]
+    assert links["new"]["status"] == "ok" and links["old"]["status"] == "failed"
+    assert named in links["old"]["error"] and "«Vecchia»" in links["old"]["error"]

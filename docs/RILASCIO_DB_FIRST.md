@@ -289,7 +289,7 @@ illeggibili AS (
     WHEN jsonb_typeof(fase) <> 'object' THEN true
     WHEN fase ? 'reps' THEN
       interna
-      OR jsonb_typeof(fase->'reps') <> 'number' OR (fase->>'reps') !~ '^[1-9][0-9]?$'
+      OR jsonb_typeof(fase->'reps') <> 'number' OR (fase->>'reps') !~ '^[1-9][0-9]{0,2}$'
       OR coalesce(jsonb_typeof(fase->'steps'), 'null') NOT IN ('array', 'null')
     ELSE
       coalesce(fase->>'type', '') NOT IN ('warmup', 'interval', 'recovery', 'rest', 'cooldown')

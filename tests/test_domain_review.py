@@ -74,12 +74,12 @@ def mixed_programs(local_store, monkeypatch):
     return TestClient(app), monday, future
 
 
-def test_summary_counts_active_plan_and_all_recorded_activity(mixed_programs):
+def test_summary_of_a_closed_week_counts_active_plan_and_all_recorded_activity(mixed_programs):
     client, monday, _ = mixed_programs
     response = client.get("/summary/week", params={"monday": monday.isoformat()})
     assert response.status_code == 200
     summary = response.json()
-    assert summary["planned_sessions"] == 1
+    assert (summary["planned_sessions"], summary["planned_sessions_done"]) == (1, 0)
     assert summary["planned_days_trained"] == 0
     assert (summary["done_sessions"], summary["done_minutes"]) == (1, 40)
 

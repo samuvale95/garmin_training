@@ -121,7 +121,7 @@ def test_get_athlete_is_null_before_onboarding(client, monkeypatch):
 def test_put_athlete_saves_for_the_caller_only(client, monkeypatch):
     saved = {}
 
-    def save(user_id, data):
+    def save(user_id, data, **_):
         saved[user_id] = data
         return {**data, "updated_at": datetime(2026, 12, 11, 9, tzinfo=UTC)}
 

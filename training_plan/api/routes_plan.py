@@ -752,9 +752,10 @@ async def parse_plan(file: UploadFile | None = File(None), yaml_text: str | None
             yaml_text = data.decode("utf-8")
         if yaml_text is None:
             raise TrainingPlanValidationError(["Invia un file o testo YAML"])
-        parsed = await run_in_threadpool(parse_plan_text, yaml_text)
+        saved = programs.saved_sessions(user_id)  # reads the calendar only if a limit is broken
+        parsed = await run_in_threadpool(parse_plan_text, yaml_text, programs.reads_back(saved))
         await run_in_threadpool(programs.validate_sessions,
-                                [plan_generator.session_to_dict(session) for session in parsed.sessions])
+                                [plan_generator.session_to_dict(session) for session in parsed.sessions], saved=saved)
     except UnicodeError:
         return _error(422, "validation_failed", "Il file deve essere codificato in UTF-8")
     except TrainingPlanTooLarge as exc:

@@ -106,6 +106,57 @@ def test_sync_invalid_file_reports_errors_and_exits_nonzero(tmp_path, capsys):
     assert "invalid date" in err
 
 
+def _configured(monkeypatch, status, body):
+    """The server answers the CLI with `body`; returns what was posted."""
+    monkeypatch.setattr(service, "GarminSync", forbidden)
+    monkeypatch.setenv("PASSO_API_URL", "http://localhost:8000")
+    monkeypatch.setenv("PASSO_ACCESS_TOKEN", "test-token")
+    sent = []
+
+    def post(url, **kw):
+        sent.append(kw["json"])
+        return SimpleNamespace(status_code=status, json=lambda: body)
+
+    monkeypatch.setattr(cli.requests, "post", post)
+    return sent
+
+
+BEYOND_YAML = VALID_YAML.replace("repeat: 2", "repeat: 100").replace("duration_value: 10", "duration_value: 5000")
+
+
+def test_limits_that_depend_on_saved_data_are_left_to_the_server(tmp_path, capsys, monkeypatch):
+    path = _write_plan(tmp_path, BEYOND_YAML)
+    sent = _configured(monkeypatch, 201, {"id": "test-draft", "status": "draft", "error": None})
+    assert cli.main(["sync", "--file", str(path)]) == 0
+    assert sent[0]["original_yaml"] == BEYOND_YAML
+    assert "test-draft" in capsys.readouterr().out
+
+
+def test_a_draft_the_server_could_not_accept_shows_its_reasons(tmp_path, capsys, monkeypatch):
+    path = _write_plan(tmp_path, BEYOND_YAML)
+    _configured(monkeypatch, 201, {"id": "test-draft", "status": "failed", "error": {
+        "message": "Controlla il file YAML", "details": ["entry #1: 'repeat' must be between 2 and 99"]}})
+    assert cli.main(["sync", "--file", str(path)]) == 1
+    captured = capsys.readouterr()
+    assert "Controlla il file YAML" in captured.err and "between 2 and 99" in captured.err
+    assert "review and activate" not in captured.out
+
+
+@pytest.mark.parametrize("status,body,said", [
+    (422, {"message": "Seduta 1: durata minima non valida", "details": ["sessions.0"]}, ["durata minima", "sessions.0"]),
+    (413, {"message": "File troppo grande", "details": []}, ["File troppo grande"]),
+    (401, {"message": "Sessione scaduta"}, ["Sessione scaduta"]),
+    (502, None, ["HTTP 502"]),
+])
+def test_a_refusal_shows_what_the_server_said(tmp_path, capsys, monkeypatch, status, body, said):
+    path = _write_plan(tmp_path, VALID_YAML)
+    _configured(monkeypatch, status, body)
+    assert cli.main(["sync", "--file", str(path)]) == 1
+    err = capsys.readouterr().err
+    assert all(text in err for text in [f"HTTP {status}", *said]), err
+    assert "test-token" not in err
+
+
 class FakeSync(GarminSync):
     writes = []
 
