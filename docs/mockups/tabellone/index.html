@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="it" data-tema="carta">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#F4F5F3">
+  <title>Passo</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <a id="salta" href="#schermata">Vai al contenuto</a>
+
+  <div id="anteprima-barra" role="region" aria-label="Controlli del prototipo">
+    <label for="p-schermata">Prototipo</label>
+    <select id="p-schermata"></select>
+    <fieldset aria-label="Tema">
+      <label class="t"><input type="radio" name="tema-barra" value="carta" checked> Carta</label>
+      <label class="t"><input type="radio" name="tema-barra" value="grafite"> Grafite</label>
+      <label class="t"><input type="radio" name="tema-barra" value="notte"> Notte</label>
+    </fieldset>
+    <button type="button" id="p-telefono" aria-pressed="false">Telefono 390×844</button>
+  </div>
+  <iframe id="cornice" title="Anteprima su telefono"></iframe>
+
+  <div id="app">
+    <header class="testata">
+      <a class="marchio" href="#oggi">Passo</a>
+      <nav class="nav-pc" aria-label="Principale">
+        <a href="#oggi" data-voce="oggi">Oggi</a>
+        <a href="#piano" data-voce="piano">Piano</a>
+        <a href="#progressi" data-voce="progressi">Progressi</a>
+      </nav>
+      <div class="testata-dx">
+        <button type="button" class="btn-linea aggiungi-pc" data-foglio="aggiungi" aria-haspopup="dialog"><span class="piu" aria-hidden="true">+</span> Aggiungi</button>
+        <button type="button" class="profilo-btn" data-foglio="profilo" aria-haspopup="dialog">Giulia</button>
+      </div>
+      <a class="esci" href="#oggi">Esci</a>
+    </header>
+    <main id="schermata" tabindex="-1"></main>
+    <nav class="barra-tel" aria-label="Principale">
+      <a href="#oggi" data-voce="oggi">Oggi</a>
+      <a href="#piano" data-voce="piano">Piano</a>
+      <a href="#progressi" data-voce="progressi">Progressi</a>
+      <button type="button" data-foglio="aggiungi" aria-haspopup="dialog"><span class="piu" aria-hidden="true">+</span> Aggiungi</button>
+    </nav>
+  </div>
+
+  <dialog id="f-aggiungi" aria-labelledby="t-agg" tabindex="-1">
+    <div class="foglio-testa"><h2 id="t-agg">Aggiungi</h2><button type="button" class="link" data-chiudi>Chiudi</button></div>
+    <ul class="voci">
+      <li><a href="#nuovo-1"><b>Fatti preparare un piano</b><span>Obiettivo e giorni, poi controlli la proposta. Usa 1 credito.</span></a></li>
+      <li><button type="button" data-finto><b>Scrivi una seduta</b><span>Data, distanza e fasi. Si salva subito.</span></button></li>
+      <li><button type="button" data-finto><b>Segna un'attività fatta</b><span>Senza orologio: sport, durata, distanza.</span></button></li>
+      <li><button type="button" data-finto><b>Importa un file YAML</b><span>Lo rivedi prima di attivarlo.</span></button></li>
+      <li><button type="button" data-finto><b>Collega il tuo assistente (MCP)</b><span>Prepara bozze con un accesso che puoi revocare.</span></button></li>
+    </ul>
+    <p id="finto" role="status"></p>
+  </dialog>
+
+  <dialog id="f-profilo" aria-labelledby="t-pro" tabindex="-1">
+    <div class="foglio-testa"><h2 id="t-pro">Giulia</h2><button type="button" class="link" data-chiudi>Chiudi</button></div>
+    <ul class="voci">
+      <li><p class="dato"><span>Obiettivo</span><b>Mezza, 21 marzo</b></p></li>
+      <li><p class="dato"><span>Orologio</span><b>Garmin collegato</b></p></li>
+    </ul>
+    <fieldset>
+      <legend>Tema</legend>
+      <div class="scelte">
+        <label><input type="radio" name="tema" value="carta"><span>Carta</span></label>
+        <label><input type="radio" name="tema" value="grafite"><span>Grafite</span></label>
+        <label><input type="radio" name="tema" value="notte"><span>Notte</span></label>
+      </div>
+    </fieldset>
+  </dialog>
+
+  <dialog id="f-contesto" aria-labelledby="t-ctx" tabindex="-1">
+    <div class="foglio-testa"><h2 id="t-ctx"></h2><button type="button" class="link" data-chiudi>Chiudi</button></div>
+    <div id="ctx-corpo"></div>
+  </dialog>
+
+  <script src="data.js"></script>
+  <script src="anim.js"></script>
+  <script src="ui.js"></script>
+  <script src="screens.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
