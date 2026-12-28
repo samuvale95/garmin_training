@@ -42,7 +42,8 @@ export const STORAGE_KEYS: readonly StorageKey[] = [
   { key: LEGACY_PLAN_KEY, kind: "legacy" },
   { key: LEGACY_EMBEDDED_KEY, kind: "legacy" },
   { key: LEGACY_OWNER_KEY, kind: "legacy" },
-  { key: "passo-onboarding", kind: "account" },
+  { key: "passo-onboarding", kind: "account" }, // the single draft of earlier releases
+  { key: "passo-onboarding:", prefix: true, kind: "account" }, // one for each answer
   { key: "passo-adaptation-checked", kind: "account" },
   { key: "passo-events-queue", kind: "account" },
   { key: "passo-events-budget", kind: "account" },

@@ -3,6 +3,7 @@
 import { useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { Button, ChipGroup, Field, Fiato, Icon, LineArt, Row, ScreenHeader, Skeleton, Stat, StatGroup, Card } from "..";
+import { shareText } from "@/lib/completedWeek";
 import { confirm as hapticConfirm } from "@/lib/haptics";
 import type { FoodEntry } from "@/lib/types";
 import { LineChart, Ring } from "./Charts";
@@ -308,7 +309,7 @@ export function FestaScreen({ vm }: { vm: FestaVM }) {
             variant="ghost"
             onClick={() =>
               navigator
-                .share({ title: "Passo", text: `Settimana completa: ${text} ${vm.streak} settimane di fila.` })
+                .share({ title: "Passo", text: shareText(text, vm.streak) })
                 .then(() => hapticConfirm(null))
                 .catch(() => undefined)
             }

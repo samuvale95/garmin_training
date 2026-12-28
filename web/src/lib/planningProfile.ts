@@ -13,6 +13,58 @@ export interface PlanningFields {
 
 export type PlanningErrors = Partial<Record<keyof PlanningFields, string>>;
 
+/** The recent run: distance, time and day describe one run, so they are saved, replaced
+ * and compared together, never one by one. */
+export type RecentRun = Pick<PlanningFields, "recentDistance" | "recentDuration" | "recentDate">;
+
+export const RECENT_RUN = ["recentDistance", "recentDuration", "recentDate"] as const;
+
+export const isRecentRun = (field: string): field is keyof RecentRun => (RECENT_RUN as readonly string[]).includes(field);
+
+export function recentRun(fields: Partial<PlanningFields>): RecentRun {
+  return {
+    recentDistance: fields.recentDistance ?? "",
+    recentDuration: fields.recentDuration ?? "",
+    recentDate: fields.recentDate ?? "",
+  };
+}
+
+/** The same run however it was typed: "5,0" is 5 and "24:00" is "0:24:00". */
+export function sameRun(a: RecentRun, b: RecentRun): boolean {
+  const key = (run: RecentRun) => {
+    const distance = decimal(run.recentDistance);
+    return JSON.stringify([
+      Number.isNaN(distance) ? run.recentDistance.trim() : distance,
+      parseGoalTargetTime(run.recentDuration.trim()) ?? run.recentDuration.trim(),
+      run.recentDate,
+    ]);
+  };
+  return key(a) === key(b);
+}
+
+export interface RecentConflict {
+  mine: RecentRun;
+  theirs: RecentRun;
+}
+
+/** Whether to ask: the stored run is no longer the one the user was looking at when
+ * typing (`seen`), and is not what they typed either. */
+export function recentConflict(seen: RecentRun | null | undefined, athlete: DeclaredTraining | null | undefined, typed: Partial<PlanningFields>): RecentConflict | null {
+  const mine = recentRun(typed);
+  const theirs = recentRun(planningFields(athlete));
+  return sameRun(theirs, seen ?? recentRun({})) || sameRun(theirs, mine) ? null : { mine, theirs };
+}
+
+export function describeRun(run: RecentRun): string {
+  if (!run.recentDistance && !run.recentDuration && !run.recentDate) return "nessuna corsa";
+  const day = run.recentDate.split("-").reverse().join("/");
+  return [
+    run.recentDistance ? `${run.recentDistance} km` : "distanza non indicata",
+    run.recentDuration ? `in ${run.recentDuration}` : "tempo non indicato",
+    day ? `il ${day}` : "data non indicata",
+  ].join(", ");
+}
+
 export function planningFields(data: DeclaredTraining | null | undefined): PlanningFields {
   return {
     weeklyMinutes: String(data?.weekly_minutes ?? "").replace(".", ","),
@@ -90,7 +142,8 @@ export function personalDataPayload(
   const planning = parsePlanningFields(fields, today);
   if (Object.keys(errors).length || !planning.data) return { errors, planningErrors: planning.errors };
 
-  const data: AthleteDataInput = {
+  const data: AthleteDataInput & { expected_updated_at: string | null } = {
+    expected_updated_at: athlete?.updated_at ?? null,
     experience: athlete?.experience ?? null,
     runs_per_week: athlete?.runs_per_week ?? null,
     injuries: athlete?.injuries ?? [],
@@ -101,4 +154,65 @@ export function personalDataPayload(
     ...planning.data,
   };
   return { data, errors };
+}
+
+type RunTuple = [distance: string, duration: string, date: string];
+const toTuple = (run: RecentRun): RunTuple => [run.recentDistance, run.recentDuration, run.recentDate];
+const fromTuple = ([recentDistance, recentDuration, recentDate]: RunTuple): RecentRun => ({ recentDistance, recentDuration, recentDate });
+
+/** "Dati personali" as the form keeps it. The recent run is one value, so that a refetch
+ * under the form never pairs what was typed with what was saved elsewhere. */
+export interface PersonalForm {
+  birthYear: string;
+  height: string;
+  weight: string;
+  sex: AthleteSex | null;
+  weeklyMinutes: string;
+  recent: RunTuple;
+  /** The stored run when the user first typed over it. */
+  recentSeen: RunTuple | null;
+}
+
+export function personalForm(athlete: AthleteData | null): PersonalForm {
+  const field = (value: number | null | undefined) => (value == null ? "" : String(value).replace(".", ","));
+  const planning = planningFields(athlete);
+  return {
+    birthYear: field(athlete?.birth_year),
+    height: field(athlete?.height_cm),
+    weight: field(athlete?.weight_kg),
+    sex: athlete?.sex ?? null,
+    weeklyMinutes: planning.weeklyMinutes,
+    recent: toTuple(recentRun(planning)),
+    recentSeen: null,
+  };
+}
+
+export function personalFields({ birthYear, height, weight, sex, weeklyMinutes, recent }: PersonalForm): PersonalDataFields {
+  return { birthYear, height, weight, sex, weeklyMinutes, ...fromTuple(recent) };
+}
+
+export function editPersonalRun(form: PersonalForm, field: keyof RecentRun, value: string, athlete: AthleteData | null): PersonalForm {
+  return {
+    ...form,
+    recent: toTuple({ ...fromTuple(form.recent), [field]: value }),
+    recentSeen: form.recentSeen ?? toTuple(recentRun(planningFields(athlete))),
+  };
+}
+
+export function personalConflict(form: PersonalForm, athlete: AthleteData | null): RecentConflict | null {
+  return form.recentSeen && recentConflict(fromTuple(form.recentSeen), athlete, fromTuple(form.recent));
+}
+
+/** Apply a choice only to the same pair that was shown. */
+export function keepPersonalRun(form: PersonalForm, keep: "mine" | "theirs", shown: RecentConflict, athlete: AthleteData | null) {
+  const mine = fromTuple(form.recent);
+  const theirs = recentRun(planningFields(athlete));
+  if (!sameRun(mine, shown.mine) || !sameRun(theirs, shown.theirs)) {
+    return { conflict: { mine, theirs } };
+  }
+  return {
+    form: keep === "mine"
+      ? { ...form, recentSeen: toTuple(theirs) }
+      : { ...form, recent: toTuple(theirs), recentSeen: null },
+  };
 }

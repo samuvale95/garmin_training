@@ -2226,7 +2226,8 @@ export function useAthleteProfile() {
 export function useSaveAthleteProfile() {
   const queryClient = useQueryClient();
   return useMutation({
-    mutationFn: (data: AthleteDataInput) => apiPut<AthleteDataResponse>("/profile/athlete", data),
+    // The version read is required: without it the server refuses to overwrite a profile.
+    mutationFn: (data: AthleteDataInput & { expected_updated_at: string | null }) => apiPut<AthleteDataResponse>("/profile/athlete", data),
     onSuccess: (saved) => queryClient.setQueryData(ATHLETE_PROFILE_KEY, saved),
   });
 }

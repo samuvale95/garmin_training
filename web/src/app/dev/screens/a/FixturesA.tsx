@@ -37,7 +37,7 @@ const LEVEL: AthleteLevel = {
 export function FixturesA({ id }: { id: string }) {
   const [ready] = useState(() => {
     // Mock-up answers, so the forms show filled the way the reference does.
-    useOnboarding.setState({
+    useOnboarding.getState().set({
       birthYear: "1993",
       height: "178",
       weight: "72",

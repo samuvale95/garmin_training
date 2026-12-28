@@ -4,13 +4,14 @@ import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button, Chip, ChipGroup, Icon, Segmented } from "@/components/v2";
 import { PlanningProfileFields } from "@/components/v2/PlanningProfileFields";
+import { RecentRunChoice } from "@/components/v2/RecentRunChoice";
 import { ApiError } from "@/lib/apiClient";
-import { planningFields, type PlanningErrors } from "@/lib/planningProfile";
+import type { PlanningErrors, RecentConflict } from "@/lib/planningProfile";
 import { useAthleteProfile, useSaveAthleteProfile } from "@/lib/queries";
 import { useTodayKey } from "@/lib/today";
 import type { AthleteExperience, AthleteInjury } from "@/lib/types";
 import { OnboardingFrame, stepLabel } from "./OnboardingFrame";
-import { runningFields, runningPayload, useOnboarding } from "./onboardingStore";
+import { runningFields, runningPlanningFields, saveRunningAnswers, useOnboarding } from "./onboardingStore";
 import s from "./onboarding.module.css";
 
 const EXPERIENCE: readonly { value: AthleteExperience; label: string }[] = [
@@ -48,41 +49,56 @@ export function RunningStep() {
   const [planningErrors, setPlanningErrors] = useState<PlanningErrors>();
   const [submitting, setSubmitting] = useState(false);
   const [attempts, setAttempts] = useState(0);
+  const [conflict, setConflict] = useState<RecentConflict>();
   const errorRef = useRef<HTMLParagraphElement>(null);
+  // `busy` blocks the button only once React has rendered it: a double tap can beat that.
+  const inFlight = useRef(false);
   const { reach } = a;
   useEffect(() => reach("come-corri"), [reach]);
 
   const running = runningFields(a, profile.data?.athlete);
   const runs = String(Math.min(5, Math.max(2, running.runsPerWeek ?? 3)));
-  const fields = { ...planningFields(profile.data?.athlete), ...a.planning };
+  const fields = runningPlanningFields(a, profile.data?.athlete);
 
   const next = async () => {
+    if (inFlight.current) return;
+    inFlight.current = true;
     setSubmitting(true);
     save.reset();
     try {
-      // The PUT replaces the original profile fields. Read them again before each save.
-      const current = await profile.refetch();
-      const freshAthlete = current.isSuccess ? current.data.athlete : undefined;
-      const result = runningPayload(useOnboarding.getState(), freshAthlete, today);
+      const result = await saveRunningAnswers(
+        async () => {
+          const current = await profile.refetch();
+          return current.isSuccess ? current.data.athlete : undefined;
+        },
+        save.mutateAsync,
+        today,
+      );
       setPlanningErrors(result.errors);
-      if (!result.data) return;
-      await save.mutateAsync(result.data);
-      a.clearProfileEdits();
+      setConflict(result.conflict);
+      if (!result.saved) return;
       a.reach("orologio");
       router.push("/onboarding/orologio");
     } catch {
       /* shown below */
     } finally {
+      inFlight.current = false;
       setSubmitting(false);
       setAttempts((n) => n + 1);
     }
   };
 
-  const error = save.isError ? (save.error instanceof ApiError ? save.error.message : "Non sono riuscito a salvare. Riprova.") : profile.isError ? "Non sono riuscito a caricare il profilo. Riprova." : null;
+  // While submitting a refused attempt is being retried; the question about the recent run
+  // says by itself why nothing was saved.
+  const error = submitting || conflict ? null : save.isError ? (save.error instanceof ApiError ? save.error.message : "Non sono riuscito a salvare. Riprova.") : profile.isError ? "Non sono riuscito a caricare il profilo. Riprova." : null;
   // The message sits under the fold of a long form: after "Avanti" bring it into view.
   useEffect(() => {
     if (attempts) errorRef.current?.scrollIntoView({ block: "center" });
   }, [attempts, error]);
+  const question = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (conflict) question.current?.scrollIntoView({ block: "center" });
+  }, [conflict]);
 
   return (
     <OnboardingFrame
@@ -98,9 +114,23 @@ export function RunningStep() {
               {error}
             </p>
           )}
-          <Button data-track="onboarding.come-corri.next" busy={submitting} busyLabel="Salvo…" onClick={next}>
-            Avanti
-          </Button>
+          {conflict && !submitting ? (
+            <div ref={question}>
+              <RecentRunChoice
+                conflict={conflict}
+                track="onboarding.come-corri"
+                onKeep={(keep) => {
+                  setConflict(undefined);
+                  if (a.keepRecent(keep, conflict)) void next();
+                  else setPlanningErrors({ recentDuration: "La corsa è stata cambiata in un’altra scheda: controllala e premi Avanti." });
+                }}
+              />
+            </div>
+          ) : (
+            <Button data-track="onboarding.come-corri.next" busy={submitting} busyLabel="Salvo…" onClick={next}>
+              Avanti
+            </Button>
+          )}
         </>
       }
     >
@@ -146,7 +176,11 @@ export function RunningStep() {
       </div>
       <PlanningProfileFields value={fields} today={today} errors={planningErrors} headingClassName={s.label}
         disabled={submitting}
-        onChange={(field, value) => a.set({ planning: { ...useOnboarding.getState().planning, [field]: value } })} />
+        onChange={(field, value) => {
+          setConflict(undefined);
+          const errors = a.setPlanning(field, value, profile.data?.athlete);
+          if (errors) setPlanningErrors(errors);
+        }} />
       {profile.isError && (
         <Button type="button" variant="ghost" data-track="onboarding.come-corri.retry-profile" busy={profile.isFetching} onClick={() => void profile.refetch()}>
           Riprova a caricare la corsa recente

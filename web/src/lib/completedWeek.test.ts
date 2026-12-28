@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { completedWeek } from "./completedWeek";
+import { completedWeek, shareText } from "./completedWeek";
 import type { WeekSummary } from "./types";
 
 const week = (planned: number, done: number | undefined, recorded: number) =>
@@ -19,4 +19,10 @@ test("no plan, or an answer cached from before the figure: nothing to celebrate"
   assert.equal(completedWeek(week(0, 0, 2)), null);
   assert.equal(completedWeek(week(2, undefined, 2)), null);
   assert.equal(completedWeek(undefined), null);
+});
+
+test("the shared line never says zero, nor '1 settimane'", () => {
+  assert.equal(shareText("1 di 1 sedute.", 0), "Settimana completa: 1 di 1 sedute.");
+  assert.equal(shareText("1 di 1 sedute.", 1), "Settimana completa: 1 di 1 sedute.");
+  assert.equal(shareText("2 di 2 sedute.", 3), "Settimana completa: 2 di 2 sedute. 3 settimane di fila.");
 });

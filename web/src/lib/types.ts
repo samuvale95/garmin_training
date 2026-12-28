@@ -1456,6 +1456,9 @@ export interface AthleteDataInput {
   recent_distance_km?: number | null;
   recent_seconds?: number | null;
   recent_date?: string | null;
+  /** The `updated_at` read before writing (null: no profile yet). The server answers 409
+   * `profile_changed` when the profile has moved on since. */
+  expected_updated_at?: string | null;
 }
 
 export interface AthleteData {

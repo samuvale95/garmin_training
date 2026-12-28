@@ -29,15 +29,17 @@ test("Come corri saves edited weekly minutes and leaves the recent run out of th
   assert.deepEqual(runningPayload(draft, server, today).data, { ...profile, weekly_minutes: 150 });
 });
 
-test("Come corri saves recent-run edits as a group over the freshly read profile", () => {
-  const draft = { planning: { recentDuration: "51:30" } };
+test("Come corri saves recent-run edits as a group with their original base", () => {
+  const partial = { planning: { recentDuration: "51:30" } };
+  assert.ok(runningPayload(partial, server, today).errors?.recentDuration);
+  const draft = { ...partial, recentSeen: { recentDistance: "10", recentDuration: "50:00", recentDate: "2026-12-01" } };
   assert.deepEqual(runningPayload(draft, server, today).data, {
     ...profile,
     recent_distance_km: 10,
     recent_seconds: 3090,
     recent_date: "2026-12-01",
   });
-  assert.ok(runningPayload(draft, null, today).errors?.recentDistance);
+  assert.equal(runningPayload(draft, null, today).data?.recent_distance_km, 10);
   const clear = { planning: { recentDistance: "", recentDuration: "", recentDate: "", weeklyMinutes: "" } };
   assert.deepEqual(runningPayload(clear, server, today).data, {
     ...profile,
