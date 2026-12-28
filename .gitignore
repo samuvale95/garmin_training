@@ -16,3 +16,20 @@ deploy/homeserver/*.env
 .impeccable/config.local.json
 .impeccable/hook.cache.json
 .delegations/
+
+# Local dev secrets and repo-local toolchain
+.env.local
+web/.env.local
+.uv-bootstrap/
+.uv-python/
+.uv-cache/
+
+# Flow animation pipeline: source clips, work and output folders, review sheets
+scripts/anim-src/flow-*/clips/
+scripts/anim-src/flow-*/work/
+scripts/anim-src/flow-*/out/
+scripts/anim-src/flow-*/out-*/
+scripts/anim-src/flow-easy/compare.webp
+scripts/anim-src/flow-easy/contact-sheet.png
+scripts/anim-src/flow-easy/sheet.png
+scripts/anim-src/flow-easy/start-end.png

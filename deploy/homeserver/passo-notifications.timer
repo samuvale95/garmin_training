@@ -1,0 +1,14 @@
+# Enable once the three PASSO_VAPID_* variables are in /opt/passo/api.env and the API has
+# started at least once (it creates the tables):
+#   sudo cp passo-notifications.{service,timer} /etc/systemd/system/
+#   sudo systemctl daemon-reload && sudo systemctl enable --now passo-notifications.timer
+# No Persistent=: a run missed while the server was off must not be recovered.
+[Unit]
+Description=Passo: send due notifications every five minutes
+
+[Timer]
+OnCalendar=*:0/5
+AccuracySec=30s
+
+[Install]
+WantedBy=timers.target
