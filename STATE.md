@@ -27,7 +27,7 @@ Fonte di ripartenza: `.delegations/note/2026-12-27-chiusura-sessione.md` (nota d
 - Limiti del piano (`training_plan/planning_basis.py`): anteprima, bozza, controllo e rinnovo partono dagli stessi dati; campi additivi (volume settimanale, corsa recente, minuti feriali/weekend, giorno del lungo) validati, in esportazione e cancellazione. Web: onboarding e Dati personali; Impostazioni → Disponibilità con limiti feriali/weekend separati (vale il minore). Onboarding invia solo i campi toccati. Dissolvenze entro 250 ms, movimento ridotto rispettato.
 - Settimana della gara: 1–3 corse facili oltre alla gara (max 60/80/90 minuti), riposo il giorno prima. Sincronizzazione ferma o mai fatta: volume fermo, avviso semplice. Controllo 7/28 giorni sul calendario intero. Riattivazione e generazione AI confrontano il contenuto, non il contatore.
 - Difetti dell'anteprima corretti: gara (`web/src/lib/raceSentence.ts`, tempo su due righe, righello, frase del passo); controllo bozza (livello e storico dell'utente, avvisi solo sui giorni che possono cambiare); 409 all'attivazione ora confronta ciò che è stato letto (`training_plan/draft_changes.py`), elenca le differenze e chiede di nuovo conferma.
-- 29/12, difetti chiusi (nel working tree, non in commit):
+- 29/12, difetti chiusi (commit d3c6223 e 882b4ab):
   - Bozza dell'onboarding fra due schede: restano le risposte più recenti e un campo cancellato non riemerge.
   - Profilo salvato altrove durante «Avanti»: non viene sovrascritto (`expected_updated_at`); per la corsa recente l'utente sceglie.
   - Onboarding concluso: bozza vecchia, voci del profilo e note tolte dal browser; se il salvataggio fallisce la bozza resta.
@@ -40,7 +40,7 @@ Fonte di ripartenza: `.delegations/note/2026-12-27-chiusura-sessione.md` (nota d
 - 27/12, backend: 2404 passati, 0 falliti, 1 saltato. Web: 151/151 (nota di chiusura; le delibere intermedie riportano 150/150). Browser a 390 e 1280 px su dati finti (deleghe 1227-141854-code-9574, 1227-144913-code-98852, 1227-145342-hard-25954, 1227-145342-code-25955). Verifica finale su impronta `811cb7ecec2b2f5b`: browser sui quattro difetti nei tre temi a 320–1280 px; 1000 sequenze casuali di spostamenti Garmin su `25d755cd83442086`, doppio avvio su DB vuoto e da a58dfed.
 - Non provato: con modello vero, sul DB reale, con Garmin, Strava, Supabase, notifiche e telefono reali (fluidità compresa). Il nuovo avviso delle sedute illeggibili non è stato guardato nel browser.
 - I test backend richiedono lo schema già creato nel DB di `DATABASE_URL`, separato da `PASSO_TEST_DATABASE_URL`. Un worker ha installato `postgresql@17` con Homebrew (non richiesto dall'utente).
-- I 7 commit su development locale (a58dfed..682c8d1) sono spinti SOLO su origin/feat/db-first; il lavoro successivo è nel working tree. MAI 'git push' semplice da development: farebbe partire autodeploy sul DB reale prima del backup.
+- I 12 commit su development locale (a58dfed..a978304) più gli aggiornamenti di STATE.md sono spinti SOLO su origin/feat/db-first. MAI 'git push' semplice da development: farebbe partire autodeploy sul DB reale prima del backup.
 - Anteprima su 127.0.0.1:4310 con dati finti: non aggiornata alle modifiche di oggi (servono `sincronizza.sh`, `ferma.sh`, `avvia.sh --build`).
 
 ## Animazioni
@@ -117,11 +117,11 @@ Stabili:
 - Sedute illeggibili: un elemento del vecchio array senza `type` non viene migrato (resta in `user_plan`). Bozze o adattamenti salvati da a58dfed con sedute illeggibili non sono provati.
 - Workflow GitHub keepalive verso Render ancora nel repo, disabilitato.
 - Orchestrazione: `ask` automatico rifiuta tutte le CLI per l'indice di pressione con quote reali basse; `ask-claude`, `ask-codex`, `ask-gemini` funzionavano.
-- Comando CLI `delete`: vedi domanda aperta 2.
+- Comando CLI `delete`: vedi domanda aperta 1.
 
 ## Non fatto
 
-Rilascio, modifiche al DB remoto, prove con Garmin, Strava, Supabase, notifiche e telefono reali. In corso: difetti noti, confronto con le app di riferimento, nuova direzione visiva (gerarchia visiva, navigazione non a barra stile IA, diagramma del sito, elenco mancanze e funzioni nascoste, analisi onboarding).
+Rilascio, modifiche al DB remoto, prove con Garmin, Strava, Supabase, notifiche e telefono reali. Fatti (docs/ux/): difetti noti, confronto con le app di riferimento, schema del sito, mancanze e funzioni nascoste, analisi onboarding. Il ridisegno attende il giudizio sul prototipo.
 
 ## Prossima azione
 
