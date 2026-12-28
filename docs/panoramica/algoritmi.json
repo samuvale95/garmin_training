@@ -1,0 +1,1328 @@
+[
+  {
+    "title": "Generazione e struttura del piano",
+    "entries": [
+      {
+        "name": "**Scheletro del percorso**",
+        "purpose": "Pianifica il percorso a grandi linee.",
+        "inputs": "Livello, volume recente, obiettivo e distanza gara",
+        "how": "Calcola una riga per ogni settimana fino alla gara.\n- Volume di partenza: 60, 100 o 160 minuti (livelli 1, 2, 3), oppure il volume recente.\n- Crescita: +5%, +7% o +10% sulla settimana più carica fino a quel momento.\n- Ogni 4ª settimana è più leggera: 75%, 75% o 80% della precedente.\n- Settimana prima della gara: 75% della più carica.\n- Settimana di gara: il minore fra metà del picco e 60, 80 o 90 minuti. Da 1 a 3 corse: il minore fra 3, il volume diviso 25 (parte intera) e l’abitudine più una.\n- In quella settimana il lungo va da 20 a 35 minuti.\n- Tetto settimanale secondo la distanza: fino a 5 km 210 minuti, fino a 10 km 270, fino a 21,1 km 330, oltre 420. Si moltiplica per 0,5, 0,75 o 1 secondo il livello.\n- Senza gara il tetto settimanale è 150, 240 o 360 minuti e quello del lungo 60, 90 o 120.\n- Se il volume recente supera il tetto, il tetto sale fino a quel volume.\n- Giorni di corsa: abitudine recente più uno, fra 2 e 4, 3 e 5 o 3 e 6 secondo il livello; senza storia 3, 3 o 4; mai più del volume diviso 20.\n- Lungo: 50% del volume con 1–2 giorni, 45% con 3, 40% con 4, 35% con più giorni; tetto secondo la distanza (70, 90, 120 o 180 minuti).\n- Sedute di qualità: nessuna al livello 1 o nella settimana di gara, una al livello 2 o in fase base, due negli altri casi; una in meno nelle settimane leggere o prima della gara, e mai più dei giorni di corsa meno 2.",
+        "file": "`plan_skeleton.py:163` (costanti 34–62) · `build_skeleton`",
+        "status": "Attiva",
+        "caller": "`planning_basis.path`, `plan_generator.generate`, `renewal._path`"
+      },
+      {
+        "name": "**Finestra dettagliata**",
+        "purpose": "Decide quali giorni scrivere nel dettaglio.",
+        "inputs": "Data corrente e data gara",
+        "how": "Da domani alla domenica della seconda settimana successiva: 15–21 giorni. Si taglia alla gara.",
+        "file": "`plan_generator.py:178` · `window_dates`",
+        "status": "Attiva",
+        "caller": "`generate`"
+      },
+      {
+        "name": "**Fasce di ritmo**",
+        "purpose": "Assegna ritmi facili, di soglia e veloci.",
+        "inputs": "Ritmo facile e ritmo soglia",
+        "how": "Parte dal ritmo facile e dal ritmo di soglia; se ne manca uno non ci sono fasce.\n- Facile: ritmo facile per 1,06, più o meno 15 secondi.\n- Soglia: ritmo di soglia, più o meno 8 secondi.\n- Veloce: soglia per 0,94, più o meno 8 secondi.\n- Lento massimo: limite lento del facile più 45 secondi.",
+        "file": "`plan_generator.py:143`, `prescription.py:51–59`, `plan_generator.py:76–78` · `pace_bands`",
+        "status": "Attiva",
+        "caller": "`generate`, `renewal`"
+      },
+      {
+        "name": "**Sedute generate**",
+        "purpose": "Compone le fasi delle singole sedute.",
+        "inputs": "Minuti disponibili, fase del piano e ritmi",
+        "how": "Compone le fasi secondo il tipo di seduta.\n- Fondo: un passo unico, lungo quanto la seduta.\n- Qualità: 15 minuti di riscaldamento e 10 di defaticamento.\n- Tratti veloci da 5 minuti («soglia», nella prima fase) o da 3 («ripetute», dopo), con 2 minuti di recupero.\n- Ripetizioni: al massimo 6, secondo i minuti di lavoro disponibili e lo spazio nella seduta. Sotto le 3 ripetizioni la seduta non si crea.",
+        "file": "`plan_generator.py:997–1050` · `_easy_run`, `_long_run`, `_quality`",
+        "status": "Attiva",
+        "caller": "`generate`, `compose_fallback`"
+      },
+      {
+        "name": "**Scelta dei giorni**",
+        "purpose": "Colloca gli allenamenti nella settimana.",
+        "inputs": "Disponibilità e giorno del lungo",
+        "how": "Usa i giorni liberi con almeno 20 minuti, scegliendo per primo quello del lungo, poi uno schema fisso.\n- 1 giorno: domenica.\n- 2 giorni: mercoledì e domenica.\n- 3 giorni: martedì, giovedì, domenica.\n- 4 giorni: martedì, giovedì, sabato, domenica.\n- 5 giorni: martedì, mercoledì, giovedì, sabato, domenica.\n- 6 giorni: tutti tranne venerdì.",
+        "file": "`plan_generator.py:1053`, `DAY_PATTERNS` L83 · `_pick_days`",
+        "status": "Attiva",
+        "caller": "`compose_fallback`"
+      },
+      {
+        "name": "**Controllo della proposta**",
+        "purpose": "Filtra le proposte incompatibili.",
+        "inputs": "Sedute proposte, disponibilità e vincoli",
+        "how": "Respinge sedute fuori dalla finestra, sport non ammessi, sedute senza passi e giorni non disponibili; applica anche le regole del piano.",
+        "file": "`plan_generator.py:615` · `check`, `plan_rules.validate`",
+        "status": "Attiva",
+        "caller": "`ask_model`, `compose_rules`"
+      },
+      {
+        "name": "**Scrittura con modello**",
+        "purpose": "Chiede al modello una proposta.",
+        "inputs": "Contesto del piano e problemi del controllo",
+        "how": "Fino a 3 tentativi in 150 secondi, rimandando al modello gli errori trovati. Se non risponde o la proposta non passa il controllo, si usa il ripiego a regole.",
+        "file": "`plan_generator.py:958`, costanti 60–63 · `ask_model`, `MAX_ATTEMPTS`",
+        "status": "Attiva",
+        "caller": "`generate`, `renewal`"
+      },
+      {
+        "name": "**Ripiego a regole**",
+        "purpose": "Costruisce il piano quando il modello non produce una proposta valida.",
+        "inputs": "Vincoli, volume e calendario",
+        "how": "Costruisce il piano con regole fisse.\n- Senza dati di base, se ci sono vincoli, fa fino a 5 tagli del 10%.\n- Con i dati di base prova volumi dal 100% al 10%, prima con sedute di qualità e poi senza.\n- Il lungo va a fine settimana, le sedute dure sono distanziate e le altre sono facili.\n- Toglie il 10% alla settimana che crea il picco di carico, fino a 12 volte.",
+        "file": "`plan_generator.py:1103`, `1291`, `LOAD_TRIMS=12` L1288 · `compose_fallback`, `compose_rules`",
+        "status": "Attiva",
+        "caller": "`generate` (`by_rules`), `_fallback_or_fail`"
+      },
+      {
+        "name": "**Giorno prima della gara**",
+        "purpose": "Lascia libero il giorno prima della gara.",
+        "inputs": "Data gara",
+        "how": "Il giorno prima della gara non si programma nulla: riposo.",
+        "file": "`plan_generator.py:285–286` · `Window.room`",
+        "status": "Attiva",
+        "caller": "`Window.room`"
+      },
+      {
+        "name": "Volume della settimana generata",
+        "purpose": "Tiene la generazione vicina al volume previsto.",
+        "inputs": "Volume di riferimento e giorni coperti",
+        "how": "Fascia tra 85% e 105%. Minimo zero se la settimana è parziale o il volume è sotto 30 min.",
+        "file": "`plan_generator.py:66–70`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Ripiego nella settimana di gara",
+        "purpose": "Prepara un calendario leggero prima della gara.",
+        "inputs": "Settimana, livello e infortuni",
+        "how": "Le uscite arrivano al massimo a 30 minuti e l’ultima a 25. Dal livello 2, senza infortunio, si possono aggiungere 4 allunghi da 30 secondi.",
+        "file": "`plan_generator.py`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Base della pianificazione",
+        "purpose": "Unifica i dati usati da anteprima, bozza, controllo e rinnovo.",
+        "inputs": "Storico, profilo, volume, tempo recente e infortunio",
+        "how": "Sceglie i dati da cui partire.\n- Usa lo storico se c’è corsa in almeno 2 delle ultime 4 settimane, altrimenti i dati dichiarati.\n- Lo storico è considerato fermo dopo 3 giorni.\n- Chi dichiara esperienza e almeno 90 minuti a settimana parte dal livello 2.\n- Da un tempo recente stima i ritmi con la formula di Riegel; il ritmo facile è la soglia per 1,25.\n- Con un infortunio: 4 settimane senza qualità.",
+        "file": "`planning_basis.py`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Posto disponibile per allenarsi",
+        "purpose": "Controlla se una seduta trova spazio prima di usare il credito.",
+        "inputs": "Limite giornaliero e limite feriale o weekend",
+        "how": "Usa il minore tra i due limiti. Un giorno è utilizzabile da 20 min.",
+        "file": "`planning_basis.py:209, programs.py:1366–1408`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Profilo delle corse recenti",
+        "purpose": "Riassume volume, frequenza e lungo di riferimento.",
+        "inputs": "Minuti delle ultime 4 settimane e corse nelle ultime 8",
+        "how": "Media dei minuti su 4 settimane, mediana dei giorni di corsa e lungo delle ultime 8 settimane.",
+        "file": "`plan_generator.py:1239`",
+        "status": "Attiva"
+      }
+    ]
+  },
+  {
+    "title": "Regole e validazione",
+    "entries": [
+      {
+        "name": "Crescita volume settimanale",
+        "purpose": "Stabilisce di quanto può crescere il volume.",
+        "inputs": "Livello e sedute delle settimane in esame",
+        "how": "+10%, +15% o +20%. Base della regola: prudenza.",
+        "file": "`plan_rules.py:68–88`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Sedute dure di seguito",
+        "purpose": "Evita troppi giorni duri consecutivi.",
+        "inputs": "Livello e sedute delle settimane in esame",
+        "how": "Al massimo 1, 2 o 2. Base della regola: consenso.",
+        "file": "`plan_rules.py:68–88`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Dura dopo il lungo",
+        "purpose": "Decide quanto spazio lasciare dopo il lungo.",
+        "inputs": "Livello e sedute delle settimane in esame",
+        "how": "Vietata, vietata, ammessa. Base della regola: consenso.",
+        "file": "`plan_rules.py:68–88`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Sedute dure a settimana",
+        "purpose": "Limita i giorni di qualità.",
+        "inputs": "Livello e sedute delle settimane in esame",
+        "how": "Al massimo 1, 2 o 3. Base della regola: consenso.",
+        "file": "`plan_rules.py:68–88`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Giorni di riposo",
+        "purpose": "Riserva giorni senza allenamento.",
+        "inputs": "Livello e sedute delle settimane in esame",
+        "how": "Almeno 2, 1 o 1. Base della regola: consenso.",
+        "file": "`plan_rules.py:68–88`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Quota di tempo facile",
+        "purpose": "Mantiene una quota minima di lavoro facile.",
+        "inputs": "Livello e sedute delle settimane in esame",
+        "how": "90%, 80% o 75%. Base della regola: ricerca.",
+        "file": "`plan_rules.py:68–88`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Crescita del lungo",
+        "purpose": "Controlla quanto cresce la seduta lunga.",
+        "inputs": "Livello e sedute delle settimane in esame",
+        "how": "+15%. Base della regola: prudenza.",
+        "file": "`plan_rules.py:68–88`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Scarico dopo 3 settimane in crescita",
+        "purpose": "Inserisce una settimana più leggera dopo la crescita.",
+        "inputs": "Livello e sedute delle settimane in esame",
+        "how": "Al massimo 80%, 80% o 85% del volume. Base della regola: consenso.",
+        "file": "`plan_rules.py:68–88`",
+        "status": "Attiva"
+      },
+      {
+        "name": "ACWR alto / eccessivo",
+        "purpose": "Segnala gli aumenti bruschi del carico.",
+        "inputs": "Livello e sedute delle settimane in esame",
+        "how": "Avviso di carico alto da 1,35 ed eccessivo da 1,50. Base della regola: ricerca.",
+        "file": "`plan_rules.py:68–88`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Forza prima di una dura",
+        "purpose": "Controlla la vicinanza tra forza e sedute dure.",
+        "inputs": "Livello e sedute delle settimane in esame",
+        "how": "Casi tollerati: 0, 0 o 1. Il calisthenics non entra in questa regola. Base della regola: consenso.",
+        "file": "`plan_rules.py:68–88`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Forza di seguito",
+        "purpose": "Evita due giorni di forza consecutivi.",
+        "inputs": "Livello e sedute delle settimane in esame",
+        "how": "Non ammessa a nessun livello. Base della regola: consenso.",
+        "file": "`plan_rules.py:68–88`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Volume consentito",
+        "purpose": "Stima il massimo carico settimanale tollerato.",
+        "inputs": "Minuti delle ultime settimane e livello",
+        "how": "Il limite è il maggiore fra la base aumentata della crescita ammessa e la base più 20 minuti.\n- La base è la media recente oppure la settimana più alta delle 3 precedenti.\n- Senza storia: 90, 150 o 240 minuti.\n- Si usa nella generazione, nel controllo e nel percorso.",
+        "file": "`plan_rules.py:246` · `volume_limit`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Lungo consentito",
+        "purpose": "Stima il massimo lungo tollerato.",
+        "inputs": "Lunghi delle ultime otto settimane e livello",
+        "how": "Il maggiore fra il lungo più lungo delle ultime 8 settimane aumentato del 15% e lo stesso più 10 minuti. Senza storia: 45, 70 o 100 minuti.",
+        "file": "`plan_rules.py:375` · `long_run_limit`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Sedute dure",
+        "purpose": "Distingue lavoro di qualità, lungo e facile.",
+        "inputs": "Sport, fasi e durata",
+        "how": "Ripetizioni, o almeno 5 minuti di lavoro duro: «qualità». Corsa da 90 minuti in su: «lungo». Il resto è «facile».",
+        "file": "`plan_rules.py:149` · `session_kind`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Rapporto di carico (ACWR)",
+        "purpose": "Confronta carico recente e quello abituale.",
+        "inputs": "Minuti di corsa nei 7 e nei 28 giorni",
+        "how": "Regole del piano: minuti degli ultimi 7 giorni divisi per la media settimanale delle ultime 4 settimane complete. Controllo dei picchi: 7 giorni / (28 giorni mobili ÷ 4), con cronico minimo 10 min/settimana. Fascia di riferimento 0,80–1,30. Nel controllo dei picchi il rifiuto scatta da 1,50.",
+        "file": "`plan_rules.py:493–496`, `plan_limits.py:74–100`, `plan_generator.py:583`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Validazione",
+        "purpose": "Controlla la proposta rispetto alla situazione dell’atleta.",
+        "inputs": "Proposta, livello, storico e calendario",
+        "how": "Applica tutte le regole del piano. Si usa nella generazione, nei programmi, nello spostamento e nelle modifiche delle sedute.",
+        "file": "`plan_rules.py:617` · `validate`, `plan_generator.py`, `programs.py`, `move_check.py`, `routes_plan.py`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Contesto dell’utente",
+        "purpose": "Raccoglie i dati che servono al controllo.",
+        "inputs": "Profilo e attività recenti",
+        "how": "Legge il livello, lo storico e le settimane recenti.",
+        "file": "`plan_rules.py:733` · `build_context`",
+        "status": "Attiva"
+      }
+    ]
+  },
+  {
+    "title": "Livello dell’atleta e pausa",
+    "entries": [
+      {
+        "name": "Livello",
+        "purpose": "Stima quanta esperienza ha l’atleta.",
+        "inputs": "Sedute, minuti, battito e soglia Garmin",
+        "how": "Il livello non scende mai.\n- Livello 2: almeno 2 sedute in 6 delle ultime 8 settimane e almeno 4 corse con battito.\n- Livello 3: almeno 3 sedute in 20 delle ultime 26 settimane, 150 minuti di corsa a settimana (media delle ultime 12) e una soglia del battito stimata da Garmin.",
+        "file": "`levels.py` · `assess`, `plan_export.py`, `planning_basis.py`, `plan_rules.py`, `routes_profile.py`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Pausa e ripresa",
+        "purpose": "Riconosce una pausa lunga e gradua il rientro.",
+        "inputs": "Storico e giorni dall’ultima seduta",
+        "how": "Riconosce la pausa e il rientro.\n- Pausa: 28 giorni con al massimo 1 seduta, dopo un periodo di allenamento.\n- Ripresa: i 21 giorni dopo la pausa.\n- In pausa e in ripresa il livello usato scende di uno, ma mai sotto 1.",
+        "file": "`levels.py:212` · `training_state`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Modalità adattamento",
+        "purpose": "Decide se applicare o proporre una modifica.",
+        "inputs": "Livello effettivo",
+        "how": "Fino al livello 2 la modifica si applica da sola; dal livello 3 viene proposta.",
+        "file": "`levels.py:246`",
+        "status": "Attiva"
+      }
+    ]
+  },
+  {
+    "title": "Rinnovo del piano",
+    "entries": [
+      {
+        "name": "Rinnovo automatico",
+        "purpose": "Estende il programma prima che finisca.",
+        "inputs": "Programma attivo, giorni residui, gara e data corrente",
+        "how": "Vale per i programmi creati con l’AI e non consuma crediti.\n- Il programma si estende quando restano meno di **10 giorni** scritti; sotto i **5 giorni** compare un avviso.\n- Senza gara guarda avanti di **12 settimane**.\n- Parte all’apertura dell’app e una volta all’ora sul server; il giro orario si può spegnere.\n- Si applica da solo in modalità automatica; altrimenti propone la modifica, per esempio dal livello 3 o dopo un annullamento.\n- Una pubblicazione in corso resta riservata per 10 minuti.\n- Se fallisce riprova dopo 15 minuti, poi raddoppia l’attesa fino a 6 ore.\n- Dopo un rifiuto aspetta 3 giorni.",
+        "file": "`renewal.py:545–567, 813` · `start_background`, `PASSO_PLAN_RENEWAL=off`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Ricalcolo del percorso",
+        "purpose": "Aggiorna il percorso quando cambiano le condizioni.",
+        "inputs": "Obiettivo, livello, disponibilità e infortunio",
+        "how": "Le settimane già scritte non si riscrivono. Se cambiano obiettivo, livello, giorni o infortunio, il percorso si ridisegna da quella data.",
+        "file": "`renewal.py:309` · `_path`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Volume con storico fermo",
+        "purpose": "Evita di aumentare il volume quando lo storico è fermo.",
+        "inputs": "Ultima settimana ordinaria e freschezza dello storico",
+        "how": "Il volume non supera l’ultima settimana normale verificata. Lo storico è fermo dopo 3 giorni senza dati da un collegamento attivo.",
+        "file": "`renewal.py:410` · `_held`",
+        "status": "Attiva"
+      }
+    ]
+  },
+  {
+    "title": "Adattamenti",
+    "entries": [
+      {
+        "name": "Eventi",
+        "purpose": "Riconosce quando può servire una modifica.",
+        "inputs": "Check-in, prontezza, sedute, attività e soglia Garmin",
+        "how": "Si cercano questi casi.\n- Dolore segnalato nel check-in di ieri o di oggi.\n- Seduta di ieri giudicata «troppo».\n- Stanchezza, se non c’è dolore.\n- Prontezza molto bassa.\n- Seduta saltata: corsa del piano dura o di almeno 30 minuti, negli ultimi 3 giorni.\n- Seduta diversa: minuti fatti fuori dal 50–150% del previsto.\n- Soglia del battito di Garmin cambiata di almeno 3 battiti al minuto.",
+        "file": "`plan_adaptation.py:85` · `detect_events`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Cosa cambia",
+        "purpose": "Riduce lo sforzo dei prossimi giorni se serve.",
+        "inputs": "Tipo di evento e prossime sedute",
+        "how": "Le sedute dure diventano la versione facile, senza variante corta.\n- Con dolore si alleggeriscono tutte fino a dopodomani; se oggi hai già fatto attività si parte da domani.\n- Negli altri casi si alleggerisce solo la prima.\n- La modalità scelta decide se applicare subito o proporre.",
+        "file": "`plan_adaptation.py` · `soften_days`, `_softened`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Riscrittura",
+        "purpose": "Ricalcola più giorni dopo uno scostamento dal piano.",
+        "inputs": "Evento, calendario e stato delle sedute",
+        "how": "Per seduta saltata, diversa o soglia cambiata ricalcola i giorni successivi. Tocca solo programmi attivi, sedute non bloccate e corsa.",
+        "file": "`plan_adaptation.py` · `replan`, `build_proposal`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Annulla",
+        "purpose": "Ripristina le sedute dopo un adattamento.",
+        "inputs": "Modifiche salvate e ID delle sedute",
+        "how": "Ripristina le sedute di prima, mantenendo la loro identità.",
+        "file": "`plan_adaptation.py` · `undo`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Finestra degli eventi",
+        "purpose": "Limita i giorni e gli eventi da considerare.",
+        "inputs": "Storico degli eventi",
+        "how": "Limiti usati per cercare e gestire gli eventi.\n- Si cercano gli ultimi 3 giorni.\n- Si alleggeriscono fino a 2 giorni.\n- Contano le corse da almeno 30 minuti.\n- La soglia conta se cambia di almeno 3 battiti al minuto.\n- Un evento già gestito resta ricordato per 14 giorni.",
+        "file": "`plan_adaptation.py:42–48` · `run_check`, `build_proposal`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Controllo dello spostamento",
+        "purpose": "Segnala gli effetti nuovi di una data diversa.",
+        "inputs": "Calendario, seduta, data di partenza e arrivo",
+        "how": "Mostra solo nuovi avvisi. Può proporre il lungo ridotto a 80 min.",
+        "file": "`move_check.py:172`",
+        "status": "Attiva"
+      }
+    ]
+  },
+  {
+    "title": "Varianti di seduta",
+    "entries": [
+      {
+        "name": "Scelte pronte",
+        "purpose": "Permette di chiedere un’alternativa a una seduta.",
+        "inputs": "Seduta e preferenza dell’atleta",
+        "how": "Sei scelte: senza salite, tapis roulant, ho solo 30 minuti, gambe pesanti, pioggia o al chiuso, basso impatto. Oppure un testo libero.",
+        "file": "`session_variant.py` · `VARIANT_PRESETS`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Modello e ripiego",
+        "purpose": "Costruisce una variante e prevede un ripiego.",
+        "inputs": "Seduta, vincoli e richiesta",
+        "how": "Il modello propone, con al massimo 2 tentativi. Se non risponde, una regola fissa costruisce la variante.",
+        "file": "`session_variant.py` · `MAX_ATTEMPTS`, `fallback_variant`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Accorciamento",
+        "purpose": "Conserva una versione più corta della seduta.",
+        "inputs": "Durata, distanza, ripetizioni e fasi",
+        "how": "Riduce la seduta così.\n- Ripetizioni per 0,55, minimo 2.\n- Riscaldamento e defaticamento per 0,6, fra 4 e 8 minuti.\n- Tratti a tempo per 0,6, fra 10 e 20 minuti.\n- Tratti a distanza trasformati in tempo, fra 8 e 20 minuti.",
+        "file": "`session_variant.py:648` · `_shrink_to_target_minutes`, `generate_variant`, `routes_plan.py`",
+        "status": "Attiva"
+      }
+    ]
+  },
+  {
+    "title": "Zone e ricalibrazione",
+    "entries": [
+      {
+        "name": "Modello a tre zone",
+        "purpose": "Separa sforzo facile, intermedio e duro.",
+        "inputs": "Soglia cardiaca",
+        "how": "Facile sotto la soglia aerobica, che è l’85% della soglia del battito; «grigia» fra le due; dura sopra la soglia.",
+        "file": "`intensity.py` · `Zones`, `intensity.read_block`, `routes_coach`, `prescription`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Distribuzione",
+        "purpose": "Verifica quanto del tempo resta facile.",
+        "inputs": "Campioni di battito e soglia",
+        "how": "Guarda come si divide il tempo fra le zone.\n- Riferimento: 80% del tempo facile.\n- Avviso se la zona grigia supera il 25%.\n- Una seduta è davvero facile se al massimo il 15% del tempo è sopra la soglia aerobica.\n- Sotto i 10 minuti non si analizza.",
+        "file": "`intensity.py` · `read_block`, `POLARIZED_EASY_SHARE`, `EASY_SESSION_TOLERANCE`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Sensibilità della soglia",
+        "purpose": "Misura quanto il responso cambia spostando la soglia.",
+        "inputs": "Soglia e attività",
+        "how": "Ripete il calcolo spostando la soglia di −11, −6, 0 e +5 battiti al minuto.",
+        "file": "`intensity.py` · `threshold_sensitivity`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Prescrizione",
+        "purpose": "Suggerisce dove cambiare i ritmi o gli stimoli.",
+        "inputs": "Tempo per zona e ritmo facile",
+        "how": "Sceglie cosa suggerire.\n- Zona grigia oltre il 30%: prima di tutto «rallenta i lenti».\n- Tempo duro sotto il 5% e facile sotto l’80%: propone lavoro alla soglia.\n- Facile sotto l’80% e duro almeno il 5%: propone 6 tratti da 3 minuti.\n- Il ritmo facile consigliato è quello misurato per 1,06.",
+        "file": "`prescription.py:197` · `GREY_URGENT_SHARE`, `EASY_PACE_SLOWDOWN`, `routes_coach`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Modello a cinque zone",
+        "purpose": "Assegna fasce da usare durante la corsa.",
+        "inputs": "Sforzi registrati e validità del battito",
+        "how": "Divide il battito in cinque fasce e permette di ricalcolarle e applicarle.",
+        "file": "`zone_recalibration.py` · `recalibrate_zones`, `apply_zone_settings`, `routes_coach`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Sforzo di riferimento",
+        "purpose": "Seleziona il blocco continuo da studiare.",
+        "inputs": "Finestre di battito e velocità nelle corse recenti",
+        "how": "Cerca nelle corse degli ultimi 70 giorni il miglior tratto continuo di 20 minuti. Esclude le corse con sensore del battito inaffidabile.",
+        "file": "`zone_recalibration.py` · `_find_best_20min_effort`, `hr_reliability`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Stima della soglia",
+        "purpose": "Stima soglia cardiaca e ritmo ancora sostenibili.",
+        "inputs": "Battito, velocità, distanza e durata",
+        "how": "Se la corsa dura almeno 40 minuti ed è di almeno 8 km, la soglia è il 98% del battito medio dei 20 minuti; altrimenti il 95%. Il ritmo di soglia è il tempo al chilometro alla velocità media.",
+        "file": "`zone_recalibration.py`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Confronto con la soglia attuale",
+        "purpose": "Confronta la nuova stima con le impostazioni.",
+        "inputs": "Soglia attuale e nuova, ritmo attuale e nuovo",
+        "how": "Confronta la nuova stima con la soglia in uso.\n- Differenza fino a 2 battiti al minuto: «allineato».\n- Soglia più alta di oltre 2 battiti, o ritmo più veloce di oltre 5 secondi al km: «migliorato».\n- Altrimenti: «ricalibrazione consigliata».",
+        "file": "`zone_recalibration.py`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Limiti delle cinque zone",
+        "purpose": "Definisce i limiti di battito e passo.",
+        "inputs": "Soglie di battito e ritmo",
+        "how": "Le zone sono percentuali della soglia del battito; i limiti messi a mano sostituiscono quelli automatici.\n- Battito: zona 1 sotto 80%; zona 2 80–87%; zona 3 87–94%; zona 4 94–100%; zona 5 da 100% a 110%.\n- Ritmo: zona 1 più lenta della soglia di oltre 45 secondi al km; zona 2 da 45 a 25 secondi più lenta; zona 3 da 25 a 10 più lenta.\n- Zona 4 da 10 secondi più lenta a 5 più veloce; zona 5 da 5 a 35 secondi più veloce, non oltre 2 minuti al km.",
+        "file": "`zone_recalibration.py` · `calculate_5_zones`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Confronto dei due modelli",
+        "purpose": "Spiega come leggere le fasce delle due viste.",
+        "inputs": "Percentuali usate dai due modelli",
+        "how": "I due modelli usano confini diversi.\n- A cinque zone il confine fra zona 1 e zona 2 è l’80% della soglia.\n- A tre zone il limite del facile è l’85%, dentro la zona 2 (80–87%).\n- Una corsa all’86% può quindi risultare zona 2 nella schermata zone e «grigia» nella distribuzione.\n- Con limiti manuali il modello a tre zone usa il tetto della zona 2 manuale.",
+        "file": "`intensity.py e zone_recalibration.py`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Battito e ritmo per zona",
+        "purpose": "Stima il passo tipico a un certo battito.",
+        "inputs": "Campioni di velocità e di battito",
+        "how": "Prende i momenti di corsa entro 3 battiti al minuto dal valore cercato, sopra 1,8 m al secondo; ne servono almeno 600. Il ritmo è quello centrale; i limiti sono il 25° e il 75° percentile.",
+        "file": "`paces.py` · `pace_at_heart_rate`, `build_profile`, `routes_coach`",
+        "status": "Attiva"
+      }
+    ]
+  },
+  {
+    "title": "Carico, forma e rischio giornaliero",
+    "entries": [
+      {
+        "name": "Forma",
+        "purpose": "Visualizza l’equilibrio tra allenamento e fatica.",
+        "inputs": "Carico giornaliero storico e futuro",
+        "how": "Calcola forma (CTL), fatica (ATL) e il loro saldo (TSB).\n- La forma si aggiorna su circa 42 giorni, la fatica su circa 7.\n- Il saldo è forma meno fatica.\n- Parte dalla media dei primi 14 giorni, con un minimo di 20.\n- Usa 60 giorni passati più 14 futuri, o fino alla gara.",
+        "file": "`fitness_fatigue.py` · `routes_body.py:228`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Stati della forma",
+        "purpose": "Traduce il saldo forma–fatica in un’etichetta.",
+        "inputs": "TSB",
+        "how": "Etichetta del saldo forma–fatica.\n- Sotto −25: «molto affaticato».\n- Da −25 a −10: «ottimale».\n- Da −10 a 5: «neutro».\n- Da 5 a 20: «freschezza».\n- Oltre 20: «scarico eccessivo».",
+        "file": "`fitness_fatigue.py` · `classify_tsb`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Carico di una corsa",
+        "purpose": "Stima lo sforzo di un’attività svolta.",
+        "inputs": "Carico registrato, oppure durata, battito, sport e ritmo",
+        "how": "Usa il primo dato disponibile.\n- Il carico di Garmin.\n- Il punteggio di sforzo di Strava.\n- Un calcolo da durata e battito (TRIMP di Banister, coefficienti maschili 0,64 e 1,92, per 0,6).\n- La parte di riserva cardiaca usata va da 0,1 a 1. Il battito a riposo è la media recente (48 se manca); il massimo viene dall’attività (185 se manca).\n- Senza battito: 40 all’ora in bici; 75, 60 o 48 di corsa secondo il ritmo (sotto 4:30, sotto 5:30, più lento); 50 per il resto.",
+        "file": "`fitness_fatigue.py` · `calculate_activity_load`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Carico della seduta prevista",
+        "purpose": "Stima il carico per disegnare la forma futura.",
+        "inputs": "Sport, durata e intensità prevista",
+        "how": "Carico = ore per un valore orario.\n- «Lungo» o almeno 80 minuti: 65.\n- Ripetute, tempo o intervalli: 75.\n- Recupero o facile: 45.\n- Altre sedute: 55. Riposo: zero.\n- Se manca la durata: 5 minuti per km, oppure 45 minuti.",
+        "file": "`fitness_fatigue.py:150–178`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Prontezza giornaliera",
+        "purpose": "Indica quanto è prudente allenarsi oggi.",
+        "inputs": "HRV, battito a riposo, sonno, stress, batteria, carico, seduta",
+        "how": "Legge i segnali del corpo e dice se oggi si è «pronto», «cauto», in «scarico» o «sconosciuto».\n- HRV (variabilità del battito), rispetto ai propri valori: moderato sotto la media di 1,5 deviazioni standard (DS), forte sotto 2. Senza norma personale, con almeno 3 notti: −10% moderato, −20% forte.\n- Battito a riposo: moderato a +1,5 DS, forte a +2 DS. Senza norma: +3 battiti moderato, +6 forte.\n- Sonno: sotto 6 ore moderato, sotto 5 forte.\n- Prontezza Garmin: sotto 55 moderata, sotto 40 forte.\n- Stress sopra 60: moderato. Batteria Garmin sotto 40: moderata.\n- Rapporto di carico (ACWR): da 1,35 moderato, da 1,50 forte.\n- «Scarico»: un segnale forte del corpo rispetto alla propria norma, o 2 forti, o 1 forte e 1 moderato, o 3 moderati.\n- «Cauto»: almeno un segnale. «Pronto»: nessun segnale. «Sconosciuto»: niente dati notturni né check-in.\n- La notte è parziale con meno di 4 ore di sonno o senza HRV: i segnali forti pesano meno e senza segnali forti si resta «cauto».\n- La seduta è riposo, facile, media (almeno 45 minuti o forza, o senza passi) o dura (ripetizioni, più di un intervallo, o almeno 90 minuti).",
+        "file": "`readiness.py` · `assess_day`, `read_signals`, `state_from_signals`, `session_demand`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Conflitto con la seduta di oggi",
+        "purpose": "Segnala una seduta dura in un giorno poco favorevole.",
+        "inputs": "Prontezza, HRV e seduta di oggi",
+        "how": "Con prontezza sotto 60, o HRV calata di almeno 15 ms rispetto ai giorni prima, e una seduta con tratti veloci o senza fasi, propone «sposta a domani» o «più morbida». Il calcolo esiste ma nessuna schermata lo mostra.",
+        "file": "`body_insights.py:463` · `assess_conflict`",
+        "status": "Solo API"
+      },
+      {
+        "name": "Norma personale",
+        "purpose": "Stima i valori abituali della persona.",
+        "inputs": "Valori notturni della persona",
+        "how": "Servono almeno 14 valori. La norma è la media più o meno 1,5 deviazioni standard (mai sotto 1).",
+        "file": "`body_insights.py:55` · `compute_biometric_norm`, `routes_body.py`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Check-in",
+        "purpose": "Porta il riscontro dell’atleta nella prontezza.",
+        "inputs": "Risposte al check-in degli ultimi due giorni",
+        "how": "Guarda gli ultimi due giorni. Il dolore è un segnale forte; «troppo dura» e «stanco» sono moderati. Il dolore prende il posto della stanchezza.",
+        "file": "`checkin.py:134`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Freschezza alla gara",
+        "purpose": "Legge il saldo forma–fatica previsto per la gara.",
+        "inputs": "TSB alla data gara",
+        "how": "Sotto 0 insufficiente. Sotto 5 moderato. Da 5 a 20 ottimale. Sopra 20 troppo scarico.",
+        "file": "`fitness_fatigue.py:305–350`",
+        "status": "Attiva"
+      }
+    ]
+  },
+  {
+    "title": "Previsioni e scarto dall’obiettivo",
+    "entries": [
+      {
+        "name": "Riegel",
+        "purpose": "Proietta una prestazione su una distanza diversa.",
+        "inputs": "Tempo e distanza di riferimento, distanza della gara",
+        "how": "Il nuovo tempo è il tempo noto per il rapporto fra le distanze elevato a 1,06.",
+        "file": "`race_prediction.py` · `calculate_riegel_time`, `RIEGEL_EXPONENT`",
+        "status": "Attiva"
+      },
+      {
+        "name": "VDOT (approssimazione)",
+        "purpose": "Ricava un tempo di maratona dall’indice VDOT.",
+        "inputs": "VDOT",
+        "how": "Tempo di maratona in secondi: circa 25.700 meno 286 per il VDOT, fra 2 e 6 ore. È un’approssimazione, non la tabella di Daniels.",
+        "file": "`race_prediction.py` · `vdot_to_marathon_seconds`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Stima dal VO₂max",
+        "purpose": "Usa il VO₂max come secondo riferimento.",
+        "inputs": "VO₂max e distanza",
+        "how": "Si usa solo con VO₂max di almeno 35: si stima la maratona e da lì, con Riegel, la distanza della gara.",
+        "file": "`race_prediction.py` · `vo2max_race_seconds`, `VO2_MIN_TRUSTED`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Miglior prestazione di riferimento",
+        "purpose": "Sceglie la corsa più informativa per la previsione.",
+        "inputs": "Corse recenti, battito e distanza della gara",
+        "how": "Sceglie la corsa che dà la stima Riegel più veloce.\n- Lunghezza minima: 3 km per gare sotto 18 km, 5 km fra 18 e 35, 7,5 km oltre 35.\n- Esclude le corse facili: battito sotto la soglia aerobica meno 5 e distanza sotto il 60% della gara.",
+        "file": "`race_prediction.py` · `_best_effort`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Previsione finale",
+        "purpose": "Combina i due riferimenti per il tempo atteso.",
+        "inputs": "Stime di gara da Riegel e VO₂max",
+        "how": "Se le due stime (Riegel e VO₂max) differiscono più del 5%, mostra un intervallo e usa la media; altrimenti usa Riegel.",
+        "file": "`race_prediction.py` · `VO2_DISAGREEMENT`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Scarto dall’obiettivo",
+        "purpose": "Confronta il tempo atteso con quello desiderato.",
+        "inputs": "Tempo previsto, tempo obiettivo e aderenza",
+        "how": "Lo scarto è la differenza fra previsione e obiettivo, in percentuale dell’obiettivo. Con un intervallo usa il tempo più lento.\n- Fino a −1%: «avanti».\n- Fino a +2%: «in linea».\n- Fino a +6%: «ambizioso».\n- Oltre: «fuori portata».\n- Se hai fatto meno del 70% delle sedute, il giudizio peggiora di un gradino.",
+        "file": "`race_prediction.py` · `band_for_gap`, `SESSION_ADHERENCE_MIN`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Aderenza",
+        "purpose": "Misura quanto del piano è stato seguito.",
+        "inputs": "Sedute e corse degli ultimi 42 giorni",
+        "how": "Conta le sedute del piano degli ultimi 42 giorni e le abbina alle corse dello stesso giorno, con un giorno di tolleranza.",
+        "file": "`race_prediction.py` · `assess_adherence`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Rischio",
+        "purpose": "Segnala fattori che complicano la preparazione.",
+        "inputs": "Carico, prontezza e crescita necessaria",
+        "how": "Conta i segnali di attenzione: nessuno «basso», uno «moderato», due o più «alto».\n- Rapporto di carico (ACWR) oltre 1,30 (la prontezza di ogni giorno usa 1,35), o sotto 0,80 se mancano più di 21 giorni.\n- Prontezza media degli ultimi 7 giorni calata di almeno 8 punti, o sotto 50.\n- Volume che dovrebbe crescere più del 10% a settimana per arrivare al picco.",
+        "file": "`race_prediction.py` · `assess_risk`, `required_ramp_pct`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Finestre di contesto",
+        "purpose": "Delimita i periodi usati nel calcolo.",
+        "inputs": "Corse recenti e data gara",
+        "how": "Corse degli ultimi 56 giorni. Con più di 12 settimane alla gara il commento ha un tono più morbido (il quadro può cambiare). Negli ultimi 21 giorni un carico in calo è considerato scarico pre-gara e non viene segnalato.",
+        "file": "`race_prediction.py`",
+        "status": "Attiva"
+      }
+    ]
+  },
+  {
+    "title": "Obiettivo: adeguatezza del piano",
+    "entries": [
+      {
+        "name": "Guida al lungo",
+        "purpose": "Verifica se il lungo prepara alla distanza scelta.",
+        "inputs": "Distanza gara e lungo previsto",
+        "how": "Lungo di riferimento, con il 10% di tolleranza.\n- Maratona: 30 km.\n- Mezza: 18 km.\n- 10 km: 12 km.\n- 5 km: 8 km.\n- La corsa più lunga già fatta conta solo se la gara è almeno il 95% della distanza di riferimento.",
+        "file": "`goal_fit.py` · `LONGEST_RUN_GUIDE`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Copertura",
+        "purpose": "Trova buchi vicino alla gara.",
+        "inputs": "Data gara e ultimo allenamento",
+        "how": "C’è un buco se l’ultima seduta del piano è più di 10 giorni prima della gara.",
+        "file": "`goal_fit.py` · `COVERAGE_GAP_DAYS`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Crescita",
+        "purpose": "Controlla quanto rapidamente sale il volume.",
+        "inputs": "Prima e ultima settimana",
+        "how": "Confronta prima e ultima settimana: segnala se la crescita media supera il 12% a settimana.",
+        "file": "`goal_fit.py` · `WEEKLY_RAMP_LIMIT`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Qualità",
+        "purpose": "Cerca stimoli veloci per un obiettivo di tempo.",
+        "inputs": "Obiettivo di tempo e sedute di qualità",
+        "how": "Se c’è un tempo obiettivo e nessuna seduta di qualità, compare un avviso.",
+        "file": "`goal_fit.py`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Scarico",
+        "purpose": "Verifica che il carico scenda prima della gara.",
+        "inputs": "Volume di picco e della settimana prima della gara",
+        "how": "Avviso se la settimana prima della gara supera l’80% del picco.",
+        "file": "`goal_fit.py` · `TAPER_FRACTION`, `programs.py`, `routes_plan.py`",
+        "status": "Attiva"
+      }
+    ]
+  },
+  {
+    "title": "Corsa: analisi e prestazione",
+    "entries": [
+      {
+        "name": "Efficienza aerobica",
+        "purpose": "Segue l’efficienza a parità di battito.",
+        "inputs": "Campioni di battito, passo, durata e soglia",
+        "how": "L’efficienza è la velocità divisa per il battito medio.\n- Contano le corse di almeno 20 minuti passati per più della metà sotto la soglia aerobica.\n- Nelle corse da 45 minuti in su confronta prima e seconda metà.\n- L’andamento confronta gli ultimi 14 giorni con quelli fra 21 e 35 giorni fa.\n- Miglioramento sopra +2% (o tendenza in salita), calo sotto −2% (o tendenza in discesa).",
+        "file": "`aerobic_efficiency.py:106` · `routes_body.py`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Correlazioni personali",
+        "purpose": "Cerca associazioni nei dati personali.",
+        "inputs": "Sonno, battito a riposo ed efficienza",
+        "how": "Cerca legami sugli ultimi 90 giorni, con almeno 6 coppie di dati.\n- Sonno e rendimento: confronta notti da almeno 7 ore con notti sotto 6,8; lo segnala se l’efficienza differisce di almeno il 2,5% o il legame è sopra 0,3.\n- Battito a riposo e HRV: confronto con il valore centrale.",
+        "file": "`correlations.py:99` · `_pearson_correlation`, `routes_body.py`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Analisi della gara",
+        "purpose": "Legge la distribuzione dello sforzo e il calo in gara.",
+        "inputs": "Ritmo, quota, battito, distanza e tempi",
+        "how": "Vale per corse di almeno 8 km; la maratona è riconosciuta entro 1 km da 42,195.\n- Il «muro» si cerca dal km 30 nelle corse di almeno 35 km, altrimenti dal 75% della distanza.\n- Parità entro 1,5%, calo oltre 5%, muro oltre 10%.\n- Differenza fra battito e passo: buona sotto 5%, da migliorare sotto 10%.\n- Scatto: 5%. Fermo: sotto 1 m al secondo per almeno 10 secondi.\n- Ritmo corretto per la pendenza: 3,3% per ogni punto in salita e 1,8% in discesa. È un’approssimazione semplice (studio di Minetti, 2002), non adatta ai sentieri.\n- Regolarità fra i chilometri: ottima sotto 3% di variazione, buona sotto 5%.",
+        "file": "`race_analysis.py` · `analyze`, `_gap_pace`, `workout_analysis.py:997`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Ritmo di gara",
+        "purpose": "Confronta il passo delle due metà.",
+        "inputs": "Tempi e chilometri delle due metà",
+        "how": "Confronta due metà di uguale lunghezza.\n- Seconda metà più veloce di oltre 2,5%: «negativo».\n- Entro 2,5%: «regolare».\n- Più lenta di oltre 2,5%: «positivo».",
+        "file": "`technique.py` · `technique.read_pacing`, `technique.fetch_activity_form`, `routes_coach`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Forma di corsa",
+        "purpose": "Valuta i gesti della corsa.",
+        "inputs": "Cadenza, contatto, oscillazione, equilibrio e ritmo",
+        "how": "Giudica i dati del gesto.\n- Cadenza (passi al minuto): sotto 160 da lavorarci, sotto 170 nella norma, oltre buona.\n- Contatto a terra: buono sotto 240 ms, nella norma sotto 280.\n- Oscillazione verticale: buona sotto 8 cm, nella norma sotto 10.\n- Equilibrio fra i piedi: buono entro 1 punto, nella norma entro 2,5.\n- Oscillazione rispetto alla falcata: buona sotto 7%, nella norma sotto 9%.\n- Oltre 6:30 al km il contatto a terra non viene giudicato.",
+        "file": "`technique.py` · `_running_metrics`, `SLOW_RUN_PACE_SEC_PER_KM`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Analisi di un’uscita",
+        "purpose": "Evidenzia cosa è successo lungo l’uscita.",
+        "inputs": "Flussi di corsa, dati notturni e informazioni sulla seduta",
+        "how": "Solo per la corsa, con almeno 120 misure. Una cadenza sotto 110 viene raddoppiata; la pendenza si misura su almeno 20 m.\n- Salto del battito di almeno 13 battiti al minuto che resta almeno 11 sopra il valore di prima.\n- Salita: pendenza da 2,5% o dislivello da 8 m.\n- Scatto di ritmo di almeno il 15%.\n- Passo che cala: almeno 10 secondi al km con falcata ridotta del 5% e cadenza stabile (entro 3,5), oppure almeno 12 secondi con cadenza in calo di 5.\n- Muro di energia: corse di almeno 60 minuti e 12 km, passo peggiore di 20 secondi al km mentre il battito scende di 4.\n- Partenza troppo veloce: primi 3 km più veloci della media di 14 secondi al km e ultimo terzo più lento di 15.\n- Notte prima: battito a riposo +4 o HRV −18%.\n- Alimentazione: corse da 65 minuti con carboidrati del giorno prima sotto il 75% dell’obiettivo.\n- Parziali ogni 5 km da 12 km in su, ogni 2 km da 4 km, altrimenti ogni km.\n- Se il sensore del battito è dubbio, l’evento ne tiene conto.",
+        "file": "`workout_analysis.py` · `compute_workout_analysis`, `analyze_workout_streams`, `routes_coach.py`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Affidabilità del battito",
+        "purpose": "Segnala misure del battito sospette.",
+        "inputs": "Battito, velocità e cadenza",
+        "how": "Cerca misure sospette.\n- Un salto di almeno 12 battiti al minuto a velocità stabile è dubbio.\n- Il battito è inaffidabile se il salto coincide con la cadenza, o se insieme al salto il sensore segue la cadenza per almeno il 20% della corsa.\n- «Segue la cadenza» vuol dire valori entro 5 l’uno dall’altro, con cadenza da 140.\n- Sono dubbi anche i vuoti di almeno 10 secondi che coprono almeno il 10% del tempo.",
+        "file": "`hr_reliability.py:184,268–284`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Pulizia del battito",
+        "purpose": "Filtra i campioni poco plausibili.",
+        "inputs": "Flusso di battito, cadenza e soglia",
+        "how": "Si usa nei calcoli su ritmi, analisi, zone ed efficienza.\n- Scarta valori sotto 35 o sopra 215 battiti al minuto; con soglia nota e senza zone manuali il massimo è la soglia per 1,15 più 5.\n- Scarta i salti di oltre 5 battiti al secondo che rientrano entro 10 secondi.\n- Scarta i tratti in cui il sensore segue la cadenza invece del cuore (entro 3, per almeno 20 secondi).",
+        "file": "`hr_cleaning.py` · `paces`, `workout_analysis`, `intensity`, `aerobic_efficiency`, `zone_recalibration`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Ripetute e tendenze di tecnica",
+        "purpose": "Legge i giri dell’orologio e segue i cambiamenti del gesto.",
+        "inputs": "Giri Garmin, metriche di corsa",
+        "how": "Legge i giri dell’orologio e l’andamento della tecnica.\n- Le ripetute sono i giri «attivi» di Garmin, se almeno 2 e se l’allenamento è strutturato o il titolo parla di ripetute.\n- Il recupero è il giro di riposo che segue.\n- La tendenza richiede almeno 3 sedute: l’ultima si confronta con la media delle precedenti; sotto il 3% di differenza è «stabile».",
+        "file": "`run_laps.py:95, technique.py:740`",
+        "status": "Attiva"
+      }
+    ]
+  },
+  {
+    "title": "Progressi, costanza e riepilogo settimanale",
+    "entries": [
+      {
+        "name": "Punti",
+        "purpose": "Riconosce allenamento e recupero con punti.",
+        "inputs": "Attività, piano, riposo e check-in",
+        "how": "Assegna o toglie punti.\n- +10 per ogni seduta del piano fatta.\n- +5 per un riposo rispettato, al massimo 2 giorni a settimana.\n- +3 per un check-in.\n- +10 per aver alleggerito una seduta dura dopo dolore o stanchezza (meno del 70% del tempo previsto).\n- +20 per una settimana attiva (2 sedute o più) e +20 se tutto il piano è fatto.\n- +10 per un giorno non previsto, al massimo 5.\n- −10 oltre il 130% del piano: correre di più non vale punti.",
+        "file": "`progress.py`",
+        "status": "Solo API"
+      },
+      {
+        "name": "Gettoni di recupero",
+        "purpose": "Protegge una serie quando salta una settimana.",
+        "inputs": "Settimane attive e dolore",
+        "how": "Uno ogni 4 settimane attive di fila, al massimo 2. Salva la serie quando una settimana non è attiva e non è già protetta dal dolore.",
+        "file": "`progress.py` · `walk_weeks`",
+        "status": "Solo API"
+      },
+      {
+        "name": "Badge",
+        "purpose": "Assegna riconoscimenti per traguardi ricorrenti.",
+        "inputs": "Serie e check-in",
+        "how": "Riconoscimenti per serie di 4, 12 e 26 settimane, 7 check-in, primo passo, settimana completa, ascolto del corpo e livelli 2 e 3.",
+        "file": "`progress.py:50–52`",
+        "status": "Solo API"
+      },
+      {
+        "name": "Riepilogo",
+        "purpose": "Concentra i fatti importanti della settimana.",
+        "inputs": "Attività e sedute delle ultime settimane",
+        "how": "Un titolo, al massimo 4 fatti salienti e la serie su 52 settimane.",
+        "file": "`weekly_summary.py:112` · `MAX_HIGHLIGHTS`, `progress.summary_of_week`, `routes_summary.py`, `routes_progress.py`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Settimana completata",
+        "purpose": "Decide se mostrare la settimana completa.",
+        "inputs": "Sedute previste e attività associate",
+        "how": "La settimana è completa solo se tutte le sedute previste sono fatte. Le attività fuori piano non bastano.",
+        "file": "`web/src/lib/completedWeek.ts`",
+        "status": "Attiva"
+      }
+    ]
+  },
+  {
+    "title": "Nutrizione ed energia",
+    "entries": [
+      {
+        "name": "Costo per sport",
+        "purpose": "Converte durata e sport in costo energetico.",
+        "inputs": "Peso, sport, durata e calorie registrate",
+        "how": "Calorie per kg di peso all’ora: corsa 10, bici 7,5, nuoto 8, forza 5, camminata 3,5, calisthenics 5,5, escursione 6, sci 6,5, tennis 7, arrampicata 7, padel 5, vela 3, calcetto 8, beach volley 8, altro 5. Se le calorie sono registrate, si usano quelle.",
+        "file": "`energy.py` · `KCAL_PER_KG_PER_HOUR`",
+        "status": "Solo API"
+      },
+      {
+        "name": "Costo dei passi",
+        "purpose": "Stima la quota di energia per gli spostamenti a piedi.",
+        "inputs": "Peso, passi e attività",
+        "how": "0,00055 calorie (kcal) per kg a ogni passo. Passi al minuto stimati: corsa 165, camminata 110, escursione 100.",
+        "file": "`energy.py`",
+        "status": "Solo API"
+      },
+      {
+        "name": "Metabolismo a riposo",
+        "purpose": "Stima le calorie necessarie a riposo.",
+        "inputs": "Metabolismo Garmin o peso",
+        "how": "Usa nell’ordine: formula di Mifflin-St Jeor con i dati del profilo, valore di Garmin, 22 kcal per kg.",
+        "file": "`api/routes_energy.py:218`, `energy.py:171`",
+        "status": "Solo API"
+      },
+      {
+        "name": "Stima del giorno",
+        "purpose": "Stima la spesa complessiva della giornata.",
+        "inputs": "Riposo, attività, minuti, passi e totale Garmin",
+        "how": "Riposo più costo delle attività, meno la parte di riposo già contata durante l’attività, più i passi. Se Garmin dà il totale, si usa quello.",
+        "file": "`energy.py` · `day_energy`",
+        "status": "Solo API"
+      },
+      {
+        "name": "Avviso di carburante",
+        "purpose": "Segnala un possibile bisogno di reintegro.",
+        "inputs": "Ora, seduta e bilancio di energia",
+        "how": "Nei giorni con almeno 20 minuti di allenamento, dopo le 18, avvisa se hai mangiato meno del 70% di quanto consumato.",
+        "file": "`energy.py` · `REFUEL_HOUR`, `REFUEL_SHARE`, `routes_energy.py`",
+        "status": "Solo API"
+      },
+      {
+        "name": "Fasce di carboidrati",
+        "purpose": "Adatta i carboidrati al carico previsto.",
+        "inputs": "Peso e carico del giorno",
+        "how": "Grammi per kg di peso secondo il carico del giorno.\n- Riposo: 2,2–3,2.\n- Facile: 3–4.\n- Moderato: 4–5.\n- Duro: 5–6,5.\n- Molto lungo: 6,5–8.\n- Le fasce si basano sul consenso; la fonte non è indicata.",
+        "file": "`nutrition.py`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Proteine, grassi e due giorni duri",
+        "purpose": "Stima proteine e grassi e considera due giorni duri di fila.",
+        "inputs": "Peso e successione delle sedute dure",
+        "how": "Proteine 1,6–1,8 g per kg, grassi 0,8–1. Prima di un secondo giorno duro di fila, la sera si aggiunge 1 g di carboidrati per kg.",
+        "file": "`nutrition.py`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Peso di riferimento",
+        "purpose": "Permette una stima se il peso manca.",
+        "inputs": "Profilo e peso se disponibile",
+        "how": "Se manca il peso usa 70 kg e lo dichiara.",
+        "file": "`nutrition.py`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Costo netto della seduta",
+        "purpose": "Stima l’energia aggiuntiva di una seduta.",
+        "inputs": "Sport, minuti e peso",
+        "how": "Calorie per kg al minuto: corsa 0,175, bici 0,125, nuoto 0,145, forza 0,075, altro 0,110. Per il resto della giornata si moltiplica per 1,35.",
+        "file": "`nutrition.py`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Metabolismo basale",
+        "purpose": "Stima il consumo basale dai dati del profilo.",
+        "inputs": "Peso, altezza, età e sesso indicato",
+        "how": "Formula di Mifflin-St Jeor: 10 × peso + 6,25 × altezza − 5 × età, poi +5 per un uomo, −161 per una donna, −78 se non indicato.",
+        "file": "`nutrition.py` · `basal_metabolic_rate`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Taglio dei carboidrati",
+        "purpose": "Mantiene vicini i totali di energia e macronutrienti.",
+        "inputs": "Macronutrienti, peso e fabbisogno",
+        "how": "Se l’energia di proteine, grassi e carboidrati supera il fabbisogno di oltre il 10%, riduce i carboidrati, mai sotto 2,2 g per kg.",
+        "file": "`nutrition.py` · `_trim_carbs_to_energy`, `ENERGY_TOLERANCE`, `MIN_CARB_G_PER_KG`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Energia per grammo",
+        "purpose": "Converte i grammi in energia.",
+        "inputs": "Grammi dei macronutrienti",
+        "how": "Carboidrati 4 kcal, proteine 4, grassi 9.",
+        "file": "`nutrition.py`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Classificazione del carico",
+        "purpose": "Assegna la fascia di carico alla giornata.",
+        "inputs": "Durata, sport e minuti di qualità",
+        "how": "Assegna il carico della giornata.\n- Da 140 minuti: molto lungo.\n- Da 75 minuti, o qualità in una seduta di almeno 30: duro.\n- Da 50 minuti: moderato.\n- Altrimenti facile.\n- Forza e altri sport: moderato solo da 75 minuti.",
+        "file": "`nutrition.py:301` · `classify_load`, `day_target`, `daily_fuelling`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Stima dei macronutrienti",
+        "purpose": "Ricava una stima di un pasto da un’immagine o dal testo.",
+        "inputs": "Foto oppure descrizione",
+        "how": "Una foto o una descrizione viene letta da un modello AI, che stima carboidrati, proteine e grassi.",
+        "file": "`nutrition.py`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Pasti e carburante per la seduta",
+        "purpose": "Distribuisce l’energia e suggerisce carboidrati durante e dopo.",
+        "inputs": "Carico, durata, peso e attività registrata",
+        "how": "Distribuisce carboidrati e proteine nella giornata (percentuali: carboidrati / proteine).\n- Con allenamento: colazione 25/20, prima 15/5, subito dopo 15/20, pranzo 20/25, spuntino 5/5, cena 20/25.\n- A riposo: colazione 25/20, spuntino del mattino 10/10, pranzo 30/30, spuntino 10/10, cena 25/30.\n- Durante la seduta: da 80 minuti 30–45 g di carboidrati all’ora, da 120 minuti 45–60 (non per forza e altri sport).\n- Dopo un carico duro o molto lungo: 0,8 g di carboidrati e 0,3 g di proteine per kg.\n- L’obiettivo sale se fai oltre il 120% del previsto. Tolleranza 5%.",
+        "file": "`nutrition.py`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Energia di un’attività manuale",
+        "purpose": "Stima le calorie quando si registra a mano.",
+        "inputs": "Peso, ore, sport e sforzo percepito (RPE)",
+        "how": "Calorie dello sport per kg all’ora × (0,6 + 0,08 × sforzo percepito, fra 0,5 e 1,5) × peso × ore. Se manca lo sforzo vale 6. I valori per sport sono quelli di «Costo per sport».",
+        "file": "`api/routes_energy.py:128`",
+        "status": "Attiva"
+      }
+    ]
+  },
+  {
+    "title": "Dati corporei e sonno",
+    "entries": [
+      {
+        "name": "Fasi del sonno, Garmin",
+        "purpose": "Legge le fasi del sonno registrate da Garmin.",
+        "inputs": "Risposta Garmin sul sonno",
+        "how": "Dal riepilogo del sonno di Garmin legge durata totale, profondo, leggero, REM e veglia (secondi convertiti in minuti arrotondati), più il punteggio complessivo e il suo giudizio. Senza durata totale le fasi non vengono mostrate.",
+        "file": "`body_insights.py:320–336`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Fonte e affidabilità del sonno notturno",
+        "purpose": "Riduce il peso dei segnali se manca parte della notte.",
+        "inputs": "Affidabilità delle misure notturne",
+        "how": "Se la notte è registrata solo in parte, i segnali forti pesano meno.",
+        "file": "`readiness.py:329` · `overnight_reliability`",
+        "status": "Attiva"
+      }
+    ]
+  },
+  {
+    "title": "Crediti AI",
+    "entries": [
+      {
+        "name": "Limiti",
+        "purpose": "Limita le richieste a pagamento nel periodo.",
+        "inputs": "Tipo di richiesta, ora e crediti già impegnati",
+        "how": "Un piano al mese (mese calcolato sull’ora di Roma) e 3 varianti o modifiche a settimana, da lunedì. Un credito riservato scade dopo 30 minuti.",
+        "file": "`credits.py` · `RESERVATION_TTL`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Gli amministratori non consumano crediti",
+        "purpose": "Applica l’esenzione per gli amministratori.",
+        "inputs": "Ruolo dell’account",
+        "how": "Gli amministratori non consumano crediti.",
+        "file": "`credits.py` · `is_unlimited`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Il credito si scala solo a risultato salvato",
+        "purpose": "Registra il consumo quando c’è una proposta AI salvata.",
+        "inputs": "Prenotazione e risultato salvato",
+        "how": "Si paga solo quando la proposta scritta dall’AI è salvata: un fallimento non costa. Ripiego a regole, rinnovo e anteprima non consumano crediti.",
+        "file": "`credits.py` · `settle`, `_reserve`, `reserve_for`",
+        "status": "Attiva"
+      }
+    ]
+  },
+  {
+    "title": "Abbinamento attività-sedute e duplicati",
+    "entries": [
+      {
+        "name": "Duplicati Strava / Garmin",
+        "purpose": "Evita di contare due volte la stessa attività.",
+        "inputs": "Inizio, durata, sport e identificativi Garmin e Strava",
+        "how": "Confronta ogni attività di Strava con quelle di Garmin.\n- Se Strava l’ha ricevuta da Garmin: stesso tipo di sport entro 15 minuti, altrimenti qualunque sport entro 5 minuti; la durata non si controlla.\n- Altrimenti: stesso tipo di sport, inizio entro 5 minuti e sovrapposizione di almeno l’80% del tratto più breve; vince l’inizio più vicino.\n- Se nulla corrisponde è un’attività a sé.",
+        "file": "`history.py:749` · `history.match_duplicates`, `garmin_ping_`, `garmin_push_`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Seduta del piano fatta",
+        "purpose": "Stabilisce quale seduta può essere segnata come svolta.",
+        "inputs": "Attività e calendario con ID, nomi, date e sport",
+        "how": "Decide quale seduta segnare come svolta.\n- Se l’attività indica già la seduta, la spunta anche in un altro giorno.\n- Un allenamento Garmin preferisce la seduta dello stesso giorno; in un altro giorno, se creato da Passo, viene collegato senza spunta.\n- Per i programmi attivi contano giorno e tipo di sport.\n- Il calisthenics può completare una seduta di forza.\n- Un’attività vale per una sola seduta.",
+        "file": "`programs.py:697–774`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Corse fatte per il piano",
+        "purpose": "Porta gli allenamenti già fatti nel contesto del piano.",
+        "inputs": "Minuti di corsa e altri allenamenti effettivi",
+        "how": "I minuti corsi diventano una seduta facile «fatta»; un giorno con altri sport conta come «allenamento fatto».",
+        "file": "`plan_generator.py` · `done_sessions`",
+        "status": "Attiva"
+      }
+    ]
+  },
+  {
+    "title": "Sincronizzazione Garmin e riconciliazione",
+    "entries": [
+      {
+        "name": "Impronta di un allenamento",
+        "purpose": "Confronta il contenuto degli allenamenti senza dipendere dagli ID.",
+        "inputs": "Fasi e ripetizioni dell’allenamento",
+        "how": "Riassume passi e ripetizioni in un codice, con valori arrotondati e senza badare agli identificativi: così confronta due allenamenti. Riconosce anche il codice della versione precedente.",
+        "file": "`garmin_sync.py` · `workout_fingerprint`, `legacy_workout_fingerprint`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Chiave di una seduta",
+        "purpose": "Crea un riferimento stabile per data e titolo.",
+        "inputs": "Data e titolo",
+        "how": "Unisce data e titolo, ignorando differenze di spazi e maiuscole.",
+        "file": "`garmin_sync.py` · `session_key`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Riconciliazione",
+        "purpose": "Allinea il programma locale con il calendario remoto.",
+        "inputs": "Sedute Passo e allenamenti Garmin",
+        "how": "Collega le sedute di Passo agli allenamenti di Garmin.\n- Ne riprende uno già su Garmin solo se è l’unico con stessa data, titolo e sport, e se coincidono descrizione e contenuto.\n- In caso di dubbio segnala un conflitto.\n- Cancella da Garmin solo gli allenamenti con il contrassegno di Passo.",
+        "file": "`garmin_push.py` · `[Passo:…]`, `_match_remote`, `_remove_owned`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Spostamento o eliminazione",
+        "purpose": "Ferma le modifiche remote quando la verifica fallisce.",
+        "inputs": "Allenamento remoto, origine, stato di sync e permessi",
+        "how": "Per gli allenamenti non creati da Passo serve una conferma esplicita; in caso di dubbio la modifica si ferma. Per una seduta del piano si aggiorna prima Passo e poi Garmin: se Garmin non risponde resta «Garmin da aggiornare» e si completa all’invio successivo.",
+        "file": "`linked_calendar.py` · `external_workout`, `passo_session`, `workout_changed`, `sync_running`, `read_only`",
+        "status": "Attiva"
+      }
+    ]
+  },
+  {
+    "title": "Importazione Strava",
+    "entries": [
+      {
+        "name": "Usura delle scarpe",
+        "purpose": "Stima quanto restano utilizzabili le scarpe.",
+        "inputs": "Chilometri totali e degli ultimi 56 giorni",
+        "how": "La soglia è 700 km. L’usura è la percentuale dei km fatti. Le settimane restanti si stimano dai km medi degli ultimi 56 giorni.",
+        "file": "`strava_sync.py:557–591` · `WEAR_THRESHOLD_KM`, `RECENT_WINDOW_DAYS`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Mappatura degli sport",
+        "purpose": "Traduce lo sport di Strava nel formato di Passo.",
+        "inputs": "Sport dichiarato da Strava",
+        "how": "Corsa (anche su sentiero o virtuale) diventa corsa; tutte le bici diventano bici; il nuoto resta nuoto; pesi, allenamento generico e CrossFit diventano forza; il resto è «altro».",
+        "file": "`strava_sync.py` · `STRAVA_SPORT_TO_OURS`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Compatibilità sport con il piano",
+        "purpose": "Controlla se attività e seduta sono compatibili.",
+        "inputs": "Sport registrato e quello del piano",
+        "how": "Attività e seduta vanno d’accordo se sono dello stesso tipo di sport. Unica eccezione: la forza vale per una seduta di calisthenics.",
+        "file": "`strava_sync.py` · `_sport_compatible`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Riepilogo del piano per il confronto",
+        "purpose": "Riepiloga la seduta per confrontarla con Strava.",
+        "inputs": "Fasi della seduta",
+        "how": "Per il confronto con Strava conta solo i tratti a tempo, per scelta.",
+        "file": "`strava_sync.py` · `_planned_summary`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Confronto Strava dal vivo",
+        "purpose": "Trova l’attività da confrontare con l’allenamento.",
+        "inputs": "Giorno, sport e durata di piano e attività",
+        "how": "Cerca un’attività dello stesso giorno e sport; vince quella con la durata più vicina.",
+        "file": "`strava_sync.py:413–480` · `liveMatchSlot`",
+        "status": "Attiva"
+      }
+    ]
+  },
+  {
+    "title": "Uso dell’AI",
+    "entries": [
+      {
+        "name": "Testi con numeri già calcolati",
+        "purpose": "Spiega risultati e avvisi con un testo breve.",
+        "inputs": "Metriche o descrizione del pasto",
+        "how": "L’AI non calcola numeri: riceve valori già calcolati e scrive 1–2 frasi in italiano. Fa eccezione la stima di un pasto da foto o testo.",
+        "file": "`llm.py`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Scelta del modello",
+        "purpose": "Sceglie il modello per testo o immagini.",
+        "inputs": "Tipo di richiesta, modello e configurazione",
+        "how": "Un modello per i testi e uno per le immagini, scelti dalla configurazione. Attesa massima: 20 secondi per un testo, 90 per un piano, 45 per una variante.",
+        "file": "`llm.py` · OpenRouter, `deepseek/deepseek-v3.2`, `qwen/qwen3-vl-235b-a22b-instruct`, `DEFAULT_TIMEOUT_S`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Testo di ripiego",
+        "purpose": "Mostra una frase già prevista se manca la risposta AI.",
+        "inputs": "Risposta del modello o errore",
+        "how": "Se l’AI non risponde, l’app mostra un testo fisso già previsto.",
+        "file": "`llm.py` · `None`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Foto del piatto",
+        "purpose": "Permette di stimare un pasto da una foto.",
+        "inputs": "Foto e configurazione di invio",
+        "how": "L’invio è attivo solo se il servizio AI è configurato e si può spegnere. È l’unico caso in cui una foto scattata in casa va a un fornitore esterno.",
+        "file": "`llm.py` · `photo_upload_enabled`, `PASSO_PHOTO_UPLOAD=0`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Piani e varianti",
+        "purpose": "Chiede una proposta per un piano o una variante.",
+        "inputs": "Richiesta, vincoli, piano o seduta",
+        "how": "Chiede al modello un piano o una variante di seduta; per la variante ha 2 tentativi.",
+        "file": "`llm.py` · `compose_plan`, `compose_session_variant`, `routes_body`, `routes_coach`, `routes_nutrition`, `routes_plan`, `routes_summary`",
+        "status": "Attiva"
+      }
+    ]
+  },
+  {
+    "title": "Web: funzioni di calcolo",
+    "entries": [
+      {
+        "name": "Fascia di prontezza",
+        "purpose": "Assegna una fascia alla prontezza.",
+        "inputs": "Punteggio Garmin",
+        "how": "Dal punteggio di Garmin: sotto 25 «molto bassa», da 25 «bassa», da 50 «media», da 75 «alta».",
+        "file": "`readinessBand.ts:2–11` · `forma/containers.tsx`",
+        "status": "Attiva",
+        "caller": ""
+      },
+      {
+        "name": "Tipo di seduta",
+        "purpose": "Sceglie la categoria visiva della seduta.",
+        "inputs": "Sport, fasi e distanza della seduta",
+        "how": "Guarda prima se ci sono ripetute, poi se è un lungo da 15 km, poi se ci sono più intervalli. Un lungo con finale veloce resta un lungo. Forza, calisthenics, bici e nuoto hanno un tipo proprio.",
+        "file": "`sessionVisuals.ts:148` · `classifySession`",
+        "status": "Attiva",
+        "caller": ""
+      },
+      {
+        "name": "Distanza e durata della seduta",
+        "purpose": "Stima distanza e minuti.",
+        "inputs": "Sport, fasi, ritmo e durata minima",
+        "how": "Stima distanza e minuti.\n- Usa il tempo indicato; una ripetizione vale 3 secondi.\n- Bici 2,4 minuti al km; nuoto 20 minuti al km.\n- Senza ritmo usa il più lento della seduta.\n- Senza passi: 30 minuti, 45 per la forza.",
+        "file": "`sessionVisuals.ts:175–215` · `sessionDistanceKm`, `sessionDurationMinutes`",
+        "status": "Attiva",
+        "caller": ""
+      },
+      {
+        "name": "Orario abituale di allenamento",
+        "purpose": "Indovina l’orario tipico di allenamento.",
+        "inputs": "Orari delle attività",
+        "how": "È l’orario centrale di inizio negli ultimi 56 giorni.\n- Servono almeno 2 volte nello stesso giorno della settimana, altrimenti 3 nell’intera settimana.\n- Esclude camminate e attività sotto 15 minuti.\n- Fasce: mattina prima delle 10:30, mezzogiorno prima delle 15, pomeriggio prima delle 19, poi sera.",
+        "file": "`trainingHabits.ts:80`, `50–56` · `usualTrainingTime`",
+        "status": "Attiva",
+        "caller": ""
+      },
+      {
+        "name": "Momento del pasto o della seduta",
+        "purpose": "Individua il pasto o la seduta vicina.",
+        "inputs": "Ora, orario del pasto e della seduta",
+        "how": "Un pasto conta da 20 minuti prima a 45 dopo; una seduta da 10 minuti prima fino alla sua fine. Entro 60 minuti è «presto».",
+        "file": "`fuelMoment.ts:66`, costanti 16–20 · `currentMoment`",
+        "status": "Non usata",
+        "caller": ""
+      },
+      {
+        "name": "Limite dei dati d’uso inviati",
+        "purpose": "Limita gli invii del tracciamento.",
+        "inputs": "Richieste recenti e risposta HTTP",
+        "how": "Al massimo 14 invii in 61 secondi (il server ne accetta 20); se il server rifiuta per troppi invii, fa una pausa.",
+        "file": "`sendBudget.ts:1–27` · `tracker.ts`",
+        "status": "Attiva",
+        "caller": ""
+      },
+      {
+        "name": "Giorni alla gara e passo obiettivo",
+        "purpose": "Mostra il conto alla rovescia e il passo obiettivo.",
+        "inputs": "Data gara, tempo e distanza",
+        "how": "I giorni sono la differenza fra le date; il passo è il tempo obiettivo diviso i chilometri.",
+        "file": "`raceGoal.ts:37–51` · `daysToRace`, `targetPaceSecPerKm`",
+        "status": "Attiva",
+        "caller": ""
+      },
+      {
+        "name": "Frase sul passo",
+        "purpose": "Scrive quanto il passo è vicino al bersaglio.",
+        "inputs": "Passo previsto e passo obiettivo",
+        "how": "Sotto mezzo secondo al km di differenza dice «in linea»; altrimenti mostra la differenza.",
+        "file": "`raceSentence.ts:14` · `goalGapSentence`",
+        "status": "Attiva",
+        "caller": ""
+      },
+      {
+        "name": "Rapporto di carico dopo uno spostamento",
+        "purpose": "Stima il rapporto di carico dopo uno spostamento.",
+        "inputs": "Sedute passate e previste",
+        "how": "Calcola il rapporto di carico sui minuti di corsa degli ultimi 7 giorni, contando solo tratti a tempo e ripetizioni. Con un carico abituale sotto 10 minuti non dà risultato.",
+        "file": "`moveWarnings.ts:97` · `computeProjectedAcwr`",
+        "status": "Non usata",
+        "caller": ""
+      },
+      {
+        "name": "Chilometri di corsa",
+        "purpose": "Somma i chilometri corsi.",
+        "inputs": "Attività e sport",
+        "how": "Somma solo i chilometri di corsa.",
+        "file": "`weekKm.ts:5` · `runningKm`",
+        "status": "Attiva",
+        "caller": ""
+      },
+      {
+        "name": "Settimana completa nel sito",
+        "purpose": "Decide se mostrare la settimana completa.",
+        "inputs": "Piano e attività abbinate",
+        "how": "Settimana completa solo se tutte le sedute previste sono fatte.",
+        "file": "`completedWeek.ts:5`",
+        "status": "Attiva",
+        "caller": ""
+      },
+      {
+        "name": "Abbinamento nel sito",
+        "purpose": "Abbina una seduta a un’attività reale.",
+        "inputs": "Piano e attività registrate",
+        "how": "Usa le stesse priorità della voce «Seduta del piano fatta».",
+        "file": "`plannedActivities.ts:45` · `matchPlannedActivities`",
+        "status": "Attiva",
+        "caller": ""
+      },
+      {
+        "name": "Prontezza di riserva in Oggi",
+        "purpose": "Dà un’indicazione quando manca il verdetto.",
+        "inputs": "Punteggio di prontezza disponibile",
+        "how": "Si usa quando manca il verdetto.\n- Punteggio da 60 «pronto», da 35 «cauto», sotto 35 «scarico»; senza punteggio «sconosciuto».\n- «Più morbida» toglie una ripetizione al primo blocco che ne ha più di 2, altrimenti toglie l’ultimo tratto di lavoro.\n- La seduta facile è un passo unico di 40 minuti.",
+        "file": "`web/src/components/v2/oggi/model.ts:208–251`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Una sola seduta",
+        "purpose": "Crea al volo una singola corsa dalle proprie zone di ritmo.",
+        "inputs": "Tipo di seduta, minuti e zone di ritmo",
+        "how": "Crea una corsa singola dalle proprie zone di ritmo; senza zone si va a sensazione.\n- Durate: 30, 45, 60 o 75 minuti; per il lungo 60, 75, 90 o 120.\n- Lento e lungo: tutto in zona 2.\n- Progressivo: 40% in zona 2, 30% in zona 3, il resto in zona 4.\n- Soglia e ripetute: 15 minuti in zona 1, tratti di 8 minuti in zona 4 o di 3 in zona 5 con 2 di recupero, poi 10 minuti in zona 1.\n- Ripetizioni: minuti meno 25, divisi per tratto più 2; almeno 1 per la soglia e 2 per le ripetute.",
+        "file": "`web/src/components/v2/piano/singleSession.ts:31`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Grafici di Forma",
+        "purpose": "Prepara curve, aderenza e zone per le schermate di Forma.",
+        "inputs": "Fatica, piano, attività e segmenti",
+        "how": "Prepara curve, aderenza e zone.\n- La curva mostra il passato e 14 giorni previsti, o fino alla gara se manca al massimo 21 giorni.\n- La variazione a 4 settimane richiede almeno 14 giorni di storia.\n- La fatica è «stabile» se cambia meno di 1 in 7 giorni.\n- Lungo: seduta di tipo lungo, oppure almeno 15 km o 90 minuti.\n- Aderenza: sedute fatte divise per quelle previste.\n- Sforzo di un tratto dal battito medio: «facile», «medio» o «forte» (stima).",
+        "file": "`web/src/components/v2/forma/derive.ts`",
+        "status": "Attiva"
+      }
+    ]
+  },
+  {
+    "title": "Record, storico e notifiche",
+    "entries": [
+      {
+        "name": "Record personali",
+        "purpose": "Riconosce un miglior tempo di riferimento.",
+        "inputs": "Sforzi registrati, distanza, attività intere",
+        "how": "Usa il miglior tratto entro lo 0,5% della distanza, altrimenti una corsa intera entro il 3%. Conta anche le settimane di fila con corsa.",
+        "file": "`athlete.py:221–320`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Frequenza dello storico",
+        "purpose": "Evita riletture troppo ravvicinate e sceglie quanto importare.",
+        "inputs": "Ultimo aggiornamento e richiesta di import",
+        "how": "Aspetta almeno 30 minuti fra due aggiornamenti. Rilegge gli ultimi 7 giorni, oppure fino a 730 la prima volta.",
+        "file": "`backfill.py:656–723`",
+        "status": "Attiva"
+      },
+      {
+        "name": "Promemoria Web Push",
+        "purpose": "Sceglie quando ricordare una seduta, il check-in o la settimana.",
+        "inputs": "Orari locali, calendario, ultima corsa e preferenze",
+        "how": "Avvisi dalle 7 alle 22, con una finestra di 30 minuti. Check-in entro 2 ore dall’arrivo della corsa; riepilogo la domenica alle 19. L’invio programmato è spento finché il timer non è attivato.",
+        "file": "`notifications.py:292–372`",
+        "status": "Parziale"
+      }
+    ]
+  }
+]

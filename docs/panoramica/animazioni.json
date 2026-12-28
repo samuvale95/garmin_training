@@ -1,0 +1,182 @@
+[
+  {
+    "id": "run",
+    "name": "Corsa",
+    "frames": 28,
+    "pose": 5,
+    "cycle": "0,93 s",
+    "origin": "omni",
+    "figure": "La figura corre con un tratto a pennello e un terreno che scorre.",
+    "usage": "All’apertura dell’app, durante il collegamento a Strava, mentre si legge lo storico nel primo avvio e quando si scarica la corsa in Oggi (anche a scaricamento finito). Un vecchio indicatore di caricamento con la stessa figura non compare in nessuna schermata."
+  },
+  {
+    "id": "walk",
+    "name": "Camminata",
+    "frames": 30,
+    "pose": 7,
+    "cycle": "1,50 s",
+    "origin": "omni",
+    "figure": "La figura cammina con il suolo che scorre nei caricamenti.",
+    "usage": "Mentre si prepara il piano (primo avvio, richiesta all’AI, bozza in preparazione) o si scrive sull’orologio. C’è anche nella vecchia schermata di invio manuale, che nessun pulsante apre. Nella seduta, per camminata o escursione."
+  },
+  {
+    "id": "idle",
+    "name": "In attesa",
+    "frames": 36,
+    "pose": 0,
+    "cycle": "5,83 s · avanti e indietro",
+    "origin": "omni",
+    "figure": "La figura attende quasi ferma.",
+    "usage": "Quando il server tarda più di 2,5 secondi a rispondere. Sparisce quando arriva la risposta o si chiude l’attesa."
+  },
+  {
+    "id": "stretch",
+    "name": "Allungamento",
+    "frames": 30,
+    "pose": 12,
+    "cycle": "2,50 s",
+    "origin": "gesti",
+    "figure": "La figura si allunga.",
+    "usage": "Nella seduta, per corse intitolate recupero o rigenerante, per una corsa che è solo defaticamento e per mobilità, yoga, stretching, Pilates o allungamento (sport «altro»). Il defaticamento in coda a ripetute, lungo, soglia, gara o corsa facile non cambia la figura di quella seduta."
+  },
+  {
+    "id": "celebrate",
+    "name": "Esultanza",
+    "frames": 24,
+    "pose": 10,
+    "cycle": "2,00 s",
+    "origin": "gesti",
+    "figure": "La figura festeggia.",
+    "usage": "In Oggi sulla scheda «seduta fatta» (resta questa se l’attività risulta solo da Strava o è segnata a mano) e nel riepilogo dopo l’allenamento, se l’attività è letta da Garmin e la risposta a «Com’è andata?» non indica stanchezza o dolore, salvo settimana completa. Compare anche su «È nel calendario» dopo l’attivazione di una bozza."
+  },
+  {
+    "id": "laces",
+    "name": "Lacci",
+    "frames": 30,
+    "pose": 12,
+    "cycle": "2,50 s",
+    "origin": "gesti",
+    "figure": "La figura si china per allacciare le scarpe.",
+    "usage": "In Oggi, prima di una corsa da fare, quando l’app propone di alleggerire la seduta per come sta il corpo. Nel dettaglio della seduta compare una volta per dispositivo o browser, dopo aver salvato l’unica seduta del piano."
+  },
+  {
+    "id": "drink",
+    "name": "Bere",
+    "frames": 30,
+    "pose": 15,
+    "cycle": "2,50 s",
+    "origin": "gesti",
+    "figure": "La figura beve.",
+    "usage": "In Oggi nel riepilogo dopo l’allenamento, solo se l’attività è letta da Garmin, a caricamento finito e prima di rispondere a «Com’è andata?»."
+  },
+  {
+    "id": "finish",
+    "name": "Arrivo",
+    "frames": 30,
+    "pose": 13,
+    "cycle": "2,50 s",
+    "origin": "gesti",
+    "figure": "La figura sventola una bandiera a scacchi.",
+    "usage": "In Oggi su «Seduta fatta», una volta per seduta e per dispositivo o browser, con attività registrata e senza dolore o stanchezza. Compare anche sulla scheda «Settimana completa», dopo «Com’è andata?»."
+  },
+  {
+    "id": "recover",
+    "name": "Riposo",
+    "frames": 24,
+    "pose": 5,
+    "cycle": "2,00 s",
+    "origin": "gesti",
+    "figure": "La figura è seduta a terra.",
+    "usage": "Sulla scheda «Riposo» e per giorni di riposo (anche sport «altro» non riconosciuto come mobilità). In Oggi nel riepilogo dopo l’allenamento, se l’attività è letta da Garmin e rispondi «stanco» o «dolore», salvo settimana completa."
+  },
+  {
+    "id": "easy",
+    "name": "Corsa facile",
+    "frames": 23,
+    "pose": 20,
+    "cycle": "0,77 s",
+    "origin": "sport",
+    "figure": "Corsa a ritmo tranquillo.",
+    "usage": "Nella seduta, per corsa facile, lenta o senza un altro tipo riconosciuto. È anche la figura di riserva. La sua posa ferma nell’app sembra una camminata."
+  },
+  {
+    "id": "long",
+    "name": "Lungo",
+    "frames": 24,
+    "pose": 21,
+    "cycle": "0,80 s",
+    "origin": "sport",
+    "figure": "Corsa continua e regolare.",
+    "usage": "Nella seduta, per un lungo riconosciuto dal titolo o da almeno 15 km, se non vale un altro tipo. La sua posa ferma nell’app sembra una camminata."
+  },
+  {
+    "id": "tempo",
+    "name": "Soglia",
+    "frames": 20,
+    "pose": 0,
+    "cycle": "0,67 s",
+    "origin": "sport",
+    "figure": "Corsa sostenuta.",
+    "usage": "Nella seduta, per soglia, tempo run, progressivo o passo gara, maratona o mezza indicati nel titolo."
+  },
+  {
+    "id": "intervals",
+    "name": "Ripetute",
+    "frames": 40,
+    "pose": 6,
+    "cycle": "4,57 s · 4 cicli veloci e 3 lenti",
+    "origin": "sport",
+    "figure": "Alterna scatti e corsa lenta.",
+    "usage": "Nella seduta, per ripetute, intervalli, allunghi e salite indicati nel titolo, o con blocchi ripetuti o più tratti di lavoro."
+  },
+  {
+    "id": "fartlek",
+    "name": "Fartlek",
+    "frames": 40,
+    "pose": 0,
+    "cycle": "8,00 s · blocchi di durata disuguale",
+    "origin": "sport",
+    "figure": "Alterna accelerazioni e tratti facili.",
+    "usage": "Nella seduta, quando il titolo contiene fartlek o variazioni."
+  },
+  {
+    "id": "race",
+    "name": "Gara",
+    "frames": 19,
+    "pose": 0,
+    "cycle": "0,63 s",
+    "origin": "sport",
+    "figure": "Corsa di gara, con passo rapido.",
+    "usage": "Nella seduta, quando il titolo indica gara, race o maratona, mezza compresa. L’allenamento a passo gara usa «Soglia»."
+  },
+  {
+    "id": "strength",
+    "name": "Forza",
+    "frames": 30,
+    "pose": 22,
+    "cycle": "2,80 s",
+    "origin": "sport",
+    "figure": "La figura esegue un esercizio con un manubrio.",
+    "usage": "Nella seduta, per forza e calisthenics."
+  },
+  {
+    "id": "bike",
+    "name": "Bici",
+    "frames": 30,
+    "pose": 0,
+    "cycle": "1,50 s",
+    "origin": "sport",
+    "figure": "Pedalata in bicicletta.",
+    "usage": "Nella seduta, per il ciclismo."
+  },
+  {
+    "id": "swim",
+    "name": "Nuoto",
+    "frames": 36,
+    "pose": 5,
+    "cycle": "2,40 s",
+    "origin": "sport",
+    "figure": "La figura nuota.",
+    "usage": "Nella seduta, per il nuoto."
+  }
+]

@@ -1,0 +1,81 @@
+@page {
+  size: A4;
+  margin: 15mm 15mm 17mm;
+  @bottom-left {
+    content: "Passo  ·  Panoramica dell’app";
+    font: 9pt Arial, sans-serif;
+    color: #435751;
+  }
+  @bottom-right {
+    content: counter(page) " / " counter(pages);
+    font: 9pt Arial, sans-serif;
+    color: #435751;
+  }
+}
+:root {
+  color: #1b2e2a;
+  background: white;
+  font: 10pt/1.36 Arial, sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; }
+main > section + section { break-before: page; }
+/* These follow the previous section, so that no page is left almost empty. */
+main > #usate, main > #altre, main > #glossario, main > #legenda { break-before: auto; }
+#legenda { break-inside: avoid; }
+#usate > h2, #altre > h2, #glossario > h2 { margin-top: 9mm; }
+#legenda > h2 { margin-top: 5mm; font-size: 20pt; }
+h1, h2, h3 { break-after: avoid; line-height: 1.13; }
+h1, h2 { font-family: Georgia, serif; font-weight: normal; }
+h1 { font-size: 41pt; margin: 0 0 6mm; }
+h2 { font-size: 28pt; margin: 0 0 4mm; }
+h3 { font-size: 13pt; margin: 5mm 0 2mm; }
+p { margin: 0 0 2.5mm; orphans: 3; widows: 3; }
+a { color: #185e4c; text-underline-offset: .15em; }
+code { font: 9pt Menlo, monospace; }
+small, .ref { font-size: 9pt; }
+.ref { display: block; color: #435751; margin-top: 1mm; }
+.cover { min-height: 238mm; border-top: 2mm solid #185e4c; padding-top: 17mm; }
+.cover .date { font-weight: bold; color: #185e4c; margin-bottom: 5mm; }
+.cover .lead { max-width: 122mm; font-size: 13pt; line-height: 1.45; }
+.cover nav { margin-top: 17mm; max-width: 134mm; }
+.cover nav ol { list-style: none; padding: 0; margin: 0; }
+.cover nav li { border-top: .3mm solid #c5d5cf; }
+.cover nav a { display: flex; justify-content: space-between; gap: 4mm; padding: 2.4mm 0; }
+.tree h3 { border-bottom: .4mm solid #82a798; padding-bottom: 1mm; }
+.tree > ul { list-style: none; margin: 0 0 0 1mm; padding: 0; columns: 2; column-gap: 6mm; font-size: 9.5pt; }
+.tree > ul > li { break-inside: avoid; border-left: .5mm solid #82a798; padding-left: 2.5mm; margin-bottom: 2.5mm; }
+.tree ul ul { margin: .5mm 0 0; padding-left: 4mm; }
+.tree .ref { margin-top: .3mm; font-size: 8pt; }
+#panoramica { font-size: 9.5pt; }
+#panoramica h3 { margin-top: 4mm; }
+.flow { margin: 3mm 0; break-inside: avoid; }
+.flow-pair { display: grid; grid-template-columns: repeat(2, 1fr); gap: 3mm; }
+.flow-box { border: .3mm solid #b5c9c0; padding: 2.3mm 3mm; background: #f0f5f2; }
+.flow-box strong { display: block; margin-bottom: .8mm; }
+.flow-arrow { text-align: center; font-size: 14pt; line-height: 1.05; color: #185e4c; }
+.map { display: grid; grid-template-columns: 1fr 1fr; gap: 2.5mm 4mm; margin: 0 0 3mm; }
+.map div { break-inside: avoid; border-left: .5mm solid #82a798; padding-left: 2mm; }
+dt { font-weight: bold; }
+dd { margin: 0; }
+table { width: 100%; border-collapse: collapse; table-layout: fixed; margin: 0 0 3.2mm; }
+thead { display: table-header-group; }
+tbody tr { break-inside: avoid; page-break-inside: avoid; }
+th, td { padding: 2mm 2.1mm; vertical-align: top; overflow-wrap: break-word; }
+th { text-align: left; background: #e5eee9; border-bottom: .4mm solid #82a798; color: #143b30; }
+td { border-bottom: .25mm solid #c9d6d0; }
+tr:nth-child(even) td { background: #f8faf9; }
+.sprite { width: 21mm; height: auto; display: block; margin: 0 auto; }
+.algorithm p { margin: 0 0 1.4mm; }
+.algorithm p:last-child { margin-bottom: 0; }
+.algorithm ul { margin: 1mm 0; padding-left: 4.5mm; }
+.algorithm li + li { margin-top: .6mm; }
+.limits li { margin-bottom: 1.2mm; break-inside: avoid; }
+#legenda { font-size: 9pt; }
+#legenda .map { gap: 1.8mm 4mm; margin-bottom: 0; }
+#legenda h3 { margin-top: 3mm; }
+@media screen {
+  main { max-width: 210mm; padding: 12mm 15mm; margin: auto; }
+  main > section + section { border-top: .4mm solid #b5c9c0; padding-top: 5mm; margin-top: 9mm; }
+  .cover { min-height: auto; }
+}

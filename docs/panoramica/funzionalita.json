@@ -1,0 +1,1133 @@
+[
+  {
+    "title": "Pagine web",
+    "columns": [
+      "Area",
+      "Pagina",
+      "Stato",
+      "Come ci si arriva",
+      "Riferimento"
+    ],
+    "status": 2,
+    "rows": [
+      [
+        "Oggi",
+        "Oggi",
+        "Attiva",
+        "Scheda Oggi.",
+        "`app/(tabs)/today/page.tsx` · indirizzo `/today`"
+      ],
+      [
+        "Oggi",
+        "Cibo e diario",
+        "Attiva",
+        "Oggi → foglio del cibo → registra un pasto o apri il diario.",
+        "`app/(tabs)/today/cibo/` · indirizzo `/today/cibo`, `/today/cibo/diario`"
+      ],
+      [
+        "Oggi",
+        "Settimana completa",
+        "Attiva",
+        "Si apre da sola in Oggi la prima volta; poi Oggi → riquadro «Settimana completa».",
+        "`app/(tabs)/today/festa/page.tsx` · indirizzo `/today/festa`"
+      ],
+      [
+        "Piano",
+        "Calendario e giorno",
+        "Attiva",
+        "Scheda Piano → tocca un giorno.",
+        "`app/(tabs)/week/` · indirizzo `/week`, `/week/[day]`"
+      ],
+      [
+        "Piano",
+        "Obiettivi",
+        "Attiva",
+        "Piano → Programmi → Obiettivi; anche da Profilo e Impostazioni → Obiettivo.",
+        "`app/(tabs)/week/goals/page.tsx` · indirizzo `/week/goals`"
+      ],
+      [
+        "Piano",
+        "Programmi",
+        "Attiva",
+        "Piano → Programmi.",
+        "`app/(tabs)/week/programs/page.tsx` · indirizzo `/week/programs`"
+      ],
+      [
+        "Piano",
+        "Aggiungi allenamento",
+        "Attiva",
+        "Piano → Programmi → Aggiungi allenamento.",
+        "`…/programs/new/page.tsx` · indirizzo `/week/programs/new`"
+      ],
+      [
+        "Piano",
+        "Richiesta all’AI",
+        "Attiva",
+        "Aggiungi allenamento → scelta «AI».",
+        "`…/new/ai/page.tsx` · indirizzo `/week/programs/new/ai`"
+      ],
+      [
+        "Piano",
+        "Importa un file YAML",
+        "Attiva",
+        "Aggiungi allenamento → scelta «YAML» (file di piano).",
+        "`…/new/importa/page.tsx` · indirizzo `/week/programs/new/importa`"
+      ],
+      [
+        "Piano",
+        "Collega un assistente AI",
+        "Attiva",
+        "Aggiungi allenamento → scelta «MCP» (collegamento a un assistente AI).",
+        "`…/new/mcp/page.tsx` · indirizzo `/week/programs/new/mcp`"
+      ],
+      [
+        "Piano",
+        "Richiesta su misura",
+        "Attiva",
+        "Dalla richiesta AI, per chiedere un programma su misura.",
+        "`…/new/su-misura/page.tsx` · indirizzo `/week/programs/new/su-misura`"
+      ],
+      [
+        "Piano",
+        "Anteprima di una bozza",
+        "Attiva",
+        "Si apre dopo aver creato una bozza; oppure Piano → Programmi → tocca la bozza.",
+        "`…/drafts/[id]/page.tsx` · indirizzo `/week/programs/drafts/[id]`"
+      ],
+      [
+        "Piano",
+        "Modifica di una bozza",
+        "Attiva",
+        "Anteprima della bozza → modifica.",
+        "`…/drafts/[id]/modifica/page.tsx` · indirizzo `/week/programs/drafts/[id]/modifica`"
+      ],
+      [
+        "Piano",
+        "Vecchia scelta per una nuova seduta",
+        "Non usata",
+        "Nessuna schermata porta qui.",
+        "`app/week/new/page.tsx` · indirizzo `/week/new`"
+      ],
+      [
+        "Piano",
+        "Inserimento a mano",
+        "Attiva",
+        "Aggiungi allenamento → «Inserisco a mano».",
+        "`app/week/new/libera/page.tsx` · indirizzo `/week/new/libera`"
+      ],
+      [
+        "Piano",
+        "Attività registrata a mano",
+        "Attiva",
+        "Piano, Oggi o Forma → tocca l’attività inserita a mano.",
+        "`app/attivita/manuale/…/page.tsx` · indirizzo `/attivita/manuale/[day]/[id]`"
+      ],
+      [
+        "Piano",
+        "Vecchia pagina di importazione",
+        "Parziale",
+        "Si apre quando manca un piano e Garmin non è collegato: porta subito ad «Aggiungi allenamento».",
+        "`app/import/page.tsx`, `lib/guards.ts` · indirizzo `/import`"
+      ],
+      [
+        "Piano",
+        "Sull’orologio",
+        "Attiva",
+        "Piano → Programmi → «Sull’orologio».",
+        "`app/watch-sync/page.tsx` · indirizzo `/watch-sync`"
+      ],
+      [
+        "Piano",
+        "Vecchio invio a mano: confronto",
+        "Non usata",
+        "Si raggiunge solo da un invio già avviato da questo stesso vecchio percorso.",
+        "`app/diff/page.tsx`, `app/watch-sync/page.tsx` · indirizzo `/diff`"
+      ],
+      [
+        "Piano",
+        "Vecchia conferma di cancellazione",
+        "Non usata",
+        "Nessuna schermata porta qui.",
+        "`app/confirm-deletions/page.tsx` · indirizzo `/confirm-deletions`"
+      ],
+      [
+        "Piano",
+        "Vecchio invio a mano: invio ed esito",
+        "Non usata",
+        "Le due pagine si richiamano solo fra loro. L’invio automatico si segue in «Sull’orologio».",
+        "`app/sync/`, `ResultScreen.tsx` · indirizzo `/sync`, `/sync/result`"
+      ],
+      [
+        "Piano",
+        "Limite di richieste di Garmin",
+        "Parziale",
+        "Si apre solo quando Garmin blocca per troppe richieste.",
+        "`app/rate-limit/page.tsx` · indirizzo `/rate-limit`"
+      ],
+      [
+        "Piano",
+        "Scarpe",
+        "Attiva",
+        "Profilo → Scarpe; oppure Forma → dettaglio di una corsa → Scarpe.",
+        "`app/shoes/page.tsx` · indirizzo `/shoes`"
+      ],
+      [
+        "Piano",
+        "Recupero di un vecchio piano salvato nel browser",
+        "Parziale",
+        "Aggiungi allenamento, solo se il browser conserva un vecchio piano.",
+        "`AddChoices.tsx`"
+      ],
+      [
+        "Forma",
+        "Forma: coach, corse, gara, ricorrenze e prontezza",
+        "Attiva",
+        "Scheda Forma e riquadri al suo interno.",
+        "`app/(tabs)/forma/` · indirizzo `/forma`, `/forma/coach`, `/forma/corse`, `/forma/corsa/[id]`, `/forma/gara`, `/forma/pattern`, `/forma/prontezza`"
+      ],
+      [
+        "Forma",
+        "Confronto di una corsa con Strava",
+        "Attiva",
+        "Forma → dettaglio di una corsa, con Strava collegato.",
+        "`forma/containers.tsx:484` · indirizzo `/forma/corsa/[id]/strava`"
+      ],
+      [
+        "Profilo",
+        "Profilo",
+        "Attiva",
+        "Icona del profilo in alto (menu laterale sul computer).",
+        "`app/profile/page.tsx` · indirizzo `/profile`"
+      ],
+      [
+        "Profilo",
+        "Collegamenti, crediti, dati, orologio, privacy, record e zone",
+        "Attiva",
+        "Profilo → tocca la voce.",
+        "`app/profile/…/page.tsx` · indirizzo `/profile/collegamenti`, `/crediti`, `/dati`, `/orologio`, `/privacy`, `/record`, `/zone`"
+      ],
+      [
+        "Impostazioni",
+        "Impostazioni",
+        "Attiva",
+        "Profilo → ingranaggio, oppure Profilo → Impostazioni.",
+        "`app/settings/page.tsx` · indirizzo `/settings`"
+      ],
+      [
+        "Impostazioni",
+        "Account, peso, disponibilità, gara, livello, assistente AI e notifiche",
+        "Attiva",
+        "Impostazioni → tocca la voce. Il peso si apre da Dati personali; la gara da Forma o da un obiettivo.",
+        "`app/settings/…/page.tsx` · indirizzo `/settings/account`, `/body`, `/disponibilita`, `/goal`, `/level`, `/mcp`, `/notifiche`"
+      ],
+      [
+        "Impostazioni",
+        "Agenti (solo amministratori)",
+        "Attiva",
+        "Impostazioni → Agenti; visibile solo agli amministratori.",
+        "`app/settings/agents/page.tsx` · indirizzo `/settings/agents`"
+      ],
+      [
+        "Collegamenti",
+        "Collega Garmin",
+        "Attiva",
+        "Profilo → Collegamenti o Orologio; anche dall’anteprima di una bozza.",
+        "`app/connect-garmin/page.tsx` · indirizzo `/connect-garmin`"
+      ],
+      [
+        "Collegamenti",
+        "Collega Strava",
+        "Attiva",
+        "Profilo → Collegamenti. La seconda pagina è il ritorno da Strava.",
+        "`app/connect-strava/` · indirizzo `/connect-strava`, `/connect-strava/callback`"
+      ],
+      [
+        "Dettaglio",
+        "Dettaglio, modifica e confronto Strava di una seduta",
+        "Attiva",
+        "Oggi o Piano → tocca la seduta; da lì modifica o confronto con Strava.",
+        "`app/session/` · indirizzo `/session/[id]`, `/session/[id]/edit`, `/session/[id]/strava`"
+      ],
+      [
+        "Dettaglio",
+        "Dettaglio di un allenamento solo Garmin e confronto Strava",
+        "Attiva",
+        "Oggi o Piano → tocca un allenamento presente solo su Garmin.",
+        "`app/workout/` · indirizzo `/workout/[id]`, `/workout/[id]/strava`"
+      ],
+      [
+        "Dettaglio",
+        "Vecchia modifica di un allenamento Garmin",
+        "Non usata",
+        "Nessuna schermata porta qui; l’indirizzo rimanda al dettaglio.",
+        "`app/workout/[id]/edit/page.tsx` · indirizzo `/workout/[id]/edit`"
+      ],
+      [
+        "Accesso",
+        "Avvio e accesso",
+        "Attiva",
+        "Si apre all’avvio; l’accesso compare se non sei entrato o la sessione è scaduta.",
+        "`app/page.tsx`, `app/login/page.tsx` · indirizzo `/`, `/login`"
+      ],
+      [
+        "Onboarding",
+        "Primo avvio guidato",
+        "Attiva",
+        "Passi in sequenza dopo il primo accesso.",
+        "`app/onboarding/` · indirizzo `/onboarding` e `su-di-te`, `come-corri`, `livello`, `obiettivo`, `orologio`, `storico`, `strava`, `generazione`"
+      ],
+      [
+        "Onboarding",
+        "Vecchio passo di importazione del primo avvio",
+        "Non usata",
+        "Nessuna schermata porta qui; l’indirizzo rimanda allo storico.",
+        "`app/onboarding/import/page.tsx` · indirizzo `/onboarding/import`"
+      ],
+      [
+        "Onboarding",
+        "Vecchio passo «pronto» del primo avvio",
+        "Non usata",
+        "Nessuna schermata porta qui.",
+        "`app/onboarding/pronto/page.tsx` · indirizzo `/onboarding/pronto`"
+      ],
+      [
+        "Sviluppo",
+        "Pagine di prova per lo sviluppo (9)",
+        "Spenta",
+        "Visibili solo durante lo sviluppo; online non si aprono.",
+        "`app/dev/` · indirizzo `/dev/anim`, `/dev/kit`, `/dev/screens/*` (9 pagine)"
+      ],
+      [
+        "App",
+        "Invito a installare l’app",
+        "Attiva",
+        "Compare dentro l’app. Non provato.",
+        "`AppShell.tsx`"
+      ]
+    ]
+  },
+  {
+    "title": "Endpoint API",
+    "columns": [
+      "Area",
+      "Funzione",
+      "Stato",
+      "Note e riferimento"
+    ],
+    "status": 2,
+    "rows": [
+      [
+        "Sistema",
+        "Controllo che il server risponda",
+        "Attiva",
+        "Usato all’avvio e mentre il server si sveglia. Indirizzi: `/health`. Nel codice: `ServerWaking.tsx`, `apiClient.ts`."
+      ],
+      [
+        "Sistema",
+        "Svuota i dati temporanei",
+        "Attiva",
+        "Aggiornamento a mano da Orologio e Oggi. Indirizzi: `/cache/clear`."
+      ],
+      [
+        "Sistema",
+        "Richieste raggruppate ed eventi d’uso",
+        "Attiva",
+        "La registrazione degli eventi si può spegnere da configurazione. Indirizzi: `/batch`, `/events/batch`. Nel codice: `lib/apiClient.ts`, `lib/tracker.ts`, `PASSO_EVENTS_ENABLED=0`."
+      ],
+      [
+        "Piano",
+        "Piano: lettura, elenco dei programmi, pausa e cancellazione di un programma",
+        "Attiva",
+        "Pagina Programmi. Indirizzi: `/plan` GET, `/plan/list`, `/plan/{id}/toggle-active`, `DELETE /plan/{id}`."
+      ],
+      [
+        "Piano",
+        "Cancellazione dell’intero piano",
+        "Non usata",
+        "Cancella programmi e sedute. Nessuna schermata la usa. Indirizzi: `DELETE /plan` (intero piano)."
+      ],
+      [
+        "Piano",
+        "Vecchio salvataggio del piano",
+        "Spenta",
+        "Risponde che il salvataggio di prima non è più accettato. Indirizzi: `PUT /plan`. Nel codice: `routes_plan.py:153`."
+      ],
+      [
+        "Piano",
+        "Vecchia generazione del piano",
+        "Spenta",
+        "Rifiuta la richiesta: la generazione passa dalle bozze. Indirizzi: `POST /plan/generate`."
+      ],
+      [
+        "Piano",
+        "Sedute: crea, modifica, sposta, accorcia, elimina; controlli e varianti",
+        "Attiva",
+        "Calendario e avviso di spostamento. Indirizzi: `/plan/sessions` (crea, modifica, sposta, breve, elimina), `/plan/move-check`, `/plan/check-session`, `/plan/move-decisions`, `/plan/session-variant`. Nel codice: `MoveWarningSheet`."
+      ],
+      [
+        "Piano",
+        "Vecchio controllo di un piano",
+        "Non usata",
+        "Nessuna schermata lo usa; il sito controlla le bozze. Indirizzi: `/plan/validate`. Nel codice: `/plan/drafts/{id}/validate`."
+      ],
+      [
+        "Piano",
+        "Percorso del piano e sua anteprima",
+        "Non usata",
+        "Nessuna schermata li usa. Indirizzi: `/plan/skeleton`, `/plan/path-preview`."
+      ],
+      [
+        "Piano",
+        "Bozze, vincoli e controllo prima dell’attivazione",
+        "Attiva",
+        "Creazione, controllo e attivazione delle bozze. Indirizzi: `/plan/drafts*` (8 route), `/plan/constraints`, `/plan/{id}/activation-review`. Nel codice: `lib/programDrafts.ts`."
+      ],
+      [
+        "Piano",
+        "Lettura di un file di piano, vecchio invio e confronto",
+        "Non usata",
+        "La lettura del file non ha schermata. Il vecchio invio e il suo esito non hanno un ingresso. Indirizzi: `/plan/parse`, `/plan/sync` (stato e annulla), `/plan/diff`."
+      ],
+      [
+        "Piano",
+        "Adattamenti ed esportazione del piano",
+        "Attiva",
+        "Oggi e Privacy. Indirizzi: `/plan/adaptation*`, `/plan/export`. Nel codice: `TodayView`, `PrivacyView`."
+      ],
+      [
+        "Piano",
+        "Collegamento fra programma e obiettivi",
+        "Non usata",
+        "Il server permette di leggerlo e cambiarlo. Manca una schermata. Indirizzi: `/plan/{id}/goals`."
+      ],
+      [
+        "Obiettivi",
+        "Obiettivi e valutazioni",
+        "Attiva",
+        "Schermata Obiettivi. La lettura di un singolo obiettivo è una voce a parte. Indirizzi: `/goals*`, `/goals/{id}/evaluations`."
+      ],
+      [
+        "Obiettivi",
+        "Lettura del vecchio obiettivo",
+        "Attiva",
+        "Usata quando manca il piano. Indirizzi: `GET /goal`."
+      ],
+      [
+        "Obiettivi",
+        "Adeguatezza del piano e previsione di gara, con commento",
+        "Attiva",
+        "Impostazioni → gara. Indirizzi: `/plan/goal-fit`, `/goal-fit/narrative`, `/goal-prediction`, `/goal-prediction/narrative`. Nel codice: `LegacyRace.tsx`, `settings/goal`."
+      ],
+      [
+        "Obiettivi",
+        "Scrittura del vecchio obiettivo",
+        "Spenta",
+        "Rifiuta la richiesta. Indirizzi: `PUT /goal`."
+      ],
+      [
+        "Obiettivi",
+        "Lettura di un singolo obiettivo",
+        "Non usata",
+        "Nessuna schermata la usa. Indirizzi: `GET /goals/{id}`."
+      ],
+      [
+        "Profilo",
+        "Profilo, impostazioni, zone, record, livello, crediti, esportazione e cancellazione dell’account",
+        "Attiva",
+        "Pagine profilo e impostazioni. Indirizzi: `/profile/athlete`, `/settings` (+ zone), `/profile/records`, `/profile/stats`, `/profile/level`, `/profile/adaptation-mode`, `/credits`, `/account/export`, `DELETE /account`."
+      ],
+      [
+        "Corpo",
+        "Dati del corpo: oggi, carico, forma, efficienza, relazioni e prontezza",
+        "Attiva",
+        "Forma e Oggi. Indirizzi: `/body/today`, `/body/load`, `/body/fitness-fatigue`, `/body/aerobic-efficiency`, `/body/correlations`, `/body/readiness`. Nel codice: `containers.tsx`, `TodayView`."
+      ],
+      [
+        "Corpo",
+        "Peso e misure",
+        "Attiva",
+        "Peso in Oggi, diario e schermata Peso. Indirizzi: `/body/metrics`."
+      ],
+      [
+        "Corpo",
+        "Commento AI sulla prontezza",
+        "Non usata",
+        "La richiesta è pronta nel sito ma nessuna schermata la mostra. Indirizzi: `/body/readiness/narrative`. Nel codice: `useDayVerdictNarrative`."
+      ],
+      [
+        "Corpo",
+        "Conflitto fra stato fisico e seduta",
+        "Non usata",
+        "La richiesta è pronta nel sito ma nessuna schermata la mostra. Indirizzi: `/body/conflict`. Nel codice: `useBodyConflict`."
+      ],
+      [
+        "Coach",
+        "Coach: piano, analisi di un’uscita e ricalcolo delle zone",
+        "Attiva",
+        "Forma, dettagli e dati personali. Indirizzi: `/coach/plan`, `/coach/workout-analysis/{id}`, `/coach/zones/recalibrate`."
+      ],
+      [
+        "Coach",
+        "Tecnica di corsa",
+        "Attiva",
+        "Dettaglio corsa e confronto con Strava. Indirizzi: `/coach/technique/{id}`."
+      ],
+      [
+        "Coach",
+        "Andamento per sport ed esecuzione delle sedute",
+        "Non usata",
+        "Nessuna schermata li mostra. Indirizzi: `/coach/trend`, `/coach/execution`. Nel codice: `useSportTrend`, `useExecutionBlock`."
+      ],
+      [
+        "Coach",
+        "Commenti AI su analisi e tecnica",
+        "Non usata",
+        "Nessuna schermata li mostra. Analisi e tecnica restano visibili. Indirizzi: `/coach/technique/{id}/narrative`, `/coach/workout-analysis/{id}/narrative`."
+      ],
+      [
+        "Attività",
+        "Attività registrate e inserite a mano",
+        "Attiva",
+        "Finestra di inserimento e scheda delle attività fuori piano. Indirizzi: `/activities` GET, `/activities/manual` (CRUD). Nel codice: `ManualActivityModal`, `OffPlanCard`."
+      ],
+      [
+        "Attività",
+        "Energia del giorno",
+        "Non usata",
+        "Nessuna schermata la mostra. Indirizzi: `/energy/day`. Nel codice: `useDayEnergy`."
+      ],
+      [
+        "Nutrizione",
+        "Nutrizione: obiettivi, giorno, storico, pasto da foto o descrizione, modifica ed eliminazione",
+        "Attiva",
+        "Cibo e diario. Indirizzi: `/nutrition/targets`, `/day`, `/history`, `/photo`, `/describe`, modifica ed eliminazione `/entry`."
+      ],
+      [
+        "Nutrizione",
+        "Nutrizione: configurazione e conferma",
+        "Non usata",
+        "Nessuna schermata le usa. Indirizzi: `/nutrition/config`, `/nutrition/confirm`."
+      ],
+      [
+        "Nutrizione",
+        "Nutrizione: stato, commento, elenco dei pasti e inserimento dai soli numeri",
+        "Non usata",
+        "Nessuna schermata li mostra. Indirizzi: `/nutrition/status`, `/narrative`, `/entries`, `POST /entry`."
+      ],
+      [
+        "Check-in",
+        "Check-in: lettura e salvataggio",
+        "Attiva",
+        "Si usa in Oggi. Indirizzi: `/checkins` (GET, PUT)."
+      ],
+      [
+        "Check-in",
+        "Cancellazione di un check-in",
+        "Non usata",
+        "Nessuna schermata la usa. Indirizzi: `DELETE /checkins/{day}`."
+      ],
+      [
+        "Riepilogo",
+        "Riepilogo della settimana",
+        "Attiva",
+        "Pagina Piano. Indirizzi: `/summary/week`."
+      ],
+      [
+        "Riepilogo",
+        "Commento AI del riepilogo",
+        "Non usata",
+        "Nessuna schermata lo mostra. Il riepilogo resta visibile. Indirizzi: `/summary/week/narrative`."
+      ],
+      [
+        "Progressi",
+        "Progressi, punti e serie",
+        "Non usata",
+        "Nessuna schermata li mostra. Indirizzi: `/progress`. Nel codice: `lib/queries.ts:1546`, `useProgress`."
+      ],
+      [
+        "Garmin",
+        "Garmin: collegamento, codice di verifica, dispositivo, allenamenti, cancellazioni, spostamenti e invio",
+        "Attiva",
+        "Collega Garmin, Sull’orologio e calendario. Indirizzi: connect, MFA, disconnect, status, device, profile, workouts, activities, deletions apply, reschedule, push status e run. Nel codice: `connect-garmin`, `watch-sync`."
+      ],
+      [
+        "Garmin",
+        "Sonde di prova su Garmin (solo amministratori)",
+        "Attiva",
+        "Riquadro nella pagina Agenti. Indirizzi: `/garmin/probe/*` (elenco)."
+      ],
+      [
+        "Garmin",
+        "Sonda di un singolo allenamento Garmin",
+        "Non usata",
+        "Nessuna schermata la usa. Indirizzi: `GET /garmin/probe/workout/{id}`."
+      ],
+      [
+        "Garmin",
+        "Apertura di un allenamento presente solo su Garmin",
+        "Attiva",
+        "Apre il suo dettaglio. Indirizzi: `GET /garmin/workouts/{id}/session`."
+      ],
+      [
+        "Garmin",
+        "Anteprima della cancellazione di più allenamenti",
+        "Non usata",
+        "Nessuna schermata la mostra. La cancellazione di un singolo allenamento funziona. Indirizzi: `/garmin/deletions/preview`."
+      ],
+      [
+        "Strava",
+        "Strava: collegamento, profilo, abbinamento attività e scarpe (ritiro e ripristino)",
+        "Attiva",
+        "Collega Strava, Scarpe e Piano. Indirizzi: authorize, connect, status, disconnect, athlete, activity-match(es), shoes (+ ritira e riattiva). Nel codice: `connect-strava`, `shoes`, `WeekView`."
+      ],
+      [
+        "Storico",
+        "Aggiornamento dello storico",
+        "Attiva",
+        "Parte da sola quando usi le schede principali. Indirizzi: `/history/sync`. Nel codice: `HistorySync`, `(tabs)/layout.tsx`."
+      ],
+      [
+        "Notifiche",
+        "Notifiche: stato e iscrizione del dispositivo",
+        "Attiva",
+        "Impostazioni delle notifiche. Indirizzi: `/notifications/push` GET, subscriptions POST e DELETE. Nel codice: `lib/push.ts`."
+      ],
+      [
+        "Notifiche",
+        "Notifica di prova",
+        "Attiva",
+        "Pulsante «Invia una prova», con dispositivo iscritto. Indirizzi: `/notifications/push/test`."
+      ],
+      [
+        "MCP",
+        "Chiavi per collegare un assistente AI e ingresso MCP",
+        "Attiva",
+        "Impostazioni → Client AI (MCP). Indirizzi: `/settings/mcp-tokens` (GET, POST, DELETE), endpoint `/mcp`. Nel codice: `settings/mcp/page.tsx`."
+      ],
+      [
+        "Admin",
+        "Amministratori e agenti: elenco, esecuzione, esiti, proposte e impostazioni",
+        "Attiva",
+        "Solo per gli amministratori, nella pagina Agenti. Indirizzi: `/admin/me`, `/admin/admins` (CRUD), `/admin/agents*` (lista, esegui, esiti, proposte, decisione, impostazioni). Nel codice: `lib/agents.ts`, `AgentsScreen`."
+      ],
+      [
+        "Cron",
+        "Avvio programmato degli agenti",
+        "Attiva",
+        "Chiamato ogni giorno dal server, con un segreto. Indirizzi: `/agents/cron`. Nel codice: `passo-agents-cron`."
+      ],
+      [
+        "Diagnostica",
+        "Diagnostica per chi gestisce il server",
+        "Spenta",
+        "Senza una chiave dedicata è chiusa; il sito non la usa. Uso a mano. Indirizzi: `/diagnostics/users`, `/services`, `/hr-sensors`, `/activities/{id}/analysis`. Nel codice: `PASSO_DIAGNOSTICS_TOKEN`."
+      ]
+    ]
+  },
+  {
+    "title": "Comandi CLI",
+    "columns": [
+      "Comando",
+      "Stato",
+      "Cosa fa",
+      "Note"
+    ],
+    "status": 1,
+    "rows": [
+      [
+        "`login`",
+        "Attiva",
+        "Controlla le credenziali Garmin e salva l’accesso.",
+        "Si lancia dal terminale. Riferimento: `pyproject.toml`."
+      ],
+      [
+        "`sync --file [--dry-run]`",
+        "Parziale",
+        "Controlla un file di piano e ne crea una bozza.",
+        "La prova senza invio (`--dry-run`) funziona senza account. Per creare la bozza servono l’indirizzo del server e un accesso."
+      ],
+      [
+        "`list --from --to`",
+        "Attiva",
+        "Legge il calendario Garmin in un periodo.",
+        "Sola lettura."
+      ],
+      [
+        "`delete --from --to [--sport] [--title-match]`",
+        "Da confermare",
+        "Cancella allenamenti su Garmin dopo una conferma.",
+        "Scrive direttamente su Garmin, contro la decisione che il comando da terminale non scriva su Garmin. Il blocco di sola lettura lo ferma. Riferimento: `PASSO_GARMIN_READONLY`."
+      ],
+      [
+        "`python -m training_plan.backfill`, `.renewal`, `.notifications --generate-keys`, `.hr_sensor_report`",
+        "Parziale",
+        "Comandi di servizio: storico, rinnovo, chiavi delle notifiche e controllo del sensore del battito.",
+        "Si lanciano a mano o a orario."
+      ]
+    ]
+  },
+  {
+    "title": "Strumenti MCP",
+    "columns": [
+      "Strumento",
+      "Permesso",
+      "Stato",
+      "Note"
+    ],
+    "status": 2,
+    "rows": [
+      [
+        "`get_yaml_format`",
+        "Chiave valida",
+        "Attiva",
+        "Spiega il formato del file di piano."
+      ],
+      [
+        "`list_programs`, `list_program_sessions`, `get_draft`",
+        "Lettura",
+        "Attiva",
+        "Legge programmi, sedute e bozze."
+      ],
+      [
+        "`create_yaml_draft`, `create_sessions_draft`",
+        "Scrittura",
+        "Attiva",
+        "Creano solo bozze."
+      ],
+      [
+        "`validate_draft`",
+        "Scrittura",
+        "Attiva",
+        "Controlla una bozza."
+      ],
+      [
+        "`activate_draft`",
+        "Attivazione",
+        "Attiva",
+        "Il permesso è spento in partenza. Attiva solo bozze che non sostituiscono nulla; le altre si confermano nell’app."
+      ]
+    ]
+  },
+  {
+    "title": "Processi automatici",
+    "columns": [
+      "Processo",
+      "Stato",
+      "Quando parte",
+      "Note e riferimento"
+    ],
+    "status": 1,
+    "rows": [
+      [
+        "Invio a Garmin dopo ogni salvataggio",
+        "Attiva",
+        "Dopo ogni salvataggio.",
+        "Una coda per persona, un invio alla volta. Riferimento: `garmin_push.run_for`, `api/jobs.py`."
+      ],
+      [
+        "Rinnovo del piano",
+        "Attiva",
+        "Ogni ora, dentro il server.",
+        "Si può spegnere. Riferimento: `renewal.start_background`, `PASSO_PLAN_RENEWAL=off`."
+      ],
+      [
+        "Agenti (solo quello che osserva i problemi d’uso)",
+        "Attiva",
+        "Ogni giorno alle 03:15 UTC.",
+        "Si possono bloccare tutti. Riferimento: `ux_detector`, `passo-agents-cron.timer`, `AGENTS_DISABLED=1`."
+      ],
+      [
+        "Pubblicazione automatica dell’ultima versione di sviluppo",
+        "Attiva",
+        "Ogni minuto.",
+        "La prepara lo script di installazione. Riferimento: `passo-autodeploy.timer`, `install.sh`, `origin/development`."
+      ],
+      [
+        "Storico periodico (Garmin e Strava)",
+        "Spenta",
+        "Previsto ogni 5 minuti.",
+        "Si attiva a mano dopo la pubblicazione. Server non controllato. Aprendo l’app lo storico si aggiorna comunque. Riferimento: il file del timer non è ancora in git e `install.sh` non lo abilita."
+      ],
+      [
+        "Notifiche programmate",
+        "Spenta",
+        "Previste ogni 5 minuti.",
+        "Si attivano a mano dopo la pubblicazione. Server non controllato. Riferimento: il file del timer non è ancora in git e `install.sh` non lo abilita."
+      ],
+      [
+        "Richiamo per tenere sveglio il server",
+        "Spenta",
+        "Solo se è indicato un indirizzo.",
+        "Con il server di casa è spento. Riferimento: `api/keepalive.py`, `PASSO_KEEPALIVE_URL`, `RENDER_EXTERNAL_URL`."
+      ],
+      [
+        "Pulizia dei dati d’uso dopo 60 giorni",
+        "Attiva",
+        "All’avvio del server.",
+        "Riferimento: `api/app.py:139–141`."
+      ],
+      [
+        "Vecchi richiami programmati su GitHub",
+        "Spenta",
+        "Disattivati a mano (controllo del 27/12/2026).",
+        "Uno ripete il lavoro del server; l’altro punta ancora al vecchio servizio Render. Riferimento: `keepalive.yml`, `agents-cron.yml`."
+      ],
+      [
+        "Ambiente di prova",
+        "Da verificare",
+        "A mano.",
+        "I programmi per prepararlo ci sono; non è verificato che funzioni sul server. Riferimento: `deploy/homeserver-test/`."
+      ]
+    ]
+  },
+  {
+    "title": "Integrazioni",
+    "columns": [
+      "Integrazione",
+      "Stato",
+      "Cosa fa",
+      "Note"
+    ],
+    "status": 1,
+    "rows": [
+      [
+        "Garmin Connect",
+        "Attiva",
+        "Collegamento, storico, invio e cancellazione allenamenti, spostamenti",
+        "Riferimento: `garmin_credentials`."
+      ],
+      [
+        "Strava",
+        "Attiva",
+        "Collegamento, abbinamento attività, scarpe",
+        "Legge le attività a blocchi."
+      ],
+      [
+        "Notifiche Web Push",
+        "Parziale",
+        "Iscrizione per dispositivo e preferenze funzionano.",
+        "L’invio programmato è spento finché il timer non viene pubblicato e attivato. Le chiavi stanno nella configurazione del server."
+      ],
+      [
+        "AI (testo, foto, commenti, piano)",
+        "Attiva",
+        "Bozze e varianti, commenti di obiettivo e gara, foto e descrizioni dei pasti.",
+        "Serve la chiave del servizio AI. Alcuni altri commenti AI non hanno una schermata. Le foto si possono spegnere. Riferimento: `PASSO_PHOTO_UPLOAD=0`."
+      ],
+      [
+        "Supabase Auth",
+        "Attiva",
+        "Login e identità",
+        "L’accesso di prova per lo sviluppo è spento online. Riferimento: `PASSO_DEV_TEST_USERS=1`."
+      ]
+    ]
+  },
+  {
+    "title": "Account e amministrazione",
+    "columns": [
+      "Funzione",
+      "Stato",
+      "Dove",
+      "Note"
+    ],
+    "status": 1,
+    "rows": [
+      [
+        "Login, profilo, dati, zone, record, orologio, collegamenti, crediti",
+        "Attiva",
+        "Pagine profilo",
+        ""
+      ],
+      [
+        "Privacy, esportazione, cancellazione account",
+        "Attiva",
+        "Profilo → Privacy e account; Impostazioni → Esci o elimina l’account.",
+        "Riferimento: `DELETE /account`."
+      ],
+      [
+        "Termini e privacy testuali",
+        "Manca",
+        "Benvenuto",
+        "Compare una frase di accettazione. Mancano testo e link."
+      ],
+      [
+        "Gestione admin (lista, aggiunta, rimozione)",
+        "Attiva",
+        "Impostazioni → Agenti.",
+        "Gli amministratori si indicano nella configurazione o dalla pagina. Riferimento: `PASSO_ADMIN_USER_IDS`."
+      ],
+      [
+        "Agenti e proposte",
+        "Attiva",
+        "Impostazioni → Agenti.",
+        "C’è un solo agente."
+      ],
+      [
+        "Diagnostica",
+        "Spenta",
+        "Solo per chi gestisce il server.",
+        "Serve una chiave dedicata; il sito non la usa. Riferimento: `/diagnostics`."
+      ],
+      [
+        "«Aiutaci a migliorare l’app»",
+        "Attiva",
+        "Privacy",
+        "Scelta sulla registrazione dell’uso."
+      ],
+      [
+        "«Ripristina questo dispositivo»",
+        "Attiva",
+        "Privacy",
+        "Agisce solo su questo dispositivo."
+      ]
+    ]
+  },
+  {
+    "title": "Flag e configurazioni",
+    "columns": [
+      "Impostazione del server o del sito",
+      "Effetto",
+      "Stato"
+    ],
+    "status": 2,
+    "rows": [
+      [
+        "`PASSO_EVENTS_ENABLED`",
+        "Permette di spegnere la registrazione dell’uso (valore `0`). La registrazione parte attiva.",
+        "Attiva"
+      ],
+      [
+        "`NEXT_PUBLIC_TRACKING=off`",
+        "Permette di spegnere la registrazione dell’uso quando si prepara il sito. Parte attiva.",
+        "Attiva"
+      ],
+      [
+        "`PASSO_PLAN_RENEWAL=off`",
+        "Permette di spegnere il rinnovo del piano. Il rinnovo parte attivo.",
+        "Attiva"
+      ],
+      [
+        "`PASSO_PHOTO_UPLOAD=0`",
+        "Permette di spegnere le foto dei pasti. Sono attive se c’è la chiave del servizio AI.",
+        "Attiva"
+      ],
+      [
+        "`AGENTS_DISABLED=1`",
+        "Blocco di tutti gli agenti. In partenza il blocco è spento.",
+        "Spenta"
+      ],
+      [
+        "`AGENTS_CRON_SECRET`",
+        "Segreto obbligatorio per l’avvio programmato degli agenti.",
+        "Attiva"
+      ],
+      [
+        "`PASSO_KEEPALIVE_URL` / `RENDER_EXTERNAL_URL` / `PASSO_KEEPALIVE_HOURS=off`",
+        "Richiamo che tiene sveglio il server. È spento se manca l’indirizzo.",
+        "Spenta"
+      ],
+      [
+        "`PASSO_DIAGNOSTICS_TOKEN`",
+        "Apre la diagnostica solo con una chiave dedicata.",
+        "Spenta"
+      ],
+      [
+        "`PASSO_DEV_TEST_USERS=1` e `NEXT_PUBLIC_DEV_TEST_LOGIN=1`",
+        "Accesso di prova, solo durante lo sviluppo.",
+        "Spenta"
+      ],
+      [
+        "`DEV_AUTH_BYPASS_USER_ID` e `NEXT_PUBLIC_DEV_AUTH_BYPASS=1`",
+        "Salta l’accesso nelle prove sul computer. È spento se non configurato. La parte del server vale in ogni ambiente: non va mai impostata online.",
+        "Spenta"
+      ],
+      [
+        "`PASSO_GARMIN_READONLY`",
+        "Blocca ogni scrittura su Garmin.",
+        "Spenta"
+      ],
+      [
+        "`PASSO_MCP_ALLOWED_HOSTS`, `PASSO_MCP_RATE_PER_MINUTE`",
+        "Indirizzi ammessi e numero di richieste al minuto per gli assistenti AI. Hanno valori già pronti.",
+        "Attiva"
+      ],
+      [
+        "`OPENRUTER_API_KEY` e `OPENROUTER_API_KEY`",
+        "Chiave del servizio AI; il nome è accettato in due grafie. Non è verificato se sia impostata sul server.",
+        "Da verificare"
+      ]
+    ]
+  },
+  {
+    "title": "Collegamenti web mancanti",
+    "columns": [
+      "Funzione senza schermata",
+      "Stato",
+      "Motivo e riferimento"
+    ],
+    "status": 1,
+    "rows": [
+      [
+        "Andamento dei progressi",
+        "Non usata",
+        "Nessuna schermata la usa. Nel codice: `useProgress`."
+      ],
+      [
+        "Energia del giorno",
+        "Non usata",
+        "Nessuna schermata la usa. Nel codice: `useDayEnergy`."
+      ],
+      [
+        "Andamento per sport",
+        "Non usata",
+        "Nessuna schermata la usa. Nel codice: `useSportTrend`."
+      ],
+      [
+        "Esecuzione delle sedute",
+        "Non usata",
+        "Nessuna schermata la usa. Nel codice: `useExecutionBlock`."
+      ],
+      [
+        "Commento sul verdetto del giorno",
+        "Non usata",
+        "Nessuna schermata la usa. Nel codice: `useDayVerdictNarrative`."
+      ],
+      [
+        "Conflitto fra stato fisico e seduta",
+        "Non usata",
+        "Nessuna schermata la usa. Nel codice: `useBodyConflict`."
+      ],
+      [
+        "Stato della nutrizione",
+        "Non usata",
+        "Nessuna schermata la usa. Nel codice: `useFuelStatus`."
+      ],
+      [
+        "Obiettivi nutrizionali per più date",
+        "Non usata",
+        "Nessuna schermata la usa. Nel codice: `useFuelTargetsForDates`."
+      ],
+      [
+        "Commento sulla nutrizione",
+        "Non usata",
+        "Nessuna schermata la usa. Nel codice: `useFuelNarrative`."
+      ],
+      [
+        "Preparazione anticipata del commento sulla nutrizione",
+        "Non usata",
+        "Nessuna schermata la usa. Nel codice: `usePrefetchFuelNarrative`."
+      ],
+      [
+        "Elenco separato dei pasti",
+        "Non usata",
+        "Nessuna schermata la usa. Nel codice: `useFoodEntries`."
+      ],
+      [
+        "Inserimento di un pasto dai soli numeri",
+        "Non usata",
+        "Nessuna schermata la usa. Nel codice: `useAddManualEntry`."
+      ],
+      [
+        "Commento del coach sulla tecnica",
+        "Non usata",
+        "Nessuna schermata la usa. Nel codice: `useCoachNarrative`."
+      ],
+      [
+        "Commento sull’analisi di un’uscita",
+        "Non usata",
+        "Nessuna schermata la usa. Nel codice: `useWorkoutAnalysisNarrative`."
+      ],
+      [
+        "Commento sul riepilogo della settimana",
+        "Non usata",
+        "Nessuna schermata la usa. Nel codice: `useWeekSummaryNarrative`."
+      ],
+      [
+        "Lettura di un file di piano",
+        "Non usata",
+        "Nessuna schermata la usa. Nel codice: `useParsePlanFile`."
+      ],
+      [
+        "Caricamento anticipato di un allenamento Garmin",
+        "Non usata",
+        "Nessuna schermata la usa. Nel codice: `usePrefetchWorkoutSession`."
+      ],
+      [
+        "Anteprima della cancellazione di più allenamenti",
+        "Non usata",
+        "Nessuna schermata la usa. Nel codice: `useDeletionPreview`."
+      ],
+      [
+        "Vecchio passaggio di collegamento a Strava",
+        "Non usata",
+        "Nessuna schermata la usa; Strava si collega comunque per un’altra via. Nel codice: `useConnectStrava`."
+      ],
+      [
+        "Lettura degli obiettivi di un programma",
+        "Non usata",
+        "Nessuna schermata la usa. Nel codice: `useProgramGoalLinks`."
+      ],
+      [
+        "Salvataggio degli obiettivi di un programma",
+        "Non usata",
+        "Nessuna schermata la usa. Nel codice: `useSaveProgramGoalLinks`."
+      ]
+    ]
+  },
+  {
+    "title": "Componenti senza ingresso",
+    "columns": [
+      "Elemento dell’app",
+      "Stato",
+      "Motivo e riferimento"
+    ],
+    "status": 1,
+    "rows": [
+      [
+        "Schermata per cancellare più allenamenti da Garmin",
+        "Non usata",
+        "Nessuna schermata dell’app lo mostra. Nel codice: `DeletionsView`."
+      ],
+      [
+        "Schermata «nessun piano»",
+        "Non usata",
+        "Nessuna schermata dell’app lo mostra. Nel codice: `NoPlanState`."
+      ],
+      [
+        "Schermata «senza connessione»",
+        "Non usata",
+        "Nessuna schermata dell’app lo mostra. Nel codice: `OfflineState`."
+      ],
+      [
+        "Avviso «senza connessione»",
+        "Non usata",
+        "Nessuna schermata dell’app lo mostra. Nel codice: `OfflineNote`."
+      ],
+      [
+        "Schermata di errore dell’orologio",
+        "Non usata",
+        "Nessuna schermata dell’app lo mostra. Nel codice: `WatchErrorState`."
+      ],
+      [
+        "Vecchio modulo della gara",
+        "Non usata",
+        "Nessuna schermata dell’app lo mostra. Nel codice: `RaceForm`."
+      ],
+      [
+        "Vecchio menu del Piano",
+        "Non usata",
+        "Nessuna schermata dell’app lo mostra. Nel codice: `PlanNavigation`."
+      ],
+      [
+        "Vecchio caricamento 3D con la corsa",
+        "Non usata",
+        "Nessuna schermata dell’app lo mostra. Nel codice: `LoadingIndicator3D`."
+      ],
+      [
+        "Le 18 illustrazioni 3D",
+        "Non usata",
+        "Nessuna schermata dell’app le mostra: le schermate vuote o di errore usano altri disegni fissi. Nel codice: `Illustration`, `web/public/illustrazioni`; i disegni a tratto in uso sono in `web/public/la`."
+      ]
+    ]
+  }
+]

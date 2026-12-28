@@ -1,0 +1,485 @@
+{
+  "title": "Passo — Panoramica dell’app",
+  "date": "27/12/2026",
+  "intro": "Questo documento descrive il codice sul computer al 27/12/2026, non ancora pubblicato: online possono mancare diverse funzioni. Passo è un’app per la corsa, con un account per ogni persona: riunisce il piano di allenamento, ciò che hai fatto e i segnali che ti aiutano a decidere come allenarti. È un’app web installabile, con tre schede principali e un profilo per gestire l’account.",
+  "navigation": [
+    [
+      "Oggi",
+      "La seduta o il riposo di oggi, l’attività appena registrata, la domanda «Com’è andata?», il cibo e la settimana completa."
+    ],
+    [
+      "Piano",
+      "Il calendario, le sedute, i programmi, gli obiettivi, le bozze da controllare e l’invio all’orologio Garmin."
+    ],
+    [
+      "Forma",
+      "Quanto ti stai allenando, quanto sei pronto, le corse fatte, la gara e i consigli dell’analisi (Coach)."
+    ],
+    [
+      "Profilo",
+      "I tuoi dati, l’orologio, Garmin e Strava, le impostazioni, la privacy e l’account."
+    ]
+  ],
+  "onboarding": [
+    [
+      "1. Accesso e profilo",
+      "Dopo l’accesso, il percorso raccoglie i dati di base, chiede come corri e mostra il livello. Il livello e lo storico disponibile orientano le regole del piano."
+    ],
+    [
+      "2. Obiettivo e disponibilità",
+      "Gara con data, distanza e possibile tempo obiettivo, oppure stare in forma. Giorni disponibili, minuti feriali e del weekend e giorno preferito per il lungo limitano quanto può entrare nel piano."
+    ],
+    [
+      "3. Collegamenti facoltativi",
+      "Il passo Orologio permette di collegare Garmin. Storico legge le attività quando sono disponibili. Si può collegare anche Strava oppure proseguire e collegarlo più tardi."
+    ],
+    [
+      "4. Primo allenamento",
+      "Con l’AI si genera una bozza, cioè una proposta da controllare. Anche un file di piano (YAML) e un assistente AI collegato (MCP) portano a una bozza. L’inserimento a mano salva subito. Si può rimandare la scelta e ritrovare le bozze interrotte. Dopo l’attivazione la seduta appare nel calendario e può essere inviata a Garmin."
+    ]
+  ],
+  "onboardingNote": "Il percorso completo con i servizi veri (Garmin, Strava, AI) resta da provare.",
+  "flow": [
+    [
+      "AI guidata · File di piano (YAML) · Assistente AI collegato (MCP)",
+      "Creano una bozza. Controlli sedute e avvisi, scegli dove metterla, poi la attivi."
+    ],
+    [
+      "Inserimento a mano",
+      "Salva subito una seduta nel programma scelto. Un programma in pausa resta in pausa."
+    ],
+    [
+      "L’app",
+      "Mostra il calendario e le schermate. Controlla chi sei, verifica le richieste e le salva."
+    ],
+    [
+      "Archivio dei dati",
+      "È l’unica fonte del calendario. Programmi attivi e sedute alimentano Oggi, Piano e l’invio a Garmin. Il file originale del piano resta disponibile per il passaggio dei vecchi dati e per scaricarlo."
+    ],
+    [
+      "Da Garmin e Strava a Passo",
+      "Attività registrate e dati di benessere disponibili entrano nello storico. Le attività possono completare una seduta; lo storico alimenta Forma e la preparazione del piano."
+    ],
+    [
+      "Da Passo a Garmin e notifiche",
+      "Dopo il salvataggio le sedute partono per Garmin. Le notifiche si attivano dispositivo per dispositivo. L’invio programmato delle notifiche resta spento finché non viene pubblicato e acceso."
+    ]
+  ],
+  "animationNotes": [
+    "Le immagini mostrano la posa ferma, usata quando il movimento ridotto è attivo; per Corsa facile e Lungo è mostrato un altro momento del movimento. Nei caricamenti la figura compare dopo un breve attimo di attesa. Il colore segue il tema scelto e il movimento si ferma quando la figura non è visibile.",
+    "Ogni seduta ha la sua figura, scelta in base a sport, titolo, distanza e struttura. «Nella seduta» vuol dire: nella scheda di Oggi, nel dettaglio della seduta e nell’anteprima di una bozza con una sola seduta.",
+    "I disegni fissi delle schermate vuote o di errore sono disegni a tratto. Le 18 illustrazioni 3D presenti nell’app non compaiono in nessuna schermata. Ci sono poi dissolvenze, passaggi tra le pagine, grafici animati in Forma e indicatori di caricamento.",
+    "Tre figure sono originali, ricavate da filmati Gemini Omni. Le altre quindici sono disegnate dal codice: sono tutte da rifare con Gemini Omni."
+  ],
+  "legend": [
+    [
+      "Attiva",
+      "Collegata nel codice dell’app o in un altro ingresso previsto. Non vuol dire provata, né usata spesso."
+    ],
+    [
+      "Parziale",
+      "Si raggiunge solo in un caso preciso, per esempio dopo un errore o di ritorno da un altro passaggio."
+    ],
+    [
+      "Spenta",
+      "Disattivata da un’impostazione, riservata a chi sviluppa o sostituita da altro."
+    ],
+    [
+      "Non usata",
+      "Esiste nel codice ma nessuna schermata porta lì."
+    ],
+    [
+      "Solo API",
+      "Il server la offre, ma nessuna schermata dell’app la usa."
+    ],
+    [
+      "Da verificare",
+      "Serve un controllo ulteriore sul funzionamento o sul servizio."
+    ],
+    [
+      "Manca",
+      "Non esiste ancora."
+    ],
+    [
+      "Da confermare",
+      "Serve una decisione del proprietario."
+    ]
+  ],
+  "limits": [
+    "Il documento descrive il codice sul computer del 27/12/2026, non ancora pubblicato e in parte non ancora salvato in git. Sono stati contati 82 file di pagina (73 dell’app e 9 di prova) e 160 indirizzi del server. Una riga delle tabelle può riunire più pagine o operazioni. «Attiva» non vuol dire provata nel browser.",
+    "Server e servizi veri non sono stati controllati. Gli avvii a orario per lo storico e le notifiche non sono ancora salvati in git e l’installazione non li accende: vanno attivati a mano dopo la pubblicazione. Le due attività programmate su GitHub risultano spente.",
+    "Il comando da terminale che cancella allenamenti scrive su Garmin, salvo blocco di sola lettura. Va confrontato con la decisione che il caricamento da terminale passi da una bozza. Resta da confermare anche quando Passo può prendere in gestione un allenamento Garmin di origine incerta.",
+    "L’analisi delle corse, l’allineamento con Garmin e i calcoli fatti dall’app sono riassunti nelle regole principali, non riga per riga. Il comando di servizio sul sensore del battito non è descritto.",
+    "Le zone del battito a tre e a cinque fasce hanno confini diversi: l’85% cade dentro la seconda zona automatica a cinque fasce. Il carico in minuti (ACWR) e il confronto forma–fatica (CTL, ATL, TSB) rispondono a domande diverse. Valori come il VDOT per la maratona o il passo corretto per la pendenza sono approssimazioni."
+  ],
+  "treeIntro": "Le tre schede in basso sono Oggi, Piano e Forma. Il Profilo si apre dalla tua immagine in Oggi e in Forma; su computer sta in fondo al menu laterale. Sotto ogni schermata c’è l’indirizzo tecnico, utile solo come riferimento.",
+  "tree": [
+    {
+      "tab": "Oggi",
+      "screens": [
+        [
+          "Scheda Oggi",
+          [
+            "Seduta o riposo, con le fasi",
+            "Proposta di alleggerire la seduta; sposta o adatta",
+            "Prontezza, «Anche oggi» e domani",
+            "Attività fatta, analisi e «Com’è andata?»",
+            "Scarica la corsa e aggiorna",
+            "Stato dell’orologio e avvisi sul piano"
+          ],
+          "/today"
+        ],
+        [
+          "Cibo",
+          [
+            "Scrivi o fotografa un pasto",
+            "Controlla e correggi la stima"
+          ],
+          "/today/cibo"
+        ],
+        [
+          "Diario del cibo",
+          [
+            "Pasti di oggi",
+            "Carboidrati degli ultimi 14 giorni"
+          ],
+          "/today/cibo/diario"
+        ],
+        [
+          "Settimana completa",
+          [
+            "Riepilogo dei giorni di allenamento"
+          ],
+          "/today/festa"
+        ]
+      ]
+    },
+    {
+      "tab": "Piano",
+      "screens": [
+        [
+          "Calendario",
+          [
+            "Settimana per settimana, con la distanza",
+            "Aggiungi allenamento",
+            "Segna un’attività senza orologio",
+            "Apri i Programmi"
+          ],
+          "/week"
+        ],
+        [
+          "Giorno",
+          [
+            "Numeri, fasi e note",
+            "Sposta o adatta",
+            "Recupera o lascia una seduta saltata"
+          ],
+          "/week/[day]"
+        ],
+        [
+          "Dettaglio seduta",
+          [
+            "Struttura, note e versione breve",
+            "Com’è andata",
+            "Modifica, sposta, elimina"
+          ],
+          "/session/[id] · /session/[id]/edit"
+        ],
+        [
+          "Allenamento preso da Garmin",
+          [
+            "Copia in Passo",
+            "Sposta o elimina"
+          ],
+          "/workout/[id]"
+        ],
+        [
+          "Attività segnata a mano",
+          [
+            "Guarda l’attività inserita"
+          ],
+          "/attivita/manuale/[day]/[id]"
+        ],
+        [
+          "Aggiungi allenamento",
+          [
+            "Chiedi all’AI, anche con domande guidate",
+            "Carica un file di piano (YAML)",
+            "Collega un assistente AI (MCP)",
+            "Inserisci a mano"
+          ],
+          "/week/programs/new · /week/new/libera"
+        ],
+        [
+          "Bozza da controllare",
+          [
+            "Cosa cambia e quali avvisi ci sono",
+            "Correggi, attiva o elimina"
+          ],
+          "/week/programs/drafts/[id]"
+        ],
+        [
+          "Programmi",
+          [
+            "Attivi, in pausa e bozze",
+            "Metti in pausa, riattiva, elimina"
+          ],
+          "/week/programs"
+        ],
+        [
+          "Obiettivi",
+          [
+            "Gare e traguardi",
+            "Previsione per la gara scelta"
+          ],
+          "/week/goals · /settings/goal"
+        ],
+        [
+          "Sull’orologio",
+          [
+            "Quali sedute sono già su Garmin"
+          ],
+          "/watch-sync"
+        ]
+      ]
+    },
+    {
+      "tab": "Forma",
+      "screens": [
+        [
+          "Panoramica Forma",
+          [
+            "Carico, costanza e intensità",
+            "Sonno, battito e altri numeri di oggi",
+            "Accesso alle schermate qui sotto"
+          ],
+          "/forma"
+        ],
+        [
+          "Prontezza",
+          [
+            "Punteggio su 100 e fasce",
+            "Da cosa nasce secondo l’orologio"
+          ],
+          "/forma/prontezza"
+        ],
+        [
+          "Gara",
+          [
+            "Tempo previsto oggi e suo andamento",
+            "Cosa può migliorarlo"
+          ],
+          "/forma/gara"
+        ],
+        [
+          "Coach",
+          [
+            "Come ti sei allenato negli ultimi mesi",
+            "Indicazioni"
+          ],
+          "/forma/coach"
+        ],
+        [
+          "Ricorrenze nei tuoi dati",
+          [
+            "Dettaglio di ciò che si ripete"
+          ],
+          "/forma/pattern"
+        ],
+        [
+          "Corse",
+          [
+            "Elenco, filtri e distanza per settimana",
+            "Aggiungi una corsa senza orologio"
+          ],
+          "/forma/corse"
+        ],
+        [
+          "Dettaglio corsa",
+          [
+            "Numeri, battito, zone, ripetute e tratti",
+            "Scarpe e confronto con Strava"
+          ],
+          "/forma/corsa/[id] · …/strava"
+        ]
+      ]
+    },
+    {
+      "tab": "Profilo",
+      "screens": [
+        [
+          "Profilo",
+          [
+            "Chilometri, corse e settimane di fila",
+            "Record principali e accesso alle voci sotto"
+          ],
+          "/profile"
+        ],
+        [
+          "Dati personali e peso",
+          [
+            "Età, altezza, peso, sesso, battito",
+            "Peso usato per il cibo"
+          ],
+          "/profile/dati · /settings/body"
+        ],
+        [
+          "Record, zone e livello",
+          [
+            "Record personali",
+            "Zone di battito e di passo",
+            "Livello e quando il piano si adatta"
+          ],
+          "/profile/record · /profile/zone · /settings/level"
+        ],
+        [
+          "Scarpe e crediti AI",
+          [
+            "Uso delle scarpe lette da Strava",
+            "Crediti rimasti"
+          ],
+          "/shoes · /profile/crediti"
+        ],
+        [
+          "Collegamenti e orologio",
+          [
+            "Collega o scollega Garmin e Strava",
+            "Ultima lettura dell’orologio"
+          ],
+          "/profile/collegamenti · /profile/orologio"
+        ],
+        [
+          "Impostazioni",
+          [
+            "Nome, tema, unità di misura",
+            "Meno movimento e vibrazione",
+            "Giorni e minuti disponibili"
+          ],
+          "/settings · /settings/disponibilita"
+        ],
+        [
+          "Assistenti e notifiche",
+          [
+            "Chiavi di accesso per l’assistente AI",
+            "Promemoria e avvisi"
+          ],
+          "/settings/mcp · /settings/notifiche"
+        ],
+        [
+          "Privacy e account",
+          [
+            "Scarica i tuoi dati",
+            "Ripristina questo dispositivo",
+            "Esci o elimina l’account"
+          ],
+          "/profile/privacy · /settings/account"
+        ],
+        [
+          "Agenti (solo amministratori)",
+          [
+            "Accensione, spesa e proposte dei programmi automatici"
+          ],
+          "/settings/agents"
+        ]
+      ]
+    }
+  ],
+  "glossary": [
+    [
+      "FC",
+      "Frequenza cardiaca: i battiti al minuto."
+    ],
+    [
+      "HRV",
+      "Variabilità del battito: quanto cambia il tempo tra un battito e l’altro. Aiuta a capire il recupero."
+    ],
+    [
+      "DS",
+      "Deviazione standard: quanto i valori si allontanano di solito dalla loro media."
+    ],
+    [
+      "TRIMP",
+      "Punteggio di fatica di un allenamento, che unisce durata e battito."
+    ],
+    [
+      "ACWR",
+      "Carico recente diviso carico abituale: dice se stai aumentando troppo in fretta."
+    ],
+    [
+      "CTL",
+      "«Forma»: media del carico su un periodo lungo."
+    ],
+    [
+      "ATL",
+      "«Fatica»: media del carico degli ultimi giorni."
+    ],
+    [
+      "TSB",
+      "«Freschezza»: forma meno fatica (CTL meno ATL)."
+    ],
+    [
+      "VDOT",
+      "Indice che stima il livello di corsa da un tempo su una distanza."
+    ],
+    [
+      "VO₂max",
+      "Stima di quanto ossigeno il corpo riesce a usare sotto sforzo."
+    ],
+    [
+      "EF",
+      "Efficienza: quanto vai veloce rispetto ai battiti."
+    ],
+    [
+      "Disaccoppiamento",
+      "Quanto, nella stessa corsa, il battito sale rispetto al passo col passare del tempo."
+    ],
+    [
+      "RPE",
+      "Fatica percepita: il voto che dai tu allo sforzo."
+    ],
+    [
+      "REM",
+      "Fase del sonno in cui di solito si sogna."
+    ],
+    [
+      "Z1–Z5",
+      "Zone di intensità, dalla più facile alla più dura."
+    ],
+    [
+      "AI",
+      "Intelligenza artificiale."
+    ],
+    [
+      "API",
+      "Il canale con cui l’app e altri programmi parlano con il server."
+    ],
+    [
+      "CLI",
+      "Comandi scritti nel terminale del computer."
+    ],
+    [
+      "MCP",
+      "Modo di collegare un assistente AI (per esempio Claude) a Passo."
+    ],
+    [
+      "YAML",
+      "Formato di file di testo con cui si scrive un piano di allenamento."
+    ],
+    [
+      "ID",
+      "Codice che identifica una singola voce."
+    ],
+    [
+      "MFA",
+      "Conferma dell’identità in più passaggi."
+    ],
+    [
+      "UTC",
+      "Orario di riferimento mondiale, senza fusi."
+    ],
+    [
+      "VAPID",
+      "Chiavi necessarie per inviare le notifiche."
+    ]
+  ]
+}
