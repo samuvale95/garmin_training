@@ -20,7 +20,7 @@ Feedback utente 29/12 sul prototipo Tabellone (vincolante). Parole dell'utente: 
 - Il ridisegno deve evolvere l'app attuale conservandone il carattere, non sostituirla.
 - Le animazioni non devono mai coprire numeri o testi.
 - Cosa gli è piaciuto (29/12): «mi piace la dinamicita che quando passo sopra con il cursore a determinate cose queste si animano e cambiano; capire pero come fare da smartphone».
-- Requisito per la nuova Oggi: elementi che reagiscono al cursore su PC, con un gesto equivalente col dito su telefono (soluzione da proporre, non ancora decisa).
+- Requisito per la nuova Oggi: elementi che reagiscono al cursore su PC, con un gesto equivalente col dito su telefono (realizzata: dito in orizzontale; da provare su telefono vero).
 
 Indicazione utente 29/12 sul tamagotchi Fiato (vincolante, sostituisce la proposta precedente «Fiato non perde mai nulla»): «deve esserci una sorta di reward per il fatto che ti alleni, che ti riposi, che inserisci il cibo, altrimenti non ha senso. Il tamagochi era figo perche aveva delle ripercussioni».
 - Requisito: ricompense vere e ripercussioni vere.
@@ -57,7 +57,7 @@ Indicazione utente 29/12 sul tamagotchi Fiato (vincolante, sostituisce la propos
 - 27/12, backend: 2404 passati, 0 falliti, 1 saltato. Web: 151/151 (nota di chiusura; le delibere intermedie riportano 150/150). Browser a 390 e 1280 px su dati finti (deleghe 1227-141854-code-9574, 1227-144913-code-98852, 1227-145342-hard-25954, 1227-145342-code-25955). Verifica finale su impronta `811cb7ecec2b2f5b`: browser sui quattro difetti nei tre temi a 320–1280 px; 1000 sequenze casuali di spostamenti Garmin su `25d755cd83442086`, doppio avvio su DB vuoto e da a58dfed.
 - Non provato: con modello vero, sul DB reale, con Garmin, Strava, Supabase, notifiche e telefono reali (fluidità compresa). Il nuovo avviso delle sedute illeggibili non è stato guardato nel browser.
 - I test backend richiedono lo schema già creato nel DB di `DATABASE_URL`, separato da `PASSO_TEST_DATABASE_URL`. Un worker ha installato `postgresql@17` con Homebrew (non richiesto dall'utente).
-- I 12 commit su development locale (a58dfed..a978304) più gli aggiornamenti di STATE.md sono spinti SOLO su origin/feat/db-first. MAI 'git push' semplice da development: farebbe partire autodeploy sul DB reale prima del backup.
+- I commit fino a 36d1336 sono su origin/feat/db-first (push del 29/12 verificato; development remoto resta a58dfed). MAI 'git push' semplice da development: farebbe partire autodeploy sul DB reale prima del backup. Comando giusto: `git push origin HEAD:refs/heads/feat/db-first`.
 - Anteprima su 127.0.0.1:4310 con dati finti: non aggiornata alle modifiche di oggi (usare il server sulla 3039, vedi «Anteprima locale e macchina»).
 
 ## Animazioni
@@ -72,17 +72,17 @@ Indicazione utente 29/12 sul tamagotchi Fiato (vincolante, sostituisce la propos
 
 Parole dell'utente: «ok quello che hai fatto. Vorrei che anche il pasto fosse animato. Le animazioni in generale molto carine soprattutto quella della corsa. Molto bello. Forse la parte di inserimento del cibo ancora tutto troppo stesso colore e monotonia. Pensiamo alla parte del tamagoci che vogliamo fare per la gamification: come farlo, come inserirlo.»
 
-- Nuova Oggi (`web/src/app/dev/screens/oggi-nuova/`): APPROVATA. Da completare e portare nell'app in locale.
-- Pasto: da animare, come le sedute.
+- Nuova Oggi (`web/src/app/dev/screens/oggi-nuova/`): APPROVATA. Fatto, in locale.
+- Pasto: animato (fatto).
 - Animazione della corsa: apprezzata, prende come riferimento.
 - Inserimento cibo: troppo uniforme di colore e monotono. Da ridisegnare con più varietà cromatica, senza perdere gerarchia.
 - Tamagotchi per la gamification: da progettare e proporre (come funziona, dove si inserisce). Non ancora deciso.
 
 ## Nuova Oggi (approvata 29/12, INTEGRATA nell'app in locale)
 
-- Componenti in `web/src/components/v2/oggi/`; su PC il menu è in alto. Pagine di prova: `/dev/screens/oggi/oggi_pre` (e gli altri stati), `/dev/screens/oggi-nuova`. Commit locali su development, non pushati.
+- Componenti in `web/src/components/v2/oggi/`; su PC il menu è in alto. Pagine di prova: `/dev/screens/oggi/oggi_pre` (e gli altri stati), `/dev/screens/oggi-nuova`. Commit locali su development.
 - Verifiche 29/12: 28 stati × 3 temi × 390/1280, dito e movimento ridotto, figure mai sopra i testi, 0 problemi; `npm test` 215/215; `tsc`, `eslint src`, `git diff --check` puliti. Dati finti: nessuna prova su telefono vero, con backend reale o accesso vero.
-- Gesto da telefono (dito in orizzontale su grafico e giorni, al rilascio tornano i totali): da confermare con l'utente.
+- Gesto da telefono: realizzato (dito in orizzontale, al rilascio tornano i totali), da provare su telefono vero.
 - Cambiamento dal prototipo approvato: nei giorni di riposo il saluto è «Buongiorno», non più «Oggi riposi.».
 
 ## Cibo, pagina di prova (29/12, IN ATTESA del giudizio utente)
@@ -93,17 +93,19 @@ Parole dell'utente: «ok quello che hai fatto. Vorrei che anche il pasto fosse a
 
 ## Fiato v2, prototipo (29/12, IN ATTESA del giudizio utente)
 
-- Prototipo in `web/src/app/dev/screens/fiato/` (dati finti, nessun salvataggio). Regole e numeri: `.delegations/1229-175550-hard-32752/out.md`.
+- Prototipo in `web/src/app/dev/screens/fiato/` (dati finti, nessun salvataggio). Regole, numeri, forme e backend necessario: `docs/ux/fiato-regole.md`.
 - Ciclo 28 giorni in 4 stadi (Cucciolo, Piccolo, Ragazzo, Grande, 7 giorni ciascuno). Cinque forme: Cometa (rara), Scatto, Luna, Pomo, Patata (comune).
 - Tre bisogni (Energia, Riposo, Pancia), moneta «fiato», negozio, pacco, collezione. Letargo dopo 4 giorni senza gesti; risveglio con 3 giorni buoni. Pausa (dolore, malattia, vacanza, piano fermo) ferma ciclo, bisogni e letargo.
 - Cibo: conta solo la registrazione, mai cosa o quanto.
 - Scelte dell'agente, da confermare: il riposo vale solo se confermato (tasto o check-in); «sfinito» solo strafacendo.
 - Verifiche: `node --test` regole 18/18; browser a 390 e 1280 px nei tre temi, zero errori in console, 60 fps su Chromium (non su telefono).
+- Inserimento (proposta dell'agente, da confermare): Fiato piccolo in alto in Oggi; «Casa di Fiato» in Progressi; momenti brevi dopo un pasto e dopo una seduta. Nulla è nell'app.
 - Backend richiesto (non fatto): ciclo, giorno, letargo, pacchi, collezione e oggetti per utente; registro entrate e spese di fiato; eventi (pasto, seduta con minuti previsti e fatti, riposo confermato, check-in, pause); giorni di seduta e riposo del piano; stati malattia e vacanza, che oggi il check-in non segnala.
 
 ## Anteprima locale e macchina
 
 - Un solo server di produzione di prova sulla porta 3039 (dati finti, accessibile in LAN). Riavvio: `zsh .delegations/fiato/server.sh` (script fuori da git). Mancano le chiavi Supabase: si entra solo nelle pagine `/dev`.
+- Pagine da provare su http://localhost:3039: `/dev/screens/cibo-nuovo`, `/dev/screens/cibo-nuovo/confronto`, `/dev/screens/fiato`, `/dev/screens/oggi-nuova/oggi_pre`, `/dev/anim`. Server staccato dalla chat, PID 49804 al 29/12; se spento, riavviare con lo script sopra.
 - Regola: sul Mac da 8 GB un solo lavoro pesante alla volta; niente `next dev` insieme ad altri lavori.
 
 ## Decisioni
@@ -111,7 +113,7 @@ Parole dell'utente: «ok quello che hai fatto. Vorrei che anche il pasto fosse a
 - [DEC 2026-12-29] Tabellone bocciato come direzione. Il ridisegno evolve l'app attuale; le animazioni non coprono mai numeri o testi.
 - [DEC 2026-12-29] Nuova Oggi (`dev/screens/oggi-nuova`) approvata: da completare e portare nell'app in locale (fatto). Pasto animato come le sedute; inserimento cibo con più colori (in prova, da giudicare).
 - [OPEN 2026-12-29] Tamagotchi per la gamification: come funziona, dove si inserisce nell'app. Da proporre, non deciso.
-- [OPEN 2026-12-29] Fiato v2 (prototipo `dev/screens/fiato`): regole e numeri in `.delegations/1229-175550-hard-32752/out.md`, proposta dell'agente, in attesa del giudizio utente. Riposo solo se confermato; sfinito solo strafacendo.
+- [OPEN 2026-12-29] Fiato v2 (prototipo `dev/screens/fiato`): regole e numeri in `docs/ux/fiato-regole.md`, proposta dell'agente, in attesa del giudizio utente. Riposo solo se confermato; sfinito solo strafacendo.
 - [DEC 2026-12-27] Animazioni: l'utente approva lo stile Flow di corsa facile; `easy` usa `run` originale; le altre 14 con Google Flow (Gemini Omni), distinguibili tra loro e da `run`. Piano Google: Pro, 1.050 crediti Flow.
 
 Del 27/12 (scelte dell'agente, da confermare):
@@ -181,10 +183,11 @@ Stabili:
 
 ## Non fatto
 
-Rilascio, modifiche al DB remoto, prove con Garmin, Strava, Supabase, notifiche e telefono reali. Fatti (docs/ux/): difetti noti, confronto con le app di riferimento, schema del sito, mancanze e funzioni nascoste, analisi onboarding. Il ridisegno attende il giudizio sul prototipo.
+Rilascio, modifiche al DB remoto, prove con Garmin, Strava, Supabase, notifiche e telefono reali. Fatti (docs/ux/): difetti noti, confronto con le app di riferimento, schema del sito, mancanze e funzioni nascoste, analisi onboarding. Il ridisegno attende il giudizio su cibo e Fiato.
 
 ## Prossima azione
 
+0. **Domanda inviata all'utente il 29/12, ANCORA SENZA RISPOSTA:** «Posso portare la nuova pagina del cibo nell'app e iniziare in locale il salvataggio dei progressi di Fiato?» (compresa la data di pausa dei programmi, domanda 10). Non iniziare senza il suo sì. Altre domande senza risposta su Fiato: ha già un modello 3D o si usa quello del prototipo? Il riposo confermato con un tocco? Il limite ai giorni di vacanza? La posta in gioco = forma dopo 4 settimane e letargo? Per l'utente sono stati mandati i link di «Anteprima locale e macchina».
 1. Raccogliere il giudizio dell'utente sulla pagina cibo di prova e, se approvata, portarla nell'app. Rifare `meal` con un atlante più grande (piatto piccolo e sfocato su PC).
 2. Raccogliere il giudizio dell'utente sul prototipo Fiato v2 (regole, forme, dove si inserisce): nulla è deciso.
 3. Far provare la nuova Oggi su un telefono vero e confermare il gesto col dito.
