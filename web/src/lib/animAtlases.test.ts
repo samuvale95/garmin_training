@@ -26,7 +26,9 @@ test("each atlas has the declared frames, transparent padding and mobile-safe di
     assert.ok(Number.isFinite(spec.fps) && spec.fps > 0, spec.asset);
     assert.equal(spec.d, (spec.pp ? 2 * spec.n - 2 : spec.n) / spec.fps, spec.asset);
     const rows = Math.ceil(spec.n / spec.columns);
-    for (const [suffix, [frameWidth, frameHeight]] of [["", FULL_FRAME], ["-s", SMALL_FRAME]] as const) {
+    const fullFrame = "fullFrame" in spec ? spec.fullFrame : FULL_FRAME;
+    const smallFrame = "smallFrame" in spec ? spec.smallFrame : SMALL_FRAME;
+    for (const [suffix, [frameWidth, frameHeight]] of [["", fullFrame], ["-s", smallFrame]] as const) {
       const file = spec.asset + suffix;
       const cellWidth = frameWidth + 2 * FRAME_PADDING;
       const cellHeight = frameHeight + 2 * FRAME_PADDING;

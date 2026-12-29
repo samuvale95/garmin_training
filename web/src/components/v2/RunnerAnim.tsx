@@ -49,7 +49,7 @@ function frameTransform(frame: number, columns: number, rows: number, cellWidth:
 
 export interface RunnerAnimProps {
   kind?: RunnerKind;
-  /** CSS width; height follows the 393:521 frame. Default 100%. */
+  /** CSS width; height follows the sprite's aspect ratio. Default 100%. */
   width?: number | string;
   /** Dashed ground scrolling under the feet for run and walk. */
   ground?: boolean;
@@ -87,7 +87,11 @@ function Sprite({
   const { columns } = spec;
   const hasGround = ground && kind !== "easy" && spec.sp > 0;
   const small = compact || (typeof width === "number" && width <= 108);
-  const [frameWidth, frameHeight] = small ? SMALL_FRAME : FULL_FRAME;
+  const customFrame = "fullFrame" in spec;
+  const [frameWidth, frameHeight] = customFrame
+    ? (small ? spec.smallFrame : spec.fullFrame)
+    : (small ? SMALL_FRAME : FULL_FRAME);
+  const aspectRatio = customFrame ? `${spec.fullFrame[0]} / ${spec.fullFrame[1]}` : undefined;
   const cellWidth = frameWidth + 2 * FRAME_PADDING;
   const cellHeight = frameHeight + 2 * FRAME_PADDING;
   const rows = Math.ceil(spec.n / columns);
@@ -151,7 +155,7 @@ function Sprite({
   };
   return (
     <span ref={root} className={className ? `ui-anim ${className}` : "ui-anim"} data-kind={kind} data-shadow={shadow || undefined}
-      style={{ width, ...style }} role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
+      style={{ width, aspectRatio, ...style }} role={label ? "img" : undefined} aria-label={label} aria-hidden={label ? undefined : true}>
       {shadow && <span className="ui-anim-clip ui-anim-sh"><i ref={shade} className="ui-anim-m" style={maskStyle} /></span>}
       <span className="ui-anim-clip"><i ref={mask} className="ui-anim-m" style={maskStyle} /></span>
       {hasGround && <span className="ui-anim-gd"><i ref={track} /></span>}

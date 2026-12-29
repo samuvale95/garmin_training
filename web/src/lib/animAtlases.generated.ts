@@ -21,6 +21,7 @@ const atlases = {
   intervals: { asset: "intervals", n: 89, fps: 24, columns: 7, still: 0, d: 3.7083333333333335, sp: 0, pp: false, version: "a02a4855a567" },
   fartlek: { asset: "fartlek", n: 40, fps: 30, columns: 5, still: 0, d: 1.3333333333333333, sp: 0, pp: false, version: "c3d2449b5900" },
   race: { asset: "race", n: 24, fps: 30, columns: 5, still: 0, d: 0.8, sp: 0, pp: false, version: "3b556113b89b" },
+  meal: { asset: "meal", n: 48, fps: 12, columns: 5, still: 0, d: 4.0, sp: 0, pp: false, version: "7ceb9dbca1ac", fullFrame: [228, 228], smallFrame: [168, 168] },
 } as const;
 
 export const ANIM = { ...atlases, easy: atlases.run } as const;

@@ -1,12 +1,12 @@
-# Passo · 14 schede per Google Flow
+# Passo · 15 schede per Google Flow
 
 1. In Nano Banana 3, allegare [ref-1.png](../flow-easy/ref-1.png) e [start-end.png](../flow-easy/start-end.png) e incollare il prompt immagine. Scegliere una posa con silhouette leggibile e margine per tutta l’escursione del movimento.
 2. In Google Flow, usare Gemini Omni 1.2 Flash con durata **4 s**, **720p**, **9:16** e il prompt video. Caricare la posa appena creata come fotogramma iniziale e, per tutti i cicli indicati qui, anche come finale.
 3. Il target della clip è **24 fps / 96 fotogrammi**, come nel pilota `easy`. Dopo l’estrazione della maschera alpha, ricomporre ogni movimento con un riquadro comune a tutti i fotogrammi e senza deformazioni. Verificare che il raccordo conservi la cadenza. Escludere l’ultimo fotogramma dall’atlante se coincide con il primo, per evitare una pausa doppia.
 
-Il riquadro CSS è sempre **393:521**, con altezza proporzionale alla larghezza riportata sotto. Gli atlanti usano celle immagine **228 × 302 px** e, dove disponibili, **168 × 223 px**. Ogni cella ha altri 4 px trasparenti per lato e gli atlanti hanno 5 colonne. Bici e nuoto mantengono il **9:16** in Flow e una sagoma orizzontale dentro il riquadro, anche dove il CSS del nuoto riduce lo spazio di layout con margini negativi. Nell’app la pista di `bike` è un tratto CSS dove `ground` è attivo.
+Per le figure sportive il riquadro CSS è **393:521**, con altezza proporzionale alla larghezza riportata sotto. Gli atlanti sportivi usano celle immagine **228 × 302 px** e, dove disponibili, **168 × 223 px**. Ogni cella ha altri 4 px trasparenti per lato. Bici e nuoto mantengono il **9:16** in Flow e una sagoma orizzontale dentro il riquadro, anche dove il CSS del nuoto riduce lo spazio di layout con margini negativi. Nell’app la pista di `bike` è un tratto CSS dove `ground` è attivo.
 
-Il player attuale ripete tutte e 14 le animazioni visibili e usa una posa statica predefinita con «Meno movimento». I banner della prima seduta e della seduta fatta appaiono una volta per evento, con animazione ciclica finché sono aperti. Il target a 96 fotogrammi riguarda le clip sorgente. Per sostituire gli atlanti occorrerà concordare conteggi, pose statiche e sequenze con il player, in particolare per `intervals` e `fartlek`.
+Il player ripete le animazioni visibili e usa una posa statica predefinita con «Meno movimento». I banner della prima seduta e della seduta fatta appaiono una volta per evento, con animazione ciclica finché sono aperti. Il target a 96 fotogrammi riguarda le clip sorgente.
 
 Controllare le corse fianco a fianco in formato compatto e alle larghezze CSS reali. Lo zainetto distingue il lungo, la cadenza costante separa soglia e gara dalle variazioni, e lo sprint di gara ha un pettorale bianco che deve rimanere leggibile come contorno e spazio negativo dopo l’estrazione alpha. Le schede affidano al gesto ciò che prima compariva in sole, cronometro, pista, terreno o nastro.
 
@@ -377,3 +377,11 @@ Use ref-1.png and start-end.png to draw the same woman, with her cap, ponytail, 
 ### Prompt video
 
 Create a single 4-second 720p 9:16 shot with a locked camera. Match the supplied reference woman, cap, ponytail, tank top, long trousers and expressive black brush ink. Keep her in right-facing side profile, full body centered at constant scale with clear margins on flat, uniform pure white (#FFFFFF). She sprints in place at a sustained race pace, with forceful arm drive and long airborne strides. Keep the blank white race bib, outlined in black, visibly pinned to her tank top as the sole accessory. Use the supplied pose at both ends and match pose, framing and motion phase for a seamless loop.
+
+## meal
+
+- **Azione** · La forchetta arrotola e solleva gli spaghetti; il vapore sale accanto alla bottiglia. L’ombra a pennello sotto il piatto fa parte della maschera.
+- **Sorgente** · `clips/meal.mp4`, 720 × 1280 px, 24 fps, 96 fotogrammi.
+- **Riproduzione** · 48 fotogrammi a 12 fps, ciclo di 4 s. Il vapore torna gradualmente alla posa iniziale negli ultimi sei intervalli. La forchetta segue i fotogrammi originali. Con «Meno movimento» si vede il primo fotogramma.
+- **Riquadro** · 1:1, con celle da 228 × 228 px e 168 × 168 px. Cinque colonne e 4 px di trasparenza per lato.
+- **Uso** · `<RunnerAnim kind="meal" />`, visibile in `/dev/anim`.

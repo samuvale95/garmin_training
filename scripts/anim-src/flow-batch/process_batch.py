@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Turn the 14 Flow clips in clips/ into transparent looping strips under out/.
+"""Turn the Flow clips in clips/ into transparent looping strips under out/.
 
 Run with a Python that has numpy, Pillow and scipy (~/personal/venvs/cad/bin/python).
 Requires ffmpeg and img2webp; node with web/node_modules/sharp only to weigh the atlas.
@@ -30,6 +30,7 @@ from process_clip import (  # noqa: E402
 CLIPS, OUT = HERE / "clips", HERE / "out"
 WEB = HERE.parents[2] / "web"
 SOURCE_FPS = 24
+MEAL_FPS = 12
 
 # Strip pixels per source pixel that draws the Flow character at run.png's size
 # (cap about 84 px wide, standing figure about 508 px high).
@@ -253,13 +254,58 @@ def paint(alpha):
     return Image.fromarray(255 - alpha)
 
 
+def process_meal(source):
+    """Keep the original ink, including the thin steam and the painted shadow."""
+    masks = decode_masks(source, SOURCE_FPS)
+    frames = np.frombuffer(b"".join(masks[::SOURCE_FPS // MEAL_FPS]), np.uint8)
+    frames = frames.reshape(-1, WORK_HEIGHT, WORK_WIDTH).copy()
+
+    # Use the full excursion, including source frames between output samples.
+    envelope = np.frombuffer(b"".join(masks), np.uint8).reshape(-1, WORK_HEIGHT, WORK_WIDTH).max(0)
+    y, x = np.nonzero(envelope)
+    left, right, top, bottom = x.min(), x.max() + 1, y.min(), y.max() + 1
+    side = max(right - left, bottom - top) + 32
+    x0, y0 = (left + right - side) // 2, (top + bottom - side) // 2
+    box = (x0, y0, x0 + side, y0 + side)
+
+    # The fork is back in its opening pose by the tail. Fade only the steam
+    # around it, excluding the handle's diagonal, bottle and food below it.
+    yy, xx = np.ogrid[:WORK_HEIGHT, :WORK_WIDTH]
+    fork_x = np.interp(yy, [490, 530, 610, 670], [238, 251, 282, 318])
+    outside_fork = (yy < 480) | (np.abs(xx - fork_x) > 24)
+    steam = outside_fork & (xx < 452) & (yy < 670)
+    opening_steam = frames[0][steam].astype(float)
+    for frame, mix in zip(frames[-7:], np.linspace(0, 1, 7)):
+        frame[steam] = np.rint((1 - mix) * frame[steam] + mix * opening_steam)
+
+    directory = OUT / "meal"
+    directory.mkdir(parents=True, exist_ok=True)
+    strip = Image.new("LA", (side * len(frames), side))
+    for index, frame in enumerate(frames):
+        tile = Image.new("LA", (side, side))
+        tile.putalpha(Image.fromarray(frame).crop(box))
+        strip.paste(tile, (index * side, 0))
+    path = directory / "strip.png"
+    strip.save(path)
+
+    result = {
+        "source": source.name, "fps": MEAL_FPS, "frames": len(frames),
+        "source_frames": [0, len(masks)], "source_frame_size": [int(side), int(side)],
+        "source_crop": list(map(int, box)), "strip_bytes": path.stat().st_size,
+    }
+    (directory / "metrics.json").write_text(json.dumps(result, indent=2) + "\n")
+    return "meal", result
+
+
 def contact_rows(frames):
     return np.array([np.nonzero((frame > 127).any(1))[0].max() + 1 for frame in frames])
 
 
 def process(name):
-    config = CONFIG[name]
     source, take = source_clip(name)
+    if name == "meal":
+        return process_meal(source)
+    config = CONFIG[name]
     masks = decode_masks(source, SOURCE_FPS)
     start, end, fit = config["start"], config["end"], config["fit"]
     picks = list(range(start, end, config["step"]))
@@ -392,6 +438,12 @@ def collect():
         start, end = config["start"], config["end"]
         k = min(len(frames) - 1, round((config["pose"] - start) * len(frames) / (end - start)))
         poses.append((name, frames[k]))
+    meal_metrics = OUT / "meal" / "metrics.json"
+    if meal_metrics.exists():
+        meal = summary["meal"] = json.loads(meal_metrics.read_text())
+        width, height = meal["source_frame_size"]
+        with Image.open(OUT / "meal" / "strip.png") as strip:
+            poses.append(("meal", np.array(strip.getchannel("A").crop((0, 0, width, height)))))
     (OUT / "summary.json").write_text(json.dumps(summary, indent=2) + "\n")
     poses.insert(0, ("run (riferimento)", read_strip(HERE.parent / "run.png")[0]))
     cell_w, cell_h = 168 + 16, 223 + 24
@@ -399,26 +451,33 @@ def collect():
     draw = ImageDraw.Draw(overview)
     for i, (name, frame) in enumerate(poses):
         x, y = i % 5 * cell_w, i // 5 * cell_h
-        overview.paste(paint(frame).resize((168, 223), Image.LANCZOS), (x + 8, y + 18))
+        if name == "meal":
+            overview.paste(paint(frame).resize((168, 168), Image.LANCZOS), (x + 8, y + 45))
+        else:
+            overview.paste(paint(frame).resize((168, 223), Image.LANCZOS), (x + 8, y + 18))
+            draw.line([x + 8, y + 18 + round(GROUND * 223 / H), x + 176, y + 18 + round(GROUND * 223 / H)], fill=215)
         draw.text((x + 8, y + 4), name, fill=60)
-        draw.line([x + 8, y + 18 + round(GROUND * 223 / H), x + 176, y + 18 + round(GROUND * 223 / H)], fill=215)
     overview.save(OUT / "overview.png")
 
 
 def main():
-    names = sys.argv[1:] or list(CONFIG)
-    unknown = [name for name in names if name not in CONFIG]
+    available = (*CONFIG, "meal")
+    names = sys.argv[1:] or available
+    unknown = [name for name in names if name not in available]
     if unknown:
         raise SystemExit(f"unknown clips: {', '.join(unknown)}")
     takes = {name: source_clip(name) for name in names}
     missing = [name for name in names if not takes[name][0]]
     for name, (path, take) in takes.items():
-        if path and take != CONFIG[name]["take"]:
+        if name != "meal" and path and take != CONFIG[name]["take"]:
             print(f"{name}: using {path.name}; CONFIG was tuned on take {CONFIG[name]['take']}")
     if missing:
         print("missing clips:", ", ".join(missing))
     with ProcessPoolExecutor(max_workers=4) as pool:
         for name, r in pool.map(process, [n for n in names if n not in missing]):
+            if name == "meal":
+                print(f"{name:10} {r['frames']:2}f @{r['fps']:2}  crop {r['source_crop']}")
+                continue
             print(f"{name:10} {r['frames']:2}f @{r['fps']:2}  seam/step {r['seam_to_mean']:.2f}  "
                   f"drift {r['drift_px']}  size {r['character_size_vs_run_pct']}%  "
                   f"margins {list(r['margins_px'].values())}  ink {r['ink_kept_ratio']}  "

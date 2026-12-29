@@ -1117,5 +1117,31 @@
     "end_frame": "same",
     "target_fps": 24,
     "target_frames": 96
+  },
+  "meal": {
+    "source": "clips/meal.mp4",
+    "mode": "loop",
+    "motion": "La forchetta arrotola e solleva gli spaghetti. Il vapore sale, con bottiglia e ombra a pennello nella scena.",
+    "target_fps": 24,
+    "target_frames": 96,
+    "usage": {
+      "locations": [
+        {
+          "screen": "Dev · /dev/anim",
+          "size": "Larghezza fluida fino a 150 px",
+          "source": ["web/src/app/dev/anim/AnimGallery.tsx"]
+        }
+      ],
+      "frame": "1:1 CSS. Celle da 228 × 228 px e 168 × 168 px.",
+      "current_playback": {
+        "mode": "loop",
+        "fps": 12,
+        "atlas_frames": 48,
+        "steps_per_loop": 48,
+        "duration_s": 4,
+        "still": 0,
+        "seam": "Dissolvenza locale del vapore verso la posa iniziale."
+      }
+    }
   }
 }

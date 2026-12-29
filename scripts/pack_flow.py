@@ -20,12 +20,15 @@ METADATA = "animAtlases.generated.ts"
 SOURCE_FRAME = (393, 521)
 FULL_FRAME = (228, 302)
 SMALL_FRAME = (168, 223)
+FRAME_OVERRIDES = {"meal": ((228, 228), (168, 168))}
+# The meal fits the asset budget at full alpha precision, preserving fine steam.
+ALPHA_OVERRIDES = {"meal": 256}
 PADDING = 4
 MAX_TEXTURE = 4096
 
 FLOW_NAMES = (
     "stretch", "celebrate", "laces", "drink", "finish", "recover", "strength",
-    "bike", "swim", "long", "tempo", "intervals", "fartlek", "race",
+    "bike", "swim", "long", "tempo", "intervals", "fartlek", "race", "meal",
 )
 # A pose that reads on its own, expressed as a fraction of the current clip.
 STILL_PHASE = {"celebrate": .36, "drink": .43, "finish": .62, "strength": .62}
@@ -36,9 +39,9 @@ ORIGINALS = {
 }
 
 
-def load_strip(data, name, count):
+def load_strip(data, name, count, source_frame=SOURCE_FRAME):
     with Image.open(BytesIO(data)) as strip:
-        width, height = SOURCE_FRAME
+        width, height = source_frame
         if strip.size != (width * count, height) or strip.mode != "LA":
             raise ValueError(f"{name}: expected {count} {width}×{height} gray+alpha frames")
         return strip.getchannel("A")
@@ -51,7 +54,7 @@ def cell_size(frame_size):
 def pack(strip, count, columns, frame_size, levels):
     cell_width, cell_height = cell_size(frame_size)
     size = (columns * cell_width, math.ceil(count / columns) * cell_height)
-    width, height = SOURCE_FRAME
+    width, height = strip.width // count, strip.height
     alpha = Image.new("L", size)
     for frame in range(count):
         tile = strip.crop((frame * width, 0, (frame + 1) * width, height))
@@ -70,23 +73,27 @@ def pack(strip, count, columns, frame_size, levels):
 
 
 def write_atlases(stage, name, strip, count, fps, still, levels, sp=0, pp=False):
-    cell_width, cell_height = cell_size(FULL_FRAME)
+    full_frame, small_frame = FRAME_OVERRIDES.get(name, (FULL_FRAME, SMALL_FRAME))
+    cell_width, cell_height = cell_size(full_frame)
     columns = max(5, math.ceil(count / (MAX_TEXTURE // cell_height)))
     if columns * cell_width > MAX_TEXTURE:
         raise ValueError(f"{name}: {count} frames cannot fit a {MAX_TEXTURE}px atlas")
 
     version = sha256()
-    for suffix, frame_size in (("", FULL_FRAME), ("-s", SMALL_FRAME)):
+    for suffix, frame_size in (("", full_frame), ("-s", small_frame)):
         png, (width, height) = pack(strip, count, columns, frame_size, levels)
         file = stage / f"{name}{suffix}.png"
         file.write_bytes(png)
         version.update(png)
         print(f"{file.name:18} {count:3} frames  {width:4}×{height:<4}  {len(png):>9,} bytes")
-    return {
+    spec = {
         "asset": name, "n": count, "fps": fps, "columns": columns, "still": still,
         "d": (2 * count - 2 if pp else count) / fps, "sp": sp, "pp": pp,
         "version": version.hexdigest()[:12],
     }
+    if name in FRAME_OVERRIDES:
+        spec.update(fullFrame=full_frame, smallFrame=small_frame)
+    return spec
 
 
 def write_metadata(path, specs):
@@ -138,9 +145,10 @@ def run(out, levels):
             data = (FLOW / name / "strip.png").read_bytes()
             if len(data) != info["strip_bytes"]:
                 raise ValueError(f"{name}: strip size differs from summary.json. Retry after batch processing.")
-            strip = load_strip(data, name, count)
+            strip = load_strip(data, name, count, info.get("source_frame_size", SOURCE_FRAME))
             specs[name] = write_atlases(
-                stage, name, strip, count, fps, still, levels, sp=360 if name == "bike" else 0,
+                stage, name, strip, count, fps, still, ALPHA_OVERRIDES.get(name, levels),
+                sp=360 if name == "bike" else 0,
             )
         if summary_file.read_bytes() != summary_bytes:
             raise ValueError("summary.json changed during packing. Retry after batch processing.")

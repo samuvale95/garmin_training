@@ -47,6 +47,7 @@ const RUNNERS: { kind: RunnerKind; name: string; used: string }[] = [
   { kind: "intervals", name: "Ripetute", used: "Oggi: ripetute" },
   { kind: "fartlek", name: "Fartlek", used: "Oggi: fartlek" },
   { kind: "race", name: "Gara", used: "Oggi: gara" },
+  { kind: "meal", name: "Pasto", used: "Spaghetti, forchetta, vapore e bottiglia" },
 ];
 
 const MOODS: FiatoMood[] = ["facile", "giusta", "dura", "troppo", "festa", "neutro", "perplesso", "dolore"];
@@ -264,13 +265,13 @@ export function AnimGallery() {
       </section>
 
       <section className={s.sec}>
-        <h2 className="t-disp">Runner</h2>
+        <h2 className="t-disp">Figure</h2>
         <p className={s.note}>I {RUNNERS.length} cicli, alla velocità reale.</p>
         <div className={s.grid}>
           {RUNNERS.map((r) => (
             <div key={r.kind} className={s.item}>
               <div className={s.figure}>
-                <RunnerAnim kind={r.kind} shadow={r.kind !== "fartlek"} label={r.name} />
+                <RunnerAnim kind={r.kind} shadow={r.kind !== "fartlek" && r.kind !== "meal"} label={r.name} />
               </div>
               <b>{r.name}</b>
               <span>
