@@ -33,6 +33,7 @@ export const STORAGE_KEYS: readonly StorageKey[] = [
   { key: "passo-theme", kind: "device" },
   { key: "passo-tracking", kind: "device" },
   { key: "passo_pwa_dismissed", kind: "device" },
+  { key: "passo-chart-intro", kind: "device" }, // Oggi's chart has shown how it is read
   { key: DEVICE_STORE_KEY, kind: "mixed" },
 
   { key: "passo-query-cache", kind: "account" },

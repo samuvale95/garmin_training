@@ -14,16 +14,23 @@ const MAX = 110;
 export function Pull({ onRefresh, children }: { onRefresh: () => Promise<unknown> | void; children: ReactNode }) {
   const [dist, setDist] = useState(0);
   const [busy, setBusy] = useState(false);
-  const start = useRef<number | null>(null);
+  const start = useRef<{ x: number; y: number } | null>(null);
   const armed = useRef(false);
 
   const onTouchStart = (e: TouchEvent) => {
     if (busy || window.scrollY > 1 || document.documentElement.scrollTop > 1) return;
-    start.current = e.touches[0].clientY;
+    start.current = { x: e.touches[0].clientX, y: e.touches[0].clientY };
   };
   const onTouchMove = (e: TouchEvent) => {
     if (start.current == null) return;
-    const d = Math.min(MAX, Math.max(0, (e.touches[0].clientY - start.current) * 0.45));
+    const dx = Math.abs(e.touches[0].clientX - start.current.x);
+    // A sideways drag is reading a chart or the week, not asking for a refresh.
+    if (!armed.current && dx > 6 && dx > Math.abs(e.touches[0].clientY - start.current.y)) {
+      start.current = null;
+      setDist(0);
+      return;
+    }
+    const d = Math.min(MAX, Math.max(0, (e.touches[0].clientY - start.current.y) * 0.45));
     if (d >= THRESHOLD && !armed.current) {
       armed.current = true;
       tick(null);

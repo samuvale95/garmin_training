@@ -1,9 +1,16 @@
 "use client";
 
-import { useId, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode, type RefObject } from "react";
+import { useId, useState, type KeyboardEvent, type ReactNode } from "react";
 import { tick } from "@/lib/haptics";
 import type { SessionPhase } from "./model";
+import { paceTags } from "./screen";
+import { useScrub } from "./useScrub";
 import s from "./oggi.module.css";
+import t from "./today.module.css";
+
+/* Every chart of Oggi and of its sheets. They are read the same way (`useScrub`): the
+   cursor on a computer, a horizontal drag or a held finger on a phone, arrows from the
+   keyboard. */
 
 /* ------------------------------------------------------------------ ring */
 
@@ -61,96 +68,192 @@ export function Ring({ value, display, size, stroke, sub, label }: RingProps) {
   );
 }
 
-/* ------------------------------------------------------------------ scrub */
+/* ------------------------------------------------------------------ reading */
 
-type Point = readonly [x: number, y: number, label: string];
+const W = 300;
 
-/** Drag across a chart to read it point by point (mock-up app.js): nearest point wins,
- * a crosshair and a tooltip follow the finger, a haptic tick every few points. A tap
- * (no drag) calls `onTap`. Arrow keys move the reading; Enter is the tap. */
-function useScrub(ref: RefObject<HTMLDivElement | null>, points: readonly Point[], width: number, onTap?: () => void) {
-  const [active, setActive] = useState<number | null>(null);
-  const drag = useRef({ x: 0, moved: false, last: -1 });
-
-  const nearest = (clientX: number) => {
-    const el = ref.current;
-    if (!el || points.length === 0) return null;
-    const r = el.getBoundingClientRect();
-    const x = ((clientX - r.left) / r.width) * width;
-    let bi = 0;
-    let bd = Infinity;
-    points.forEach((p, i) => {
-      const d = Math.abs(p[0] - x);
-      if (d < bd) {
-        bd = d;
-        bi = i;
-      }
-    });
-    return bi;
-  };
-
-  const show = (i: number | null) => {
-    if (i == null) return;
-    if (i !== drag.current.last) {
-      if (drag.current.last >= 0 && i % 3 === 0) tick(null);
-      drag.current.last = i;
-    }
-    setActive(i);
-  };
-
-  const handlers = {
-    onPointerDown: (e: PointerEvent<HTMLDivElement>) => {
-      drag.current = { x: e.clientX, moved: false, last: -1 };
-      e.currentTarget.setPointerCapture(e.pointerId);
-      show(nearest(e.clientX));
-    },
-    onPointerMove: (e: PointerEvent<HTMLDivElement>) => {
-      if (e.pointerType !== "mouse" && e.buttons === 0) return;
-      if (Math.abs(e.clientX - drag.current.x) > 6) drag.current.moved = true;
-      show(nearest(e.clientX));
-    },
-    onPointerUp: () => {
-      const moved = drag.current.moved;
-      setActive(null);
-      drag.current.last = -1;
-      if (!moved) onTap?.();
-    },
-    onPointerCancel: () => setActive(null),
-    onPointerLeave: (e: PointerEvent<HTMLDivElement>) => {
-      if (e.pointerType === "mouse") setActive(null);
-    },
-    onBlur: () => setActive(null),
-    onKeyDown: (e: KeyboardEvent<HTMLDivElement>) => {
-      if (e.key === "Enter" || e.key === " ") {
-        if (onTap) {
-          e.preventDefault();
-          onTap();
-        }
-        return;
-      }
-      const delta = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
-      if (!delta || points.length === 0) return;
-      e.preventDefault();
-      setActive((cur) => Math.min(points.length - 1, Math.max(0, (cur ?? (delta > 0 ? -1 : points.length)) + delta)));
-    },
-  };
-  return { active, handlers };
+interface ScrubProps {
+  /** 0..1 along the time axis; null = at rest. */
+  position: number | null;
+  onRead: (fraction: number) => void;
+  onClear: () => void;
+  onOpen?: () => void;
+  /** Discrete elements the arrows walk through. */
+  count: number;
+  index: number | null;
+  onIndex: (index: number | null) => void;
+  label: string;
+  valueText: string;
+  track?: string;
 }
 
-function Tip({ point, width, height }: { point: Point | null; width: number; height: number }) {
+function useSlider({ onRead, onClear, onOpen, count, index, onIndex, label, valueText, track }: ScrubProps) {
+  const pointer = useScrub(onRead, onClear);
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    if (e.key === "Enter" || e.key === " ") {
+      if (!onOpen) return;
+      e.preventDefault();
+      onOpen();
+      return;
+    }
+    if (e.key === "Escape") return onClear();
+    const step = e.key === "ArrowRight" || e.key === "ArrowUp" ? 1 : e.key === "ArrowLeft" || e.key === "ArrowDown" ? -1 : 0;
+    const next = e.key === "Home" ? 0 : e.key === "End" ? count - 1 : step ? (index ?? (step > 0 ? -1 : count)) + step : null;
+    if (next == null) return;
+    e.preventDefault();
+    onIndex(Math.min(count - 1, Math.max(0, next)));
+  };
+  return {
+    ...pointer,
+    onClick: onOpen,
+    onKeyDown,
+    onBlur: onClear,
+    role: "slider",
+    tabIndex: 0,
+    "aria-label": label,
+    "aria-orientation": "horizontal" as const,
+    "aria-valuemin": 1,
+    "aria-valuemax": count,
+    "aria-valuenow": (index ?? 0) + 1,
+    "aria-valuetext": valueText,
+    "data-track": track,
+    "data-scrubbing": index != null || undefined,
+  };
+}
+
+const pct = (v: number, of: number) => `${(v / of) * 100}%`;
+
+/** The vertical line, the dot on the curve and the knob to drag. */
+function Cursor({ x, y, base, height, idle }: { x: number; y: number; base: number; height: number; idle: boolean }) {
   return (
-    <div
-      className={s.tip}
-      data-on={point ? "" : undefined}
-      aria-live="polite"
-      style={point ? { left: `clamp(56px, ${(point[0] / width) * 100}%, calc(100% - 56px))`, top: `${(point[1] / height) * 100}%` } : undefined}
-    >
-      {point?.[2]}
-    </div>
+    <span className={t.cursor} style={{ left: pct(x, W) }} data-idle={idle || undefined} aria-hidden="true">
+      {!idle && (
+        <>
+          <i className={t.cursorLine} style={{ top: pct(y, height), bottom: pct(height - base, height) }} />
+          <i className={t.cursorDot} style={{ top: pct(y, height) }} />
+        </>
+      )}
+      <i className={t.knob} style={{ top: pct(base, height) }}>
+        <svg width="14" height="8" viewBox="0 0 14 8">
+          <path d="M4 1 1 4l3 3M10 1l3 3-3 3" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </i>
+    </span>
   );
 }
 
 /* ------------------------------------------------------------------ relief */
+
+interface ReliefPlotProps {
+  phases: readonly SessionPhase[];
+  height: number;
+  active: number | null;
+  position: number | null;
+  tags?: boolean;
+  /** Dimmed "before" copy (Adatta preview). */
+  muted?: boolean;
+  knob?: boolean;
+}
+
+/** Ramps between plateaus whose height is the intensity of each step. */
+function reliefShape(phases: readonly SessionPhase[], height: number, knob = true) {
+  const tall = height >= 130;
+  // Sotto la curva resta lo spazio per la maniglia: non deve coprire i minuti.
+  const base = height - (tall ? 34 : knob ? 26 : 18);
+  const total = phases.reduce((a, p) => a + p.minutes, 0) || 1;
+  const y = (level: number) => base - ((level + 0.7) / 5.7) * (base - (tall ? 28 : 12));
+  let x = 0;
+  const flats = phases.map((p) => {
+    const x0 = x;
+    const x1 = x + (p.minutes / total) * W;
+    const r = Math.min(8, (x1 - x0) * 0.32);
+    x = x1;
+    return { a: x0 + r, b: x1 - r, y: y(p.level), x0, x1, p };
+  });
+  let d = "";
+  let px = 0;
+  let py = base;
+  flats.forEach((f, i) => {
+    if (i === 0) d = `M0 ${f.y.toFixed(1)}`;
+    else {
+      const dx = (f.a - px) / 2;
+      d += `C${(px + dx).toFixed(1)} ${py.toFixed(1)} ${(f.a - dx).toFixed(1)} ${f.y.toFixed(1)} ${f.a.toFixed(1)} ${f.y.toFixed(1)}`;
+    }
+    d += `L${f.b.toFixed(1)} ${f.y.toFixed(1)}`;
+    px = f.b;
+    py = f.y;
+  });
+  if (flats.length) d += `L${W} ${flats[flats.length - 1].y.toFixed(1)}`;
+  return { base, total, flats, d, area: `${d}L${W} ${base}L0 ${base}Z` };
+}
+
+function ReliefPlot({ phases, height, active, position, tags = true, muted = false, knob = true }: ReliefPlotProps) {
+  const id = useId().replace(/:/g, "");
+  const { base, total, flats, d, area } = reliefShape(phases, height, knob);
+  const on = active == null ? null : flats[active];
+  const at = position;
+
+  return (
+    <>
+      <svg viewBox={`0 0 ${W} ${height}`} preserveAspectRatio="none" className={t.chartSvg} opacity={muted ? 0.5 : 1} aria-hidden="true">
+        <defs>
+          <linearGradient id={`${id}a`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="var(--brand)" stopOpacity=".5" />
+            <stop offset=".55" stopColor="var(--brand-2)" stopOpacity=".24" />
+            <stop offset="1" stopColor="var(--brand-3)" stopOpacity=".03" />
+          </linearGradient>
+          <linearGradient id={`${id}f`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="var(--brand)" />
+            <stop offset="1" stopColor="var(--brand-2)" stopOpacity=".55" />
+          </linearGradient>
+          <filter id={`${id}g`} x="-10%" y="-30%" width="120%" height="160%">
+            <feGaussianBlur stdDeviation="5" />
+          </filter>
+          {on && (
+            <clipPath id={`${id}c`}>
+              <rect x={on.x0} y="0" width={on.x1 - on.x0} height={base} />
+            </clipPath>
+          )}
+        </defs>
+        <path d={d} fill="none" stroke="var(--brand)" strokeWidth="8" opacity={on ? 0.14 : 0.3} filter={`url(#${id}g)`} />
+        <path d={area} fill={`url(#${id}a)`} opacity={on ? 0.55 : 1} />
+        <path d={d} fill="none" stroke="var(--brand-2)" strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round" vectorEffect="non-scaling-stroke" opacity={on ? 0.45 : 1} />
+        {on && (
+          <g clipPath={`url(#${id}c)`} data-active-phase={active}>
+            <path d={area} fill={`url(#${id}f)`} />
+            <path d={d} fill="none" stroke="var(--brand)" strokeWidth="3" strokeLinejoin="round" vectorEffect="non-scaling-stroke" />
+          </g>
+        )}
+        <line x1="0" x2={W} y1={base + 0.5} y2={base + 0.5} stroke="var(--border)" vectorEffect="non-scaling-stroke" />
+      </svg>
+      {tags &&
+        !muted &&
+        paceTags(phases).map(({ index, x }) => (
+          <span key={index} className={t.tag} data-dim={(active != null && active !== index) || undefined} style={{ left: pct(x, W), top: pct(flats[index].y - 6, height) }} aria-hidden="true">
+            {flats[index].p.pace}
+            <span className={t.tagUnit}>{flats[index].p.unit}</span>
+          </span>
+        ))}
+      <span className={t.axis} aria-hidden="true">
+        <span>0 min</span>
+        <span>{Math.round(total / 2)} min</span>
+        <span>{Math.round(total)} min</span>
+      </span>
+      {knob && (at == null ? <Cursor x={0} y={base} base={base} height={height} idle /> : <Cursor x={at * W} y={flats.find((f) => at * W <= f.x1)?.y ?? base} base={base} height={height} idle={false} />)}
+    </>
+  );
+}
+
+/** The session profile of Oggi: the reading is held by the card, above the chart. */
+export function Relief({ phases, active, ...scrub }: ScrubProps & { phases: readonly SessionPhase[]; active: number | null }) {
+  const slider = useSlider(scrub);
+  if (phases.length === 0) return null;
+  return (
+    <div className={t.chart} {...slider}>
+      <ReliefPlot phases={phases} height={150} active={active} position={scrub.position} />
+    </div>
+  );
+}
 
 export interface ReliefChartProps {
   phases: readonly SessionPhase[];
@@ -166,107 +269,112 @@ export interface ReliefChartProps {
   muted?: boolean;
 }
 
-const W = 300;
-
-/** The session as a landscape (mock-up `relief()`): smooth ramps between plateaus whose
- * height is the intensity of each step, area gradient, glow, pace tags on the hard
- * parts, minute axis. Built from the session's own steps. */
+/** The same profile on its own, in a sheet: the phase being read is named in a tooltip. */
 export function ReliefChart({ phases, height = 110, tags = true, interactive = true, onOpen, label, muted = false }: ReliefChartProps) {
-  const id = useId().replace(/:/g, "");
-  const H = height;
-  const base = H - 18;
-  const total = phases.reduce((a, p) => a + p.minutes, 0) || 1;
-  const y = (l: number) => base - ((l + 0.7) / 5.7) * (base - 24);
-
-  let x = 0;
-  const flats: { a: number; b: number; y: number; x0: number; x1: number; p: SessionPhase }[] = [];
-  for (const p of phases) {
-    const x0 = x;
-    const x1 = x + (p.minutes / total) * W;
-    const r = Math.min(8, (x1 - x0) * 0.32);
-    flats.push({ a: x0 + r, b: x1 - r, y: y(p.level), x0, x1, p });
-    x = x1;
-  }
-  let d = "";
-  let px = 0;
-  let py = base;
-  flats.forEach((f, i) => {
-    if (i === 0) {
-      d = `M0 ${f.y.toFixed(1)}`;
-      px = 0;
-      py = f.y;
-    } else {
-      const dx = (f.a - px) / 2;
-      d += `C${(px + dx).toFixed(1)} ${py.toFixed(1)} ${(f.a - dx).toFixed(1)} ${f.y.toFixed(1)} ${f.a.toFixed(1)} ${f.y.toFixed(1)}`;
-      px = f.a;
-      py = f.y;
-    }
-    d += `L${f.b.toFixed(1)} ${f.y.toFixed(1)}`;
-    px = f.b;
-  });
-  if (flats.length) d += `L${W} ${flats[flats.length - 1].y.toFixed(1)}`;
-  const area = `${d}L${W} ${base}L0 ${base}Z`;
-
-  const points: Point[] = flats.flatMap((f) =>
-    [0.15, 0.5, 0.85].map((m) => [f.x0 + (f.x1 - f.x0) * m, f.y, `${f.p.label} · ${f.p.paced ? `${f.p.pace}${f.p.unit}` : f.p.pace}`] as const),
-  );
-  const ref = useRef<HTMLDivElement>(null);
-  const scrub = useScrub(ref, points, W, onOpen);
-  const pt = scrub.active != null ? points[scrub.active] : null;
-
   if (phases.length === 0) return null;
-  const svg = (
-    <svg viewBox={`0 0 ${W} ${H}`} width="100%" className={s.svg} aria-hidden="true">
-      <defs>
-        <linearGradient id={`${id}a`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="var(--brand)" stopOpacity=".9" />
-          <stop offset=".5" stopColor="var(--brand-2)" stopOpacity=".45" />
-          <stop offset="1" stopColor="var(--brand-3)" stopOpacity=".04" />
-        </linearGradient>
-        <linearGradient id={`${id}l`} x1="0" y1="0" x2="0" y2="1">
-          <stop offset="0" stopColor="var(--brand)" />
-          <stop offset="1" stopColor="var(--brand-2)" />
-        </linearGradient>
-        <filter id={`${id}g`} x="-10%" y="-30%" width="120%" height="160%">
-          <feGaussianBlur stdDeviation="6" />
-        </filter>
-      </defs>
-      <g opacity={muted ? 0.5 : 1}>
-        <path d={d} fill="none" stroke="var(--brand)" strokeWidth="8" opacity=".35" filter={`url(#${id}g)`} />
-        <path d={area} fill={`url(#${id}a)`} />
-        <path d={d} fill="none" stroke={`url(#${id}l)`} strokeWidth="2.2" strokeLinejoin="round" strokeLinecap="round" />
-      </g>
-      {tags &&
-        !muted &&
-        flats
-          .filter((f) => f.p.level >= 3.3 && f.x1 - f.x0 > 18)
-          .map((f, i) => (
-            <g key={i} transform={`translate(${((f.x0 + f.x1) / 2).toFixed(1)} ${(f.y - 11).toFixed(1)})`}>
-              <rect x="-17" y="-10" width="34" height="16" rx="8" fill="var(--tag-bg)" />
-              <text y="2" textAnchor="middle" fontSize="9.5" fontWeight="700" fill="var(--text)" className={s.svgNum}>
-                {f.p.pace}
-              </text>
-            </g>
-          ))}
-      <line x1="0" x2={W} y1={base + 0.5} y2={base + 0.5} stroke="var(--border)" />
-      {[0, 0.25, 0.5, 0.75, 1].map((f) => (
-        <text key={f} x={(f * W).toFixed(1)} y={H - 3} fontSize="9.5" fill="var(--text-muted)" textAnchor={f === 0 ? "start" : f === 1 ? "end" : "middle"} className={s.svgNum}>
-          {Math.round(f * total)}′
-        </text>
-      ))}
-      {pt && (
-        <>
-          <line x1={pt[0]} x2={pt[0]} y1="4" y2={base} stroke="var(--text)" strokeWidth="1" opacity=".3" />
-          <circle cx={pt[0]} cy={pt[1]} r="5" fill="var(--brand)" stroke="var(--paper)" strokeWidth="2" />
-        </>
-      )}
-    </svg>
-  );
-  if (!interactive) return <div className={s.chart}>{svg}</div>;
+  if (!interactive)
+    return (
+      <div className={t.plot} style={{ height }} role="img" aria-label={label}>
+        <ReliefPlot phases={phases} height={height} active={null} position={null} tags={tags} muted={muted} knob={false} />
+      </div>
+    );
+  return <ScrubbedRelief phases={phases} height={height} tags={tags} onOpen={onOpen} label={label} muted={muted} />;
+}
+
+function ScrubbedRelief({ phases, height, tags, onOpen, label, muted }: Required<Pick<ReliefChartProps, "phases" | "height" | "tags" | "label" | "muted">> & { onOpen?: () => void }) {
+  const [position, setPosition] = useState<number | null>(null);
+  const { flats, total, base } = reliefShape(phases, height);
+  const indexAt = (fraction: number) => Math.max(0, flats.findIndex((f) => fraction * W < f.x1));
+  const index = position == null ? null : indexAt(position);
+  const phase = index == null ? null : phases[index];
+  const text = phase ? `${phase.label} · ${phase.paced ? `${phase.pace}${phase.unit}` : phase.pace}` : "";
+  const slider = useSlider({
+    position,
+    count: phases.length,
+    index,
+    label,
+    valueText: text || `Intera seduta, ${Math.round(total)} minuti`,
+    onOpen,
+    onRead: (fraction) => {
+      if (indexAt(fraction) !== index) tick(null);
+      setPosition(fraction);
+    },
+    onClear: () => setPosition(null),
+    onIndex: (i) => setPosition(i == null ? null : (flats[i].x0 + flats[i].x1) / 2 / W),
+  });
   return (
-    <div ref={ref} className={s.chart} data-scrub="" role="button" tabIndex={0} aria-label={label} data-track="today.relief" {...scrub.handlers}>
-      {svg}
-      <Tip point={pt} width={W} height={H} />
+    <div className={t.chart} style={{ height }} {...slider}>
+      <ReliefPlot phases={phases} height={height} active={index} position={position} tags={tags} muted={muted} />
+      <Tip point={phase && position != null ? [position * W, flats[index!].y, text] : null} width={W} height={base} />
+    </div>
+  );
+}
+
+type Point = readonly [x: number, y: number, label: string];
+
+function Tip({ point, width, height }: { point: Point | null; width: number; height: number }) {
+  return (
+    <div
+      className={s.tip}
+      data-on={point ? "" : undefined}
+      aria-live="polite"
+      style={point ? { left: `clamp(56px, ${(point[0] / width) * 100}%, calc(100% - 56px))`, top: `${(point[1] / height) * 100}%` } : undefined}
+    >
+      {point?.[2]}
+    </div>
+  );
+}
+
+/* ------------------------------------------------------------------ pace */
+
+/** The run minute by minute on Oggi, with the target band; read from above like Relief. */
+export function PaceLine({ values, band, bandLabel, minutes, ...scrub }: ScrubProps & { values: readonly number[]; band: readonly [number, number] | null; bandLabel: string | null; minutes: number }) {
+  const id = useId().replace(/:/g, "");
+  const slider = useSlider(scrub);
+  const height = 150;
+  const base = 116;
+  const n = values.length;
+  if (n < 2) return null;
+  const min = Math.min(...values, band?.[1] ?? Infinity) - 10;
+  const max = Math.max(...values, band?.[0] ?? -Infinity) + 10;
+  const xOf = (i: number) => (i / (n - 1)) * W;
+  // Ritmo: meno è meglio, quindi i valori bassi stanno in alto.
+  const yOf = (v: number) => 22 + ((v - min) / (max - min || 1)) * (base - 26);
+  const line = values.map((v, i) => `${i ? "L" : "M"}${xOf(i).toFixed(1)} ${yOf(v).toFixed(1)}`).join("");
+  const i = scrub.index;
+  const top = band ? Math.min(yOf(band[0]), yOf(band[1])) : 0;
+
+  return (
+    <div className={t.chart} {...slider}>
+      <svg viewBox={`0 0 ${W} ${height}`} preserveAspectRatio="none" className={t.chartSvg} aria-hidden="true">
+        <defs>
+          <linearGradient id={`${id}a`} x1="0" y1="0" x2="0" y2="1">
+            <stop offset="0" stopColor="var(--brand)" stopOpacity=".4" />
+            <stop offset="1" stopColor="var(--brand-3)" stopOpacity="0" />
+          </linearGradient>
+          {i != null && (
+            <clipPath id={`${id}c`}>
+              <rect x="0" y="0" width={xOf(i)} height={base} />
+            </clipPath>
+          )}
+        </defs>
+        {band && <rect x="0" y={top} width={W} height={Math.max(2, Math.abs(yOf(band[1]) - yOf(band[0])))} fill="var(--text)" opacity=".08" />}
+        <path d={`${line}L${W} ${base}L0 ${base}Z`} fill={`url(#${id}a)`} opacity={i == null ? 1 : 0.55} />
+        <path d={line} fill="none" stroke="var(--brand-2)" strokeWidth="2.2" strokeLinejoin="round" vectorEffect="non-scaling-stroke" opacity={i == null ? 1 : 0.45} />
+        {i != null && <path d={line} fill="none" stroke="var(--brand)" strokeWidth="3" strokeLinejoin="round" vectorEffect="non-scaling-stroke" clipPath={`url(#${id}c)`} />}
+        <line x1="0" x2={W} y1={base + 0.5} y2={base + 0.5} stroke="var(--border)" vectorEffect="non-scaling-stroke" />
+      </svg>
+      {bandLabel && (
+        <span className={t.bandLabel} style={{ top: pct(top, height) }} aria-hidden="true">
+          {bandLabel}
+        </span>
+      )}
+      <span className={t.axis} aria-hidden="true">
+        <span>0 min</span>
+        <span>{Math.round(minutes / 2)} min</span>
+        <span>{Math.round(minutes)} min</span>
+      </span>
+      {i == null ? <Cursor x={0} y={base} base={base} height={height} idle /> : <Cursor x={xOf(i)} y={yOf(values[i])} base={base} height={height} idle={false} />}
     </div>
   );
 }
@@ -276,17 +384,9 @@ export function ReliefChart({ phases, height = 110, tags = true, interactive = t
 export interface LineChartProps {
   values: readonly number[];
   height?: number;
-  min?: number;
-  max?: number;
-  /** Smaller is better (pace): drawn upside down. */
-  invert?: boolean;
-  /** Shaded band [a, b, label] in value units. */
-  band?: readonly [number, number, string] | null;
   xLabels: readonly [string, string];
   format: (value: number, index: number) => string;
   label: string;
-  /** Tap opens a detail. */
-  onOpen?: () => void;
 }
 
 function smooth(P: readonly (readonly [number, number])[], t = 0.18): string {
@@ -301,29 +401,38 @@ function smooth(P: readonly (readonly [number, number])[], t = 0.18): string {
   return d;
 }
 
-/** Smooth line with area, dashed guides, optional band, drag to read (mock-up
- * `lineChart()`). */
-export function LineChart({ values, height = 130, min, max, invert = false, band, xLabels, format, label, onOpen }: LineChartProps) {
+/** Smooth line with area and dashed guides, drag to read (mock-up `lineChart()`): the food
+ * diary's history. */
+export function LineChart({ values, height = 130, xLabels, format, label }: LineChartProps) {
   const id = useId().replace(/:/g, "");
   const H = height;
   const n = values.length;
-  const mn = min ?? Math.min(...values);
-  const mx = max ?? Math.max(...values);
+  const mn = Math.min(...values);
+  const mx = Math.max(...values);
   const xOf = (i: number) => (n <= 1 ? W / 2 : (i / (n - 1)) * W);
   const yOf = (v: number) => {
     const t = (v - mn) / (mx - mn || 1);
-    return 8 + (invert ? t : 1 - t) * (H - 28);
+    return 8 + (1 - t) * (H - 28);
   };
   const P = values.map((v, i) => [xOf(i), yOf(v)] as const);
   const points: Point[] = P.map((p, i) => [p[0], p[1], format(values[i], i)] as const);
-  const ref = useRef<HTMLDivElement>(null);
-  const scrub = useScrub(ref, points, W, onOpen);
+  const [active, setActive] = useState<number | null>(null);
+  const read = (next: number | null) => {
+    if (next != null && active != null && next !== active && next % 3 === 0) tick(null);
+    setActive(next);
+  };
+  const scrub = useScrub((fraction) => read(Math.round(fraction * (n - 1))), () => setActive(null));
   if (n < 2) return null;
   const line = smooth(P);
-  const pt = scrub.active != null ? points[scrub.active] : null;
-  const bandTop = band ? Math.min(yOf(band[0]), yOf(band[1])) : 0;
+  const pt = active != null ? points[active] : null;
+  const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
+    const delta = e.key === "ArrowRight" ? 1 : e.key === "ArrowLeft" ? -1 : 0;
+    if (!delta) return;
+    e.preventDefault();
+    setActive((cur) => Math.min(n - 1, Math.max(0, (cur ?? (delta > 0 ? -1 : n)) + delta)));
+  };
   return (
-    <div ref={ref} className={s.chart} data-scrub="" role={onOpen ? "button" : "group"} tabIndex={0} aria-label={label} {...scrub.handlers}>
+    <div className={s.chart} data-scrub="" role="group" tabIndex={0} aria-label={label} {...scrub} onKeyDown={onKeyDown} onBlur={() => setActive(null)}>
       <svg viewBox={`0 0 ${W} ${H}`} width="100%" className={s.svg} aria-hidden="true">
         <defs>
           <linearGradient id={`${id}a`} x1="0" y1="0" x2="0" y2="1">
@@ -342,14 +451,6 @@ export function LineChart({ values, height = 130, min, max, invert = false, band
         {[0, 0.5, 1].map((f) => (
           <line key={f} x1="0" x2={W} y1={8 + f * (H - 28)} y2={8 + f * (H - 28)} stroke="var(--border)" strokeDasharray="2 5" />
         ))}
-        {band && (
-          <>
-            <rect x="0" y={bandTop} width={W} height={Math.max(2, Math.abs(yOf(band[1]) - yOf(band[0])))} fill="var(--text)" opacity=".06" rx="4" />
-            <text x={W - 2} y={bandTop - 4} fontSize="9" textAnchor="end" fill="var(--text-muted)" className={s.svgNum}>
-              {band[2]}
-            </text>
-          </>
-        )}
         <path d={`${line}L${xOf(n - 1)} ${H - 20}L0 ${H - 20}Z`} fill={`url(#${id}a)`} />
         <path d={line} fill="none" stroke={`url(#${id}l)`} strokeWidth="6" opacity=".45" filter={`url(#${id}g)`} />
         <path d={line} fill="none" stroke={`url(#${id}l)`} strokeWidth="2.4" strokeLinecap="round" />

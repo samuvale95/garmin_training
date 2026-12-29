@@ -18,7 +18,7 @@ import {
   firstName,
   longDate,
   mainBand,
-  primeMinutes,
+  minutesText,
   readinessCopy,
   resetLabel,
   sessionFigures,
@@ -27,6 +27,8 @@ import {
   weekdayName,
 } from "@/components/v2/oggi/model";
 import type { FoodRowVM, PostVM, RowVM, SessionVM, SheetId, TodayVM, WatchState } from "@/components/v2/oggi/viewModel";
+import { SPORT_WORD, todayMode } from "@/components/v2/oggi/screen";
+import { buildWeek } from "@/components/v2/oggi/week";
 import { apiGet, apiPost } from "@/lib/apiClient";
 import { portionsInline } from "@/lib/fuelMoment";
 import { formatPaceMinSec, parsePaceMinSec } from "@/lib/format";
@@ -88,14 +90,6 @@ const LOAD_WORD: Record<SessionLoad, string> = {
   moderato: "Giorno medio",
   duro: "Giorno di qualità",
   molto_lungo: "Giorno di carico",
-};
-
-const SPORT_WORD: Record<string, string> = {
-  running: "corsa",
-  cycling: "bici",
-  swimming: "nuoto",
-  strength_training: "forza",
-  calisthenics: "calisthenics",
 };
 
 function minutesAgoLabel(ts: number): string | null {
@@ -173,6 +167,8 @@ function TodayContent() {
   const recentActivities = useActivities(yesterdayKey, todayKey, access.ready && garmin);
   const storedToday = useStoredActivities(todayKey, todayKey, access.ready);
   const storedYesterday = useStoredActivities(yesterdayKey, yesterdayKey, access.ready && garmin);
+  // The week strip: the same query Piano reads, so the two agree.
+  const storedWeek = useStoredActivities(mondayKey, sundayKey, access.ready);
   const recentCheckIns = useCheckIns(yesterdayKey, todayKey, access.ready);
   const bodyQuery = useBodyToday();
   const { goal } = useRaceGoal(plan, access.ready);
@@ -365,7 +361,8 @@ function TodayContent() {
           sport: primary.sport,
           units,
           phases: sessionPhases(primary, units),
-          description: primary.warning ?? effectiveDescription(primary),
+          description: primary.warning ? null : effectiveDescription(primary),
+          warning: primary.warning ?? null,
           running: primary.sport === "running",
           href: hrefFor(primary),
           watch,
@@ -398,7 +395,7 @@ function TodayContent() {
           return {
             context: `${effectiveTitle(primary)}${at ? `, alle ${at}` : ""}`,
             verdict: analysis ? VERDICT_WORD[analysis.verdict_status] : "Fatta",
-            verdictText: analysis?.headline ?? (covered ? `${covered.value} ${covered.unit}${duration ? `, ${primeMinutes(duration)}` : ""}.` : null),
+            verdictText: analysis?.headline ?? (covered ? `${covered.value} ${covered.unit}${duration ? `, ${minutesText(duration)}` : ""}.` : null),
             ring: plannedMinutes > 0 && duration ? Math.min(100, Math.round((duration / plannedMinutes) * 100)) : null,
             ringSub: "del piano",
             pace: segs.length >= 2 && values.length >= 2 ? { values, avg, band: band ? [band.slow, band.fast] : null, minutes: duration ?? values.length } : null,
@@ -417,7 +414,7 @@ function TodayContent() {
   const preMeal = fuel?.meals.find((m) => m.role === "pre");
   const postMeal = fuel?.meals.find((m) => m.role === "post");
   const rows: RowVM[] = [];
-  const mode: TodayVM["mode"] = !access.ready || unitsPending ? "loading" : !plan && !garmin ? "empty" : postMode ? "post" : primary ? "pre" : "rest";
+  const mode = todayMode({ ready: access.ready && !unitsPending, hasPlan: !!plan, garmin, hasSession: !!primary, recorded: postMode });
 
   if (mode === "pre" && canArrive) {
     rows.push({ key: "arrive", icon: "sync", label: "Hai già corso?", value: "Scarica la corsa", onClick: () => void startArrival(), track: "today.arrival" });
@@ -431,7 +428,7 @@ function TodayContent() {
   if (mode === "pre") {
     rows.push(
       preMeal
-        ? { key: "food", icon: "food", label: primary?.sport === "running" ? "Prima di correre" : "Prima della seduta", value: `${Math.round(preMeal.carb_g)} g di carbo`, sheet: "cibo", track: "today.food" }
+        ? { key: "food", icon: "food", label: primary?.sport === "running" ? "Prima di correre" : "Prima della seduta", value: `${Math.round(preMeal.carb_g)} g di carboidrati`, sheet: "cibo", track: "today.food" }
         : { key: "food", icon: "food", label: "Cibo di oggi", value: fuel ? LOAD_WORD[fuel.today.load] : "Indicazioni", sheet: "cibo", track: "today.food" },
     );
   } else if (mode === "post") {
@@ -456,7 +453,7 @@ function TodayContent() {
     key: `other-${i}`,
     glyph: classifySession(s).kind,
     label: effectiveTitle(s),
-    sub: [classifySession(s).label, sessionFigures(s).minutes > 0 ? primeMinutes(sessionFigures(s).minutes) : null].filter(Boolean).join(" · "),
+    sub: [classifySession(s).label, sessionFigures(s).minutes > 0 ? minutesText(sessionFigures(s).minutes) : null].filter(Boolean).join(" · "),
     value: doneSessions[i + 1] ? "Fatta" : undefined,
     href: hrefFor(s),
     track: "today.day-session",
@@ -465,7 +462,7 @@ function TodayContent() {
   (storedToday.data?.activities ?? [])
     .filter((a) => !(postMode && a.activity_id === runToday?.activity_id))
     .forEach((a) => {
-      others.push({ key: `act-${a.activity_id}`, icon: "check", label: a.title, sub: [a.label, a.minutes ? primeMinutes(a.minutes) : null].filter(Boolean).join(" · "), value: "Fatta", href: a.source === "manual" ? manualActivityHref(a) : undefined, track: "today.offplan" });
+      others.push({ key: `act-${a.activity_id}`, icon: "check", label: a.title, sub: [a.label, a.minutes ? minutesText(a.minutes) : null].filter(Boolean).join(" · "), value: "Fatta", href: a.source === "manual" ? manualActivityHref(a) : undefined, track: "today.offplan" });
     });
 
   const adaptation = adaptationQuery.data?.adaptation;
@@ -489,14 +486,33 @@ function TodayContent() {
   const doneMinutes = matched?.minutes ?? live?.duration_min ?? strava?.duration_min;
   const covered = primaryPlan && doneKm ? distanceFor(primaryPlan.sport, doneKm, units) : null;
   // What was recorded, said as such: the card above shows the planned numbers.
-  const recordedText = [covered ? `${covered.value} ${covered.unit}` : null, doneMinutes ? primeMinutes(doneMinutes) : null].filter(Boolean).join(" in ");
+  const recordedText = [covered ? `${covered.value} ${covered.unit}` : null, doneMinutes ? minutesText(doneMinutes) : null].filter(Boolean).join(" in ");
   const doneMoment =
     access.ready && !unitsPending && primaryPlan?.id && recorded && bodyToday !== "dolore" && bodyToday !== "stanco"
       ? { id: `done:${primaryPlan.id}`, text: [effectiveTitle(primaryPlan), recordedText ? `registrati ${recordedText}` : null].filter(Boolean).join(" · ") }
       : null;
 
+  const week =
+    mode === "loading" || mode === "empty"
+      ? null
+      : buildWeek({
+          mondayKey,
+          todayKey,
+          // `plan` holds the active programs only: a paused one has no sessions here.
+          sessions,
+          hasPlan: !!plan && !programsPaused,
+          activities: storedWeek.data?.activities ?? [],
+          recordings: recentActivities.data?.activities,
+          strava: stravaMatches.data?.matches,
+          todayDone: todaySessions.map((_, i) => (i === 0 ? doneToday : !!doneSessions[i])),
+          // Missed is a claim too: only with a watch, up-to-date data and the recordings read.
+          canMiss: (day) => garmin && !watchSync.blocking && storedWeek.isSuccess && (day !== yesterdayKey || recentActivities.isSuccess),
+          todayHref: primary ? hrefFor(primary) : null,
+        });
+
   const vm: TodayVM = {
     mode,
+    week,
     programsPaused,
     units,
     loadingShape: plan ? (primary ? "pre" : "rest") : undefined,

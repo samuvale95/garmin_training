@@ -1,4 +1,4 @@
-/** Mock-up ids with an Oggi fixture (W1-O). */
+/** Mock-up ids with an Oggi fixture (W1-O), then one for every other state of the tab. */
 export const OGGI_FIXTURE_IDS = [
   "oggi_pre",
   "oggi_low",
@@ -18,4 +18,21 @@ export const OGGI_FIXTURE_IDS = [
   "diario",
   "riposo",
   "animazioni",
+  "vuoto",
+  "pausa",
+  "orologio_vecchio",
+  "calendario_garmin",
+  "proposta_piano",
+  "nuove_settimane",
+  "anche_oggi",
+  "illeggibile",
+  "seduta_fatta",
+  "forza",
+  "nuoto",
+  "bici",
+  "una_fase",
+  "non_inviata",
+  "post_forza",
+  "post_senza_piano",
+  "ieri",
 ] as const;

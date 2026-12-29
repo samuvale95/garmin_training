@@ -147,14 +147,14 @@ const FILLED = () => ({
 test("leaving keeps the device's choices and nothing of the account", () => {
   const storage = fakeStorage(FILLED());
   purgeStorage(storage, { keepAuth: false });
-  assert.deepEqual(dump(storage), [DEVICE_STORE_KEY, "passo-theme", "passo-tracking", "passo_pwa_dismissed", "someone-else"].sort());
+  assert.deepEqual(dump(storage), [DEVICE_STORE_KEY, "passo-theme", "passo-tracking", "passo_pwa_dismissed", "passo-chart-intro", "someone-else"].sort());
   assert.deepEqual(JSON.parse(storage.getItem(DEVICE_STORE_KEY)!), { state: { prefs: { menoMovimento: true } }, version: 0 });
 });
 
 test("another account taking the device keeps only its own sign-in besides", () => {
   const storage = fakeStorage(FILLED());
   purgeStorage(storage, { keepAuth: true });
-  assert.deepEqual(dump(storage), [DEVICE_STORE_KEY, "passo-theme", "passo-tracking", "passo_pwa_dismissed", "passo_dev_test_user", "passo_dev_token", "sb-x", "someone-else"].sort());
+  assert.deepEqual(dump(storage), [DEVICE_STORE_KEY, "passo-theme", "passo-tracking", "passo_pwa_dismissed", "passo-chart-intro", "passo_dev_test_user", "passo_dev_token", "sb-x", "someone-else"].sort());
 });
 
 const session: TrainingSession = { title: "Lungo", date: "2026-12-28", sport: "running", steps: [] };

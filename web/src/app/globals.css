@@ -62,7 +62,6 @@
   --r-pill: 999px;
   --r-sheet: 32px;
   --tabbar-h: 64px;
-  --sidebar-w: 248px;
   --column-max: 720px;
 
   /* ---- theme-independent colours ---- */
@@ -346,7 +345,7 @@ input, textarea { caret-color: var(--brand-text); }
 .skip-link { position: fixed; top: -100px; left: 16px; z-index: 300; padding: 12px 16px; background: var(--text); color: var(--paper); border-radius: 14px; text-decoration: none; font-weight: 600; }
 .skip-link:focus { top: 12px; color: var(--paper); }
 
-/* ---- shell (D7): 3 tabs on phone, sidebar from 1024px, content column ≤ 720px ------- */
+/* ---- shell (D7): 3 tabs on phone, top bar from 1024px, content column ≤ 720px ------- */
 .app-shell {
   min-height: 100dvh;
   position: relative;
@@ -364,24 +363,27 @@ input, textarea { caret-color: var(--brand-text); }
 
 .bottombar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 50; }
 
-.sidebar { display: none; }
-.sidebar-brand { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 12px; color: var(--text); text-decoration: none; font-family: var(--font-display); font-weight: 800; font-size: 26px; text-transform: uppercase; letter-spacing: 0; }
-.sidebar-profile { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 6px 12px; border-radius: 14px; color: var(--text); text-decoration: none; font-weight: 600; font-size: 14px; }
-@media (hover: hover) and (pointer: fine) { .sidebar-profile:not([aria-current]):hover { background: var(--track); } }
+.topnav { display: none; }
 
 @media (min-width: 1024px) {
-  .frame { display: grid; grid-template-columns: var(--sidebar-w) minmax(0, 1fr); }
+  /* What the top bar takes from a screen that fills the window. */
+  .frame { --topnav-h: 83px; }
   .frame[data-bottombar] .frame-main { padding-bottom: 48px; }
-  .frame-main { padding-top: 16px; }
   .bottombar { display: none; }
-  .sidebar {
-    display: flex; flex-direction: column; gap: 28px;
-    position: sticky; top: 0; height: 100dvh;
-    padding: 28px 16px 20px;
-    border-right: 1px solid var(--border);
-  }
-  .sidebar-foot { margin-top: auto; }
+  .topnav { display: block; }
+  .topnav-inner { display: flex; align-items: center; gap: 24px; max-width: 1080px; margin: 0 auto 14px; padding: 12px 0; border-bottom: 1px solid var(--border); }
+  .topnav-brand { display: inline-flex; align-items: center; gap: 10px; min-height: 44px; color: var(--text); text-decoration: none; font: 800 26px/1 var(--font-display); text-transform: uppercase; }
+  .topnav-profile { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-left: auto; padding-right: 4px; border-radius: 999px; color: var(--text); text-decoration: none; font-size: 14px; font-weight: 600; }
+  .topnav-profile[aria-current="page"] { color: var(--brand-text); font-weight: 700; }
+  .topnav-profile[aria-current="page"] > span:last-child { text-decoration: underline; text-underline-offset: 3px; }
+  /* Oggi is the one screen with two columns. */
+  .frame-main:has(.today-page) { max-width: 1160px; }
+  /* `.frame` outweighs the reading measure that detail routes give their content. */
+  .frame .frame-main[data-kind]:has(.today-page) > :nth-child(n) { max-width: none; }
 }
+/* 1080px of bar, with the same 40px of air as the pages under it on narrower windows. */
+@media (min-width: 1024px) and (max-width: 1159px) { .topnav-inner { margin-inline: 40px; } }
+@media (hover: hover) and (pointer: fine) { .topnav-profile:hover { background: var(--track); } }
 
 /* ---- page scaffolding ------------------------------------------------------------- */
 .page { width: 100%; max-width: var(--content-max); margin: 0 auto; padding: 8px var(--gutter) 32px; }
@@ -669,7 +671,7 @@ button.error-action { min-height: 44px; min-width: 44px; padding: 0 4px; backgro
 .detail-actions { display: flex; align-items: center; gap: 8px; flex: none; }
 .detail-sticky { position: fixed; left: 0; right: 0; bottom: 0; z-index: 45; padding: 12px var(--gutter) calc(12px + env(safe-area-inset-bottom, 0px)); background: color-mix(in srgb, var(--bg) 94%, transparent); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); border-top: 1px solid var(--line); }
 .detail-sticky > div { max-width: var(--reading-max); margin: 0 auto; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
-@media (min-width: 1024px) { .detail-sticky { left: var(--sidebar-w); } .detail { padding-top: 24px; } }
+@media (min-width: 1024px) { .detail { padding-top: 24px; } }
 .confirm-strip { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-top: 14px; padding: 14px 16px; border-radius: var(--radius-card); background: var(--danger-soft); }
 .confirm-strip p { flex: 1; min-width: 180px; margin: 0; font-size: var(--text-sm); font-weight: 500; color: var(--danger-ink); }
 
@@ -1139,21 +1141,21 @@ a.ui-row:active, button.ui-row:active { opacity: 0.6; }
 .ui-hd-greet { margin: 2px 0 0; font: 600 24px/1.1 var(--font-ui); text-transform: none; }
 .ui-hd-greet .t-ser { font-size: 29px; }
 
-/* ---- tab bar / sidebar nav ---- */
+/* ---- tab bar / top bar nav ---- */
 .ui-tabbar { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 4px; margin: 0; padding: 6px max(12px, env(safe-area-inset-right, 0px)) max(env(safe-area-inset-bottom, 0px), 8px) max(12px, env(safe-area-inset-left, 0px)); list-style: none; border-top: 1px solid var(--border); background: var(--bg); }
 .ui-tabbar a { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 48px; padding: 4px; border-radius: 14px; color: var(--text-muted); font: 600 12px/1.2 var(--font-ui); text-decoration: none; }
-.ui-tabbar a[aria-current="page"], .ui-sidenav a[aria-current="page"], .sidebar-profile[aria-current="page"] {
+.ui-tabbar a[aria-current="page"], .ui-topnav a[aria-current="page"] {
   color: var(--brand-text);
   background: color-mix(in srgb, var(--brand) 8%, var(--surface-solid));
   font-weight: 700;
 }
 .ui-tabbar a[aria-current="page"] span { text-decoration: underline; text-underline-offset: 3px; }
-.ui-sidenav a[aria-current="page"], .sidebar-profile[aria-current="page"] { box-shadow: inset 3px 0 currentColor; }
-.ui-sidenav { display: flex; flex-direction: column; gap: 4px; margin: 0; padding: 0; list-style: none; }
-.ui-sidenav a { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 12px; border-radius: 14px; color: var(--text-muted); font: 600 15px/1.2 var(--font-ui); text-decoration: none; }
-
+.ui-topnav { display: flex; gap: 4px; margin: 0 0 0 16px; padding: 0; list-style: none; }
+.ui-topnav a { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; padding: 0 16px; border-radius: 999px; color: var(--text-muted); font: 600 15px/1 var(--font-ui); text-decoration: none; transition: background-color 150ms var(--ease-out), transform var(--dur-press) var(--ease-out); }
+.ui-topnav a:active { transform: scale(0.97); }
+@media (prefers-reduced-motion: reduce) { .ui-topnav a { transition: none; } .ui-topnav a:active { transform: none; } }
 @media (hover: hover) and (pointer: fine) {
-  :is(.ui-tabbar, .ui-sidenav) a:not([aria-current]):hover { color: var(--text); background: var(--track); }
+  :is(.ui-tabbar, .ui-topnav) a:not([aria-current]):hover { color: var(--text); background: var(--track); }
 }
 
 /* ---- sheet (motion via framer-motion in Sheet.tsx: --ease-drawer, 400ms) ---- */
@@ -1176,7 +1178,7 @@ a.ui-row:active, button.ui-row:active { opacity: 0.6; }
 @starting-style { .ui-toast { opacity: 0; transform: translateY(12px); } }
 .ui-toast[data-leaving] { opacity: 0; transform: translateY(12px); transition-duration: 160ms; }
 .ui-toast-action { flex: none; min-height: 44px; margin: -14px 0; padding: 0 4px; background: none; border: 0; color: inherit; font: inherit; font-weight: 800; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
-@media (min-width: 1024px) { .ui-toast { bottom: 24px; left: calc(var(--sidebar-w) + 16px); } }
+@media (min-width: 1024px) { .ui-toast { bottom: 24px; } }
 @media (prefers-reduced-motion: reduce) {
   .ui-toast, .ui-toast[data-leaving] { transform: none; }
   @starting-style { .ui-toast { transform: none; } }

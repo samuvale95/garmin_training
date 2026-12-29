@@ -7,6 +7,7 @@ import type { CheckIn, MoveCheck, SessionVariantResponse, TrainingSession, Varia
 import type { SessionAnimationKind } from "@/lib/sessionVisuals";
 import type { DisplayUnits } from "@/lib/settings";
 import type { ReadinessCopy, SessionPhase } from "./model";
+import type { WeekVM } from "./week";
 
 export type SheetId = "fasi" | "garmin_stato" | "sposta" | "adatta" | "quota_finita" | "cibo" | "checkin";
 
@@ -32,6 +33,8 @@ export interface SessionVM {
   repeats: boolean;
   phases: SessionPhase[];
   description: string | null;
+  /** The stored steps could not be read: said as a warning, never as the description. */
+  warning?: string | null;
   running: boolean;
   animation?: SessionAnimationKind;
   href: string;
@@ -97,6 +100,8 @@ export interface TodayVM {
   readiness: ReadinessCopy | null;
   proposal: ProposalVM | null;
   session: SessionVM | null;
+  /** The seven days under the screen; absent while loading and without a calendar. */
+  week: WeekVM | null;
   /** Today's planned session was just recorded: said once. */
   moment?: { id: string; text: string } | null;
   /** The next session when today is a rest day. */

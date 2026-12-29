@@ -11,9 +11,9 @@ import { isPrimaryRoute } from "@/lib/navigation";
 
 /** The frame every in-app screen sits in (D7). Phones: no top bar (each screen owns its
  * header; Oggi carries the avatar), the 3-tab bar on the tab roots only, details and
- * flows rely on their own back button. From 1024px a sidebar (brand, Oggi · Piano ·
- * Forma, profile at the bottom) replaces the tab bar on every screen, and content sits in
- * one column of at most 720px. */
+ * flows rely on their own back button. From 1024px a bar on top (brand, Oggi · Piano ·
+ * Forma, profile on the right) replaces the tab bar on every screen; content sits in one
+ * column of at most 720px, Oggi in two. */
 export function Workspace({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const primary = isPrimaryRoute(pathname);
@@ -22,15 +22,17 @@ export function Workspace({ children }: { children: ReactNode }) {
     <div className="frame" data-bottombar={primary || undefined}>
       <a href="#contenuto" className="skip-link">Vai al contenuto</a>
 
-      <nav className="sidebar" aria-label="Navigazione principale">
-        <Link href="/today" className="sidebar-brand" data-track="sidebar.home">
-          <BrandMark height={22} forceStatic />
-          <span>Passo</span>
-        </Link>
-        <TabBar placement="side" />
-        <div className="sidebar-foot">
-          <Link href="/profile" className="sidebar-profile" aria-current={onProfile ? "page" : undefined} data-track="sidebar.profile">
-            <Avatar size={32} />
+      <nav className="topnav" aria-label="Navigazione principale">
+        <div className="topnav-inner">
+          <Link href="/today" className="topnav-brand" data-track="topnav.home">
+            <BrandMark height={22} forceStatic />
+            <span>Passo</span>
+          </Link>
+          <TabBar placement="top" />
+          <Link href="/profile" className="topnav-profile" aria-current={onProfile ? "page" : undefined} data-track="topnav.profile">
+            <span className="ui-av" aria-hidden="true">
+              <Avatar size={42} />
+            </span>
             <span>Profilo</span>
           </Link>
         </div>

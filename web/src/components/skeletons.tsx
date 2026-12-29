@@ -101,7 +101,7 @@ export function SkeletonDetailBody() {
  * rows, on the editor's own cream background. */
 export function SkeletonEditorForm() {
   return (
-    <div aria-hidden="true" style={{ minHeight: "100dvh", background: "var(--bg)", padding: "22px 20px 40px" }}>
+    <div aria-hidden="true" style={{ minHeight: "calc(100dvh - var(--topnav-h, 0px))", background: "var(--bg)", padding: "22px 20px 40px" }}>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between" }}>
         <SkeletonBlock width={22} height={22} radius={6} />
         <SkeletonBlock width={90} height={13} radius={6} />

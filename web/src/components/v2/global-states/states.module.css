@@ -1,6 +1,6 @@
 /* Global states (W1-A): vuoto, caricamento, offline, errore, server, avvio. Tokens only. */
 
-.page { min-height: 100dvh; display: flex; flex-direction: column; justify-content: center; }
+.page { min-height: calc(100dvh - var(--topnav-h, 0px)); display: flex; flex-direction: column; justify-content: center; }
 .fill { flex: 1; display: flex; flex-direction: column; justify-content: center; min-height: 0; }
 
 /* caricamento: mock-up skeleton of a tab root */

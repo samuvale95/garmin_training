@@ -53,7 +53,7 @@ function SyncScreenInner() {
 
   if (!jobId || isError) {
     return (
-      <div style={{ minHeight: "100dvh", display: "flex", flexDirection: "column" }}>
+      <div style={{ minHeight: "calc(100dvh - var(--topnav-h, 0px))", display: "flex", flexDirection: "column" }}>
         <AppErrorState
           title={jobId ? "Non trovo l'invio" : "Nessun invio in corso"}
           body={jobId ? "Le sedute già scritte restano sull'orologio. Riprova a leggere lo stato." : "Non sto scrivendo niente sull'orologio in questo momento."}

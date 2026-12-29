@@ -1,55 +1,48 @@
 "use client";
 
 import Link from "next/link";
-import { useRouter } from "next/navigation";
-import { useEffect } from "react";
-import { Button, Card, EmptyState, Icon, ProfileAvatar, Row, RunnerAnim, Skeleton, Stat, StatGroup, WorkoutGlyph } from "..";
-import type { DisplayUnits } from "@/lib/settings";
-import { sessionAnimationKind } from "@/lib/sessionVisuals";
-import { SessionAnim } from "../RunnerAnim";
+import { useEffect, type ReactNode } from "react";
+import { Button, Card, Icon, ProfileAvatar, Row, WorkoutGlyph, type RunnerKind } from "..";
 import { Moment } from "../Moment";
-import { Ring, LineChart, ReliefChart } from "./Charts";
-import { distanceFor, longDate, paceFor, paceUnit, primeMinutes, splitTitle } from "./model";
+import { Ring } from "./Charts";
+import { Figure } from "./Figure";
+import { longDate } from "./model";
+import { SessionHero } from "./SessionHero";
+import { greeting, splitRows } from "./screen";
 import { rememberTodayShape, TodaySkeleton } from "./TodaySkeleton";
-import type { PostVM, RowVM, SessionVM, TodayActions, TodayVM, WeekDoneVM } from "./viewModel";
-import s from "./oggi.module.css";
+import { VerdictHero } from "./VerdictHero";
+import type { RowVM, TodayActions, TodayVM } from "./viewModel";
+import { WeekStrip } from "./WeekStrip";
+import s from "./today.module.css";
 
-const EFFORT_WORD: Record<string, string> = { facile: "facile", giusta: "giusta", dura: "dura", troppo: "troppo" };
-const BODY_WORD: Record<string, string> = { bene: "bene", stanco: "stanco", dolore: "dolore" };
-
-/** The Oggi tab (mock-up oggi_pre, oggi_low, oggi_post, oggi_fatto, riposo): header with
- * the date and the greeting, then one of three states -- before the run, after it, or a
- * rest day -- and the rows below. Presentational: data and actions come in. */
+/** The Oggi tab: header with the date and the greeting, then one protagonist -- the
+ * session before it, the verdict after it, or the rest -- with what the day adds under
+ * it, and the week beside it (under it on a phone). Presentational: data and actions
+ * come in. */
 export function TodayScreen({ vm, actions, avatarInitials }: { vm: TodayVM; actions: TodayActions; avatarInitials?: string }) {
-  const greeting =
-    vm.mode === "post" ? (
-      <>
-        <span className="t-ser">Bella</span> corsa.
-      </>
-    ) : vm.mode === "rest" && !vm.programsPaused ? (
-      <>
-        <span className="t-ser">Oggi</span> riposi.
-      </>
-    ) : (
-      <>
-        <span className="t-ser">{vm.firstName ? "Buongiorno," : "Buongiorno"}</span>
-        {vm.firstName ? ` ${vm.firstName}` : ""}
-      </>
-    );
-  const context = vm.mode === "post" && vm.post ? vm.post.context : vm.dateKey ? longDate(vm.dateKey) : " ";
+  const [serif, rest] = greeting(vm);
+  const context = vm.mode === "post" && vm.post ? vm.post.context : vm.dateKey ? longDate(vm.dateKey) : " ";
+  const { missed, rows } = splitRows(vm.rows, vm.week);
+  const calendar = vm.mode !== "loading" && vm.mode !== "empty";
+  const readiness = vm.mode === "pre" ? vm.readiness : null;
 
   useEffect(() => {
     if (vm.dateKey && (vm.mode === "pre" || vm.mode === "rest")) rememberTodayShape(vm.dateKey, vm.mode);
   }, [vm.dateKey, vm.mode]);
 
   return (
-    <div className={s.page}>
-      <header className="ui-hd">
+    <div className={`today-page ${s.root}`} data-mode={vm.mode}>
+      <header className={s.header}>
         <div>
           <div className="t-lbl">{context}</div>
-          <h1 className="ui-hd-greet">{greeting}</h1>
+          <h1 className={`ui-hd-greet ${s.greet}`}>
+            <span className="t-ser">{serif}</span>
+            {rest}
+          </h1>
         </div>
-        <ProfileAvatar initials={avatarInitials} />
+        <span className={s.headAvatar}>
+          <ProfileAvatar initials={avatarInitials} />
+        </span>
       </header>
 
       {vm.stale && (
@@ -61,353 +54,172 @@ export function TodayScreen({ vm, actions, avatarInitials }: { vm: TodayVM; acti
         </p>
       )}
 
-      {vm.mode === "loading" && (
+      {vm.moment && (
+        <div className={s.moment}>
+          <Moment key={vm.moment.id} id={vm.moment.id} figure="finish" title="Seduta fatta" text={vm.moment.text} />
+        </div>
+      )}
+
+      {vm.mode === "loading" ? (
         <div className="ui-loading-placeholder" role="status" aria-label="Carico la seduta di oggi">
           <TodaySkeleton shape={vm.loadingShape} />
         </div>
-      )}
-      {vm.mode === "empty" && (
-        <EmptyState
-          title="Il primo passo è il tuo programma"
-          body="Crea o importa una seduta per vederla qui."
-          action={
-            <Button href="/week/programs" data-track="today.empty-programs">
-              Crea o importa
-            </Button>
-          }
-        />
-      )}
-
-      {vm.mode === "pre" && <Before vm={vm} actions={actions} />}
-      {vm.moment && <Moment key={vm.moment.id} id={vm.moment.id} figure="finish" title="Seduta fatta" text={vm.moment.text} />}
-      {vm.mode === "post" && vm.post && <After post={vm.post} units={vm.units ?? "km"} weekDone={vm.weekDone} actions={actions} />}
-      {vm.mode === "rest" && (vm.programsPaused ? (
-        <EmptyState
-          art="riposo"
-          title="I tuoi programmi sono in pausa"
-          body="Riattiva un programma per riportare le sue sedute in Oggi e nel calendario."
-          action={<Button href="/week/programs" data-track="today.resume-programs">Riattiva un programma</Button>}
-        />
-      ) : <Rest vm={vm} />)}
-
-      {vm.planNotice && (
-        <Card variant="warn" aria-label="Calendario del programma">
-          <div role="status">{vm.planNotice}</div>
-        </Card>
-      )}
-
-      {vm.adaptation && (
-        <Card variant="warn" aria-label="Proposta per il piano">
-          <div className="t-lbl">Proposta per il piano</div>
-          <ul className={s.lines}>
-            {vm.adaptation.lines.map((l, i) => (
-              <li key={i}>{l}</li>
-            ))}
-          </ul>
-          <div className={s.pair}>
-            <Button busy={vm.adaptation.busy} onClick={() => actions.answerAdaptation("accept")} data-track="today.adaptation-accept">
-              Applica
-            </Button>
-            <Button variant="secondary" disabled={vm.adaptation.busy} onClick={() => actions.answerAdaptation("reject")} data-track="today.adaptation-reject">
-              Lascia così
-            </Button>
-          </div>
-        </Card>
-      )}
-
-      {vm.mode !== "loading" && vm.others.length > 0 && <Rows label="Anche oggi" rows={vm.others} actions={actions} />}
-      {vm.mode !== "loading" && vm.mode !== "empty" && (
-        <>
-          {vm.checkinYesterday && vm.mode !== "post" && (
-            <div className={s.cta}>
-              <Button variant="secondary" onClick={() => actions.openSheet("checkin")} data-track="today.checkin-yesterday">
-                Com’è andata ieri?
-              </Button>
+      ) : (
+        <div className={s.grid}>
+          {readiness && (
+            <div className={s.areaReady}>
+              <Card href="/forma/prontezza" variant={readiness.low ? "warn" : "default"} className={s.ready} data-track="today.readiness" aria-label={`Prontezza ${readiness.score ?? "non disponibile"} su 100: ${readiness.title}. ${readiness.detail}`}>
+                <Ring value={readiness.score} size={52} stroke={5} label={`Prontezza ${readiness.score ?? "non disponibile"} su 100`} />
+                <span className={s.readyText}>
+                  <span className="t-lbl">Prontezza, su 100</span>
+                  <b>{readiness.title}</b>
+                  <span>{readiness.detail.replace(/′/g, " min")}</span>
+                </span>
+                <Icon name="chev" size={16} />
+              </Card>
             </div>
           )}
-          <Rows rows={vm.rows} actions={actions} />
-          <div className={s.manual}>
-            <button type="button" className={s.link} onClick={actions.addManual} data-track="today.manual-activity">
-              <Icon name="plus" size={16} /> Attività senza orologio
-            </button>
+
+          <div className={s.areaMain}>
+            {vm.mode === "empty" && (
+              <StateHero
+                title="Il primo passo è il tuo programma"
+                body="Crea o importa una seduta per vederla qui."
+                figure="laces"
+                action={
+                  <Button href="/week/programs" data-track="today.empty-programs">
+                    Crea o importa
+                  </Button>
+                }
+              />
+            )}
+            {vm.mode === "pre" && vm.session && <SessionHero session={vm.session} proposal={vm.proposal} actions={actions} />}
+            {vm.mode === "post" && vm.post && <VerdictHero post={vm.post} units={vm.units ?? "km"} weekDone={vm.weekDone} actions={actions} />}
+            {vm.mode === "rest" &&
+              (vm.programsPaused ? (
+                <StateHero
+                  title="I tuoi programmi sono in pausa"
+                  body="Riattiva un programma per riportare le sue sedute in Oggi e nel calendario."
+                  figure="walk"
+                  action={
+                    <Button href="/week/programs" data-track="today.resume-programs">
+                      Riattiva un programma
+                    </Button>
+                  }
+                />
+              ) : (
+                <Card as="article" className={`${s.hero} ${s.restHero}`} aria-labelledby="today-rest-title">
+                  <div className={s.top}>
+                    <div className={s.topText}>
+                      <div className="t-lbl">Oggi</div>
+                      <h2 id="today-rest-title" className={`t-disp ${s.restTitle}`}>
+                        Riposo
+                      </h2>
+                      <p className={s.muted}>{vm.restText}</p>
+                    </div>
+                    <Figure rest="recover" />
+                  </div>
+                </Card>
+              ))}
+
+            {vm.planNotice && (
+              <Card variant="warn" aria-label="Calendario del programma">
+                <div role="status">{vm.planNotice}</div>
+              </Card>
+            )}
+
+            {vm.adaptation && (
+              <Card variant="warn" aria-label="Proposta per il piano">
+                <div className="t-lbl">Proposta per il piano</div>
+                <ul className={s.lines}>
+                  {vm.adaptation.lines.map((l, i) => (
+                    <li key={i}>{l}</li>
+                  ))}
+                </ul>
+                <div className={s.pair}>
+                  <Button busy={vm.adaptation.busy} onClick={() => actions.answerAdaptation("accept")} data-track="today.adaptation-accept">
+                    Applica
+                  </Button>
+                  <Button variant="secondary" disabled={vm.adaptation.busy} onClick={() => actions.answerAdaptation("reject")} data-track="today.adaptation-reject">
+                    Lascia così
+                  </Button>
+                </div>
+              </Card>
+            )}
+
+            {vm.others.length > 0 && (
+              <section className={s.rows} aria-label="Anche oggi">
+                <h2 className={`t-lbl ${s.rowsLabel}`}>Anche oggi</h2>
+                <Rows rows={vm.others} actions={actions} />
+              </section>
+            )}
           </div>
-          {vm.live && (
-            <p className={s.liveNote}>
-              Stai vedendo il calendario Garmin.{" "}
-              <Link href="/week/programs/new?source=import" data-track="today.import">
-                Importa un programma
-              </Link>{" "}
-              per vedere fasi, ritmi e obiettivo di ogni seduta.
-            </p>
+
+          {calendar && (
+            <aside className={s.areaSide}>
+              {vm.checkinYesterday && vm.mode !== "post" && (
+                <div className={s.cta}>
+                  <Button variant="secondary" onClick={() => actions.openSheet("checkin")} data-track="today.checkin-yesterday">
+                    Com’è andata ieri?
+                  </Button>
+                </div>
+              )}
+              {vm.week && <WeekStrip days={vm.week.days} missed={missed} />}
+              {rows.length > 0 && (
+                <div className={s.rows}>
+                  <Rows rows={rows} actions={actions} />
+                </div>
+              )}
+              <div className={s.manual}>
+                <button type="button" className={s.textButton} onClick={actions.addManual} data-track="today.manual-activity">
+                  <Icon name="plus" size={16} /> Attività senza orologio
+                </button>
+              </div>
+              {vm.live && (
+                <p className={s.liveNote}>
+                  Stai vedendo il calendario Garmin.{" "}
+                  <Link href="/week/programs/new?source=import" data-track="today.import">
+                    Importa un programma
+                  </Link>{" "}
+                  per vedere fasi, ritmi e obiettivo di ogni seduta.
+                </p>
+              )}
+            </aside>
           )}
-        </>
+        </div>
       )}
     </div>
   );
 }
 
-function Rows({ rows, label, actions }: { rows: RowVM[]; label?: string; actions: TodayActions }) {
-  if (rows.length === 0) return null;
+/** No session to show and a reason for it: same card as the protagonist, with the way out. */
+function StateHero({ title, body, figure, action }: { title: string; body: string; figure: RunnerKind; action: ReactNode }) {
   return (
-    <section className={s.rows} aria-label={label}>
-      {label && <h2 className={`t-lbl ${s.rowsLabel}`}>{label}</h2>}
-      {rows.map((r) => (
-        <Row
-          key={r.key}
-          icon={r.glyph ? undefined : r.icon}
-          leading={r.glyph ? <WorkoutGlyph kind={r.glyph} /> : undefined}
-          label={r.label}
-          sub={r.sub}
-          value={r.value}
-          href={r.href}
-          onClick={r.sheet ? () => actions.openSheet(r.sheet!) : r.onClick}
-          data-track={r.track}
-        />
-      ))}
-    </section>
-  );
-}
-
-/* ------------------------------------------------------------ before the run */
-
-function Before({ vm, actions }: { vm: TodayVM; actions: TodayActions }) {
-  const r = vm.readiness;
-  return (
-    <>
-      {r && (
-        <Card href="/forma/prontezza" variant={r.low ? "warn" : "default"} data-track="today.readiness" aria-label={`Prontezza ${r.score ?? "non disponibile"}: ${r.title}`}>
-          <div className={s.readiness}>
-            <Ring value={r.score} size={60} stroke={7} label={`Prontezza ${r.score ?? "non disponibile"} su 100`} />
-            <div className={s.readinessText}>
-              <div className="t-lbl">Prontezza</div>
-              <div className={s.b15}>{r.title}</div>
-              <div className={s.tiny}>{r.detail}</div>
-            </div>
-            <Icon name="chev" size={16} />
-          </div>
-        </Card>
-      )}
-
-      {vm.proposal && (
-        <>
-          <div className={s.proposal}>
-            <div className={s.b15}>
-              <Icon name="alert" size={16} /> Ti propongo di adattarla
-            </div>
-            <p className={s.tiny}>{vm.proposal.detail} Non usa ritocchi.</p>
-          </div>
-          <div className={s.cta}>
-            <Button busy={actions.proposalBusy} busyLabel="Adatto…" onClick={actions.applyProposal} data-track="today.proposal-apply">
-              {vm.proposal.label}
-            </Button>
-            <Button variant="ghost" onClick={actions.keepSession} data-track="today.proposal-keep">
-              Tengo la seduta
-            </Button>
-          </div>
-        </>
-      )}
-
-      {vm.session && <SessionCard session={vm.session} preparing={!!vm.proposal} openSheet={actions.openSheet} />}
-
-      {vm.session && !vm.proposal && !vm.session.done && (
-        <div className={s.cta}>
-          <Button variant="secondary" onClick={() => actions.openSheet("sposta")} data-track="today.move-or-adapt">
-            Sposta o adatta
-          </Button>
+    <Card as="article" className={s.hero} aria-label={title}>
+      <div className={s.top}>
+        <div className={s.topText}>
+          <h2 className={`t-disp ${s.stateTitle}`}>{title}</h2>
+          <p className={s.muted}>{body}</p>
         </div>
-      )}
-    </>
-  );
-}
-
-function titleSize(text: string): number {
-  if (text.length <= 9) return 52;
-  if (text.length <= 13) return 42;
-  return 34;
-}
-
-function SessionCard({ session, preparing, openSheet }: { session: SessionVM; preparing: boolean; openSheet: TodayActions["openSheet"] }) {
-  const [line1, line2] = splitTitle(session.title);
-  const animation = session.animation ?? sessionAnimationKind({ ...session, sport: session.sport ?? (session.running ? "running" : session.kicker.replace(/^Oggi,\s*/i, "")) });
-  const gesture = session.done ? "celebrate" : preparing && session.running ? "laces" : null;
-  const size = Math.min(titleSize(line1), line2 ? titleSize(line2) : 52);
-  const sport = session.sport ?? "running";
-  const distance = distanceFor(sport, session.km, session.units);
-  const unit = paceUnit(sport, session.units);
-  const paceLabel = `${session.repeats && unit !== "/100 m" ? "ritmo rip." : "ritmo"}${unit === "/km" ? "" : ` ${unit}`}`;
-  const stats = [
-    session.minutes > 0 && <Stat key="d" value={primeMinutes(session.minutes)} label="durata" />,
-    session.km > 0 && <Stat key="k" value={distance.value} label={distance.unit} />,
-    session.pace && <Stat key="p" value={session.pace} label={paceLabel} />,
-  ].filter(Boolean);
-  return (
-    <Card as="article" aria-labelledby="today-session-title">
-      <div className={s.hero}>
-        <div className={s.heroText}>
-          <div className="t-lbl">{session.kicker}</div>
-          <h2 id="today-session-title" className={s.heroTitle} style={{ fontSize: size }}>
-            <Link href={session.href} data-track="today.open-session" className={s.heroLink}>
-              <span className="t-disp">{line1}</span>
-              {line2 && <span className={`t-disp ${s.accent}`}>{line2}</span>}
-            </Link>
-          </h2>
-        </div>
-        <div className={s.figure} data-fig={gesture ? undefined : animation}>
-          {gesture ? <RunnerAnim kind={gesture} ground={false} /> : <SessionAnim kind={animation} ground={false} compact />}
-        </div>
+        <Figure rest={figure} />
       </div>
-      {session.done && (
-        <p className={s.done}>
-          <Icon name="check" size={16} /> Fatta
-        </p>
-      )}
-      {stats.length > 0 && (
-        <div className={s.mt}>
-          <StatGroup columns={stats.length}>{stats}</StatGroup>
-        </div>
-      )}
-      {session.phases.length > 1 && (
-        <>
-          <div className={s.mt}>
-            <ReliefChart phases={session.phases} label="Profilo della seduta: trascina per leggere le fasi, Invio per l’elenco" onOpen={() => openSheet("fasi")} />
-          </div>
-          <div className={s.hint}>
-            <Icon name="spark" size={12} /> Trascina sul grafico, tocca per le fasi
-          </div>
-        </>
-      )}
-      {session.phases.length <= 1 && session.description && <p className={s.tiny}>{session.description}</p>}
-      {session.watch && (
-        <button type="button" className={s.watch} data-state={session.watch.state} onClick={() => openSheet("garmin_stato")} data-track="today.watch-state">
-          <Icon name={session.watch.state === "failed" ? "alert" : "watch"} size={16} />
-          <span>{session.watch.line}</span>
-        </button>
-      )}
+      <div className={s.verdictActions}>{action}</div>
     </Card>
   );
 }
 
-/* ------------------------------------------------------------ after the run */
-
-function After({ post, units, weekDone, actions }: { post: PostVM; units: DisplayUnits; weekDone: WeekDoneVM | null; actions: TodayActions }) {
-  const sport = post.sport ?? "running";
-  const pace = (secPerKm: number) => paceFor(sport, secPerKm, units);
-  const router = useRouter();
-  const ck = post.checkin;
-  const weekComplete = ck ? weekDone : null;
-  const runner = ck?.body === "stanco" || ck?.body === "dolore" ? "recover" : ck ? "celebrate" : "drink";
-  const showRunner = !post.loading && !weekComplete;
-  return (
-    <>
-      <Card aria-label={`Corsa di oggi: ${post.verdict}`}>
-        <div className={s.verdict}>
-          <div className={s.verdictLead}>
-            {post.ring != null || post.loading ? (
-              <Ring value={post.ring} size={86} stroke={8} sub={post.ringSub} label={post.ring == null ? "Durata rispetto al piano non disponibile" : `${post.ring}% del tempo previsto`} />
-            ) : showRunner ? (
-              <RunnerAnim kind={runner} width={64} />
-            ) : (
-              <Icon name="check" size={28} />
-            )}
-          </div>
-          <div className={s.verdictText}>
-            {post.loading ? <Skeleton height={36} width="min(160px, 100%)" radius={8} /> : <div className={`t-disp ${s.accent} ${s.verdictTitle}`}>{post.verdict}</div>}
-            {ck ? (
-              <div className={s.checkDone}>
-                <Icon name="check" size={16} /> Check-in fatto: {ck.effort ? EFFORT_WORD[ck.effort] : BODY_WORD[ck.body]}
-              </div>
-            ) : (
-              post.verdictText && <p className={s.tiny}>{post.verdictText}</p>
-            )}
-          </div>
-          {!weekComplete && post.ring != null && (
-            <div className={s.verdictArt}>
-              {showRunner && <RunnerAnim kind={runner} />}
-            </div>
-          )}
-        </div>
-      </Card>
-
-      {!ck && post.pace && (
-        <Card aria-label="Ritmo della corsa">
-          <div className={s.spread}>
-            <div className="t-lbl">Ritmo</div>
-            {post.pace.avg && (
-              <div className={`t-num ${s.avg}`}>
-                media <span className="t-brand-text">{post.pace.avg}</span>
-              </div>
-            )}
-          </div>
-          <div className={s.mt}>
-            <LineChart
-              values={post.pace.values}
-              height={130}
-              invert
-              min={Math.min(...post.pace.values, post.pace.band?.[1] ?? Infinity) - 10}
-              max={Math.max(...post.pace.values, post.pace.band?.[0] ?? -Infinity) + 10}
-              band={post.pace.band ? [post.pace.band[0], post.pace.band[1], `fascia ${pace(post.pace.band[1])}–${pace(post.pace.band[0])}`] : null}
-              xLabels={["0′", `${Math.round(post.pace.minutes)}′`]}
-              format={(v, i) => `${Math.round((i / Math.max(1, post.pace!.values.length - 1)) * post.pace!.minutes)}′  ${pace(v)}${paceUnit(sport, units)}`}
-              label="Ritmo minuto per minuto: trascina per leggerlo, Invio per l’analisi"
-              onOpen={() => router.push(post.href)}
-            />
-          </div>
-          <div className={s.hint}>
-            <Icon name="spark" size={12} /> Trascina per il ritmo minuto per minuto
-          </div>
-        </Card>
-      )}
-
-      {!ck && (
-        <div className={s.cta}>
-          <Button onClick={() => actions.openSheet("checkin")} data-track="today.checkin">
-            Com’è andata?
-          </Button>
-        </div>
-      )}
-
-      {ck && (
-        <div className={s.cta}>
-          <Button variant="ghost" href={post.href} data-track="today.open-run" inline>
-            Analisi della corsa
-          </Button>
-        </div>
-      )}
-
-      {weekComplete && (
-        <Card href="/today/festa" data-track="today.week-complete" aria-label="Settimana completa">
-          <div className={s.weekComplete}>
-            <div className={s.weekArt}><RunnerAnim kind="finish" /></div>
-            <div className={s.weekText}>
-              <div className="t-lbl">Settimana completa</div>
-              <div className={s.b15}>
-                {weekComplete.done} di {weekComplete.planned} sedute, {primeMinutes(weekComplete.minutes)}
-              </div>
-            </div>
-            <Icon name="chev" size={16} />
-          </div>
-        </Card>
-      )}
-    </>
-  );
-}
-
-/* ------------------------------------------------------------ rest day */
-
-function Rest({ vm }: { vm: TodayVM }) {
-  return (
-    <Card aria-labelledby="today-rest-title">
-      <div className={s.rest}>
-        <div>
-          <h2 id="today-rest-title" className={`t-disp ${s.restTitle}`}>
-            Riposo
-          </h2>
-          <p className={s.tiny}>{vm.restText}</p>
-        </div>
-        <div className={s.restArt}>
-          <SessionAnim kind="riposo" />
-        </div>
-      </div>
-    </Card>
-  );
+function Rows({ rows, actions }: { rows: RowVM[]; actions: TodayActions }) {
+  return rows.map((r) => (
+    <Row
+      key={r.key}
+      icon={r.glyph ? undefined : r.icon}
+      leading={r.glyph ? <WorkoutGlyph kind={r.glyph} /> : undefined}
+      label={r.label}
+      sub={r.sub}
+      value={r.value}
+      href={r.href}
+      onClick={r.sheet ? () => actions.openSheet(r.sheet!) : r.onClick}
+      data-track={r.track}
+    />
+  ));
 }

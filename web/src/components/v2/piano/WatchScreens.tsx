@@ -156,7 +156,7 @@ export function PushStage({ steps, step, progress, onStop, stopping, onClose }: 
 /** `invio_ok`. */
 export function PushOkView({ written, firstDay, failed, onRetry }: { written: number; firstDay: string | null; failed: number; onRetry?: () => void }) {
   return (
-    <div className={s.screen} style={{ minHeight: "100dvh" }}>
+    <div className={s.screen} style={{ minHeight: "calc(100dvh - var(--topnav-h, 0px))" }}>
       <div className={s.center}>
         <Fiato mood={failed ? "perplesso" : "festa"} size={200} />
         <h1 className={s.title}>{failed ? "Quasi tutto sull'orologio" : "Tutto sull'orologio"}</h1>
@@ -183,7 +183,7 @@ export function PushOkView({ written, firstDay, failed, onRetry }: { written: nu
 /** The write did not happen: why, and what to do. The plan itself is saved. */
 export function PushFailedView({ advice, onRetry, retrying = false }: { advice: ErrorAdvice; onRetry: () => void; retrying?: boolean }) {
   return (
-    <div className={s.screen} style={{ minHeight: "100dvh" }}>
+    <div className={s.screen} style={{ minHeight: "calc(100dvh - var(--topnav-h, 0px))" }}>
       <div className={s.center}>
         <Fiato mood="perplesso" size={200} />
         <h1 className={s.title}>Non è partito</h1>

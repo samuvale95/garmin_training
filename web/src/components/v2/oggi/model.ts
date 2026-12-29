@@ -20,6 +20,8 @@ export interface SessionPhase {
   pace: string;
   /** True when `pace` is a real target pace (min/km). */
   paced: boolean;
+  /** The length as the program writes it: "2 km", "15 min", "8 volte". */
+  measure: { value: string; unit: string };
   /** "/km", "/mi" or "/100 m": the unit of `pace`. */
   unit: string;
   note: string | null;
@@ -50,6 +52,20 @@ export function distanceFor(sport: string, km: number, units: DisplayUnits = "km
   return isSwim(sport) ? { value: Math.round(km * 1000).toLocaleString("it-IT"), unit: "metri" } : { value: formatDistanceNumber(km, units), unit: units };
 }
 
+/** What one repeated block of work is called, when it is not a run. */
+const WORK_WORD: Record<string, [one: string, many: string]> = {
+  running: ["Corsa", "Ripetuta"],
+  cycling: ["Pedalata", "Ripetuta"],
+  swimming: ["Nuoto", "Ripetuta"],
+  strength_training: ["Serie", "Serie"],
+  calisthenics: ["Serie", "Serie"],
+};
+
+function stepMeasure(step: Step, sport: string, units: DisplayUnits): { value: string; unit: string } {
+  if (step.duration_type === "distance") return distanceFor(sport, step.duration_value, units);
+  return { value: num1(step.duration_value), unit: step.duration_type === "reps" ? "volte" : "min" };
+}
+
 /** Every step of the session in execution order (repeat blocks expanded), with its
  * duration, a relative intensity and the pace to show. */
 export function sessionPhases(session: DisplaySession, units: DisplayUnits = "km"): SessionPhase[] {
@@ -77,7 +93,8 @@ export function sessionPhases(session: DisplaySession, units: DisplayUnits = "km
     let label = stepTypeLabel(step.type);
     if (step.type === "interval") {
       n += 1;
-      label = intervals > 1 ? `Ripetuta ${n}` : "Corsa";
+      const [one, many] = WORK_WORD[session.sport] ?? ["Lavoro", "Ripetuta"];
+      label = intervals > 1 ? `${many} ${n}` : one;
     }
     const word = step.type === "recovery" ? "jog" : step.type === "rest" ? "fermo" : "libero";
     return {
@@ -86,6 +103,7 @@ export function sessionPhases(session: DisplaySession, units: DisplayUnits = "km
       level,
       pace: p != null ? paceFor(session.sport, p, units) : word,
       paced: p != null,
+      measure: stepMeasure(step, session.sport, units),
       unit: paceUnit(session.sport, units),
       note: step.note ?? null,
       type: step.type,
@@ -136,6 +154,9 @@ export function primeMinutes(minutes: number): string {
   return r === 0 ? `${h} h` : `${h} h ${String(r).padStart(2, "0")}′`;
 }
 
+/** The same duration in words, for Oggi: "57 min", "1 h 35 min", "2 h". */
+export const minutesText = (minutes: number) => primeMinutes(minutes).replace("′", " min");
+
 const capital = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
 export function longDate(key: string): string {
@@ -154,7 +175,10 @@ export function firstName(name: string | null | undefined): string | null {
 }
 
 export function sessionFigures(session: DisplaySession, units: DisplayUnits = "km") {
-  const minutes = Math.round(sessionDurationMinutes(session));
+  // Without steps or a declared minimum the duration would be a made-up default: a
+  // workout that only exists in the Garmin calendar has a title and nothing else.
+  const sized = effectiveSteps(session).length > 0 || !!session.min_duration_minutes;
+  const minutes = sized ? Math.round(sessionDurationMinutes(session)) : 0;
   const km = sessionDistanceKm(session);
   return { minutes, km, pace: mainPace(session, units), repeats: hasRepeats(session), title: effectiveTitle(session), animation: sessionAnimationKind(session) };
 }
