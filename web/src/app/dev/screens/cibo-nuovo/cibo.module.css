@@ -1,0 +1,226 @@
+/* Proposta «inserire il cibo». I colori nuovi (nutrienti) stanno solo nel blocco dei
+   token qui sotto: all'integrazione vanno in globals.css. Le atmosfere dei pasti usano i
+   token di umore e di fase che ci sono già. */
+
+/* ---- nutrienti: stesso colore in inserimento, foglio e diario ---- */
+.tokens {
+  --nu-carb: #b06a00;
+  --nu-carb-text: #7a4700;
+  --nu-carb-soft: color-mix(in srgb, #f4a900 17%, var(--surface-solid));
+  --nu-protein: #00877a;
+  --nu-protein-text: #00625a;
+  --nu-protein-soft: color-mix(in srgb, #12b5a2 15%, var(--surface-solid));
+  --nu-kcal: #93804d;
+  --nu-kcal-text: #64542c;
+  --nu-kcal-soft: color-mix(in srgb, #e9cd7c 30%, var(--surface-solid));
+}
+:global([data-theme="grafite"]) .tokens,
+:global([data-theme="notte"]) .tokens {
+  --nu-carb: #ffbe45;
+  --nu-carb-text: #ffd58a;
+  --nu-carb-soft: color-mix(in srgb, #ffbe45 17%, var(--surface-solid));
+  --nu-protein: #45d6c2;
+  --nu-protein-text: #84e8da;
+  --nu-protein-soft: color-mix(in srgb, #45d6c2 16%, var(--surface-solid));
+  --nu-kcal: #efdfb6;
+  --nu-kcal-text: #f4e7c4;
+  --nu-kcal-soft: color-mix(in srgb, #efdfb6 13%, var(--surface-solid));
+}
+.tokens [data-nu="carb"], .tokens[data-nu="carb"] { --nu: var(--nu-carb); --nu-text: var(--nu-carb-text); --nu-soft: var(--nu-carb-soft); }
+.tokens [data-nu="protein"] { --nu: var(--nu-protein); --nu-text: var(--nu-protein-text); --nu-soft: var(--nu-protein-soft); }
+.tokens [data-nu="kcal"] { --nu: var(--nu-kcal); --nu-text: var(--nu-kcal-text); --nu-soft: var(--nu-kcal-soft); }
+
+/* ---- atmosfere: alba dorata, verde, corallo, blu notte ---- */
+.tokens[data-meal] {
+  --atm-ink: var(--phase-build-ink);
+  --atm-fill: color-mix(in srgb, var(--atm) 66%, white);
+  --plate-bg: color-mix(in srgb, var(--atm) 70%, white);
+  --plate-ink: var(--phase-build-ink);
+  --disc: color-mix(in srgb, var(--atm) 30%, white);
+  --sky-strength: 0.26;
+}
+.tokens[data-meal="colazione"] { --atm: color-mix(in srgb, var(--mood-giusta) 72%, var(--phase-build)); --disc-x: -142px; --disc-y: 46px; --disc-size: 1.25; }
+.tokens[data-meal="pranzo"] { --atm: var(--mood-facile); --disc-x: 136px; --disc-y: -52px; --disc-size: 0.95; }
+.tokens[data-meal="spuntino"], .tokens[data-meal="durante"] { --atm: color-mix(in srgb, var(--mood-dura) 55%, var(--mood-troppo)); --disc-x: 140px; --disc-y: 30px; --disc-size: 1.05; }
+.tokens[data-meal="cena"] {
+  --atm: var(--phase-taper);
+  --atm-ink: var(--phase-taper-ink);
+  --atm-fill: var(--phase-taper);
+  --plate-bg: var(--phase-taper);
+  --plate-ink: var(--phase-taper-ink);
+  --disc: var(--phase-taper-ink);
+  --sky-strength: 0.2;
+  --disc-x: 134px;
+  --disc-y: -54px;
+  --disc-size: 0.55;
+}
+:global([data-theme="grafite"]) .tokens[data-meal],
+:global([data-theme="notte"]) .tokens[data-meal] {
+  --plate-bg: color-mix(in srgb, var(--atm) 46%, var(--bg));
+  --plate-ink: var(--text);
+  --disc: color-mix(in srgb, var(--atm) 72%, var(--bg));
+  --sky-strength: 0.3;
+}
+:global([data-theme="grafite"]) .tokens[data-meal="cena"],
+:global([data-theme="notte"]) .tokens[data-meal="cena"] {
+  --plate-bg: color-mix(in srgb, var(--atm) 90%, white);
+  --disc: var(--phase-taper-ink);
+  --sky-strength: 0.55;
+}
+
+/* L'arancio pieno solo per il bottone principale (in carta oggi è nero). */
+:global([data-theme="carta"]) .tokens :global(.ui-btn[data-variant="primary"]),
+:global([data-theme="carta"] .ui-sheet):has(.sheet) :global(.ui-btn[data-variant="primary"]) { background: var(--brand); color: var(--ink); }
+.tokens :global(.ui-btn[data-variant="ghost"]),
+:global(.ui-sheet):has(.sheet) :global(.ui-btn[data-variant="ghost"]) { color: var(--text); }
+
+/* ---- pagina ---- */
+.root { position: relative; isolation: isolate; padding-bottom: 24px; }
+.sky { position: absolute; z-index: -1; inset: 0 0 auto; height: 480px; max-height: 100%; background-color: var(--atm); opacity: var(--sky-strength); -webkit-mask-image: linear-gradient(#000 8%, transparent); mask-image: linear-gradient(#000 8%, transparent); pointer-events: none; transition: background-color 500ms var(--ease-out), opacity 500ms var(--ease-out); }
+.columns { display: flex; flex-direction: column; gap: 12px; padding: 4px 16px 0; }
+.col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.col:empty { display: none; }
+/* Su uno schermo più largo della colonna la tinta sfuma su tutti i lati: nessun bordo. */
+@media (min-width: 740px) {
+  .sky { height: 620px; -webkit-mask-image: radial-gradient(closest-side, #000 20%, transparent); mask-image: radial-gradient(closest-side, #000 20%, transparent); }
+}
+@media (min-width: 900px) {
+  .columns { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; align-items: start; }
+  .col:empty { display: flex; }
+}
+@media (min-width: 1024px) {
+  :global(.frame):has(.wide) :global(.frame-main) { max-width: 1000px; }
+  :global(.frame):has(.wide) :global(.frame-main[data-kind]) > :global(*):nth-child(n) { max-width: none; }
+}
+
+/* ---- scelta del pasto ---- */
+.meals { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.meal { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; min-height: 60px; padding: 6px 2px; border: 1.5px solid var(--border); border-radius: 18px; background: var(--surface-solid); color: var(--text); font: 650 13px/1.2 var(--font-ui); cursor: pointer; transition: transform var(--dur-press) var(--ease-out), background-color 300ms var(--ease-out); }
+.meal svg { color: color-mix(in srgb, var(--atm) 72%, var(--text)); transition: transform 260ms var(--ease-out); }
+.meal:active { transform: scale(0.96); }
+.meal[aria-pressed="true"] { background: var(--atm-fill); color: var(--atm-ink); border-color: color-mix(in srgb, var(--atm) 70%, var(--text)); }
+.meal[aria-pressed="true"] svg { color: inherit; }
+.meal:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+@media (hover: hover) and (pointer: fine) {
+  .meal:hover { transform: translateY(-2px); }
+  .meal:hover svg { transform: scale(1.18); }
+}
+
+/* ---- scena del piatto: solo disegno, nessun testo ---- */
+.stage { --stage-h: 240px; position: relative; isolation: isolate; flex: none; height: var(--stage-h); overflow: hidden; border-radius: var(--r-card); background-color: var(--plate-bg); color: var(--plate-ink); transition: background-color 500ms var(--ease-out); }
+.stage[data-small] { --stage-h: 144px; }
+.disc { position: absolute; z-index: -1; left: calc(50% - 42px); top: calc(50% - 42px); width: 84px; height: 84px; border-radius: 50%; background-color: var(--disc); transform: translate(var(--disc-x), var(--disc-y)) scale(var(--disc-size)); transition: transform 600ms var(--ease-out), background-color 500ms var(--ease-out); }
+.plate { width: calc(var(--stage-h) - 12px); height: calc(var(--stage-h) - 12px); margin: 6px auto; color: var(--plate-ink); }
+/* Nel foglio la scena è bassa: il disco si stringe e resta dentro. */
+.stage[data-small] .disc { transform: translate(var(--disc-x), calc(var(--disc-y) * 0.5)) scale(calc(var(--disc-size) * 0.75)); }
+@media (min-width: 900px) { .stage:not([data-small]) { --stage-h: 340px; } }
+
+/* titolo in due voci, come «Com'è andata?» */
+.head { margin: 0; text-align: center; font-size: 31px; line-height: 1; font-weight: 400; }
+.head :global(.t-disp), .head :global(.t-ser) { font-size: inherit; }
+
+/* ---- scrivi o fotografa ---- */
+.ask { display: flex; gap: 10px; align-items: center; min-height: 56px; padding: 0 8px 0 14px; border-radius: 20px; border: 1.5px solid var(--control-border); background: var(--surface-solid); color: var(--text); }
+.ask:focus-within { border-color: var(--focus); box-shadow: 0 0 0 3px color-mix(in srgb, var(--atm) 40%, transparent); }
+.ask > svg { flex: none; }
+.ask textarea { flex: 1; min-width: 0; min-height: 52px; padding: 15px 0; border: 0; background: none; font: 400 16px/1.35 var(--font-ui); color: var(--text); resize: none; outline: none; field-sizing: content; }
+.ask textarea::placeholder { color: var(--text-muted); opacity: 1; }
+.camera { position: relative; flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 50%; background: var(--atm-fill); color: var(--atm-ink); cursor: pointer; transition: transform var(--dur-press) var(--ease-out); }
+.camera input { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
+.camera:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
+.camera:active { transform: scale(0.94); }
+@media (hover: hover) and (pointer: fine) { .camera:hover { transform: scale(1.1); } }
+
+/* ---- i tre numeri ---- */
+.tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.tile { display: flex; flex-direction: column; align-items: center; min-width: 0; padding: 10px 2px 8px; border-radius: 22px; border: 1.5px solid color-mix(in srgb, var(--nu) 38%, transparent); background: var(--nu-soft); color: var(--text); transition: transform 180ms var(--ease-out), border-color 180ms var(--ease-out); }
+.tile[data-active] { border-color: var(--nu); transform: translateY(-3px); }
+.tile[data-dragging] { transform: translateY(-3px) scale(1.04); }
+.tileLabel { display: flex; align-items: center; gap: 4px; color: var(--nu-text); font: 700 13px/1.2 var(--font-ui); }
+.dragRow { display: flex; align-items: center; width: 100%; min-height: 56px; touch-action: pan-y; cursor: ew-resize; user-select: none; -webkit-user-select: none; }
+.number { flex: 1; min-width: 0; width: 100%; height: 52px; padding: 0; border: 0; border-radius: 12px; background: none; color: var(--text); font-size: 38px; text-align: center; touch-action: pan-y; cursor: ew-resize; -webkit-touch-callout: none; }
+.number:focus { cursor: text; outline: 2px solid var(--focus); outline-offset: -2px; }
+.number::placeholder { color: var(--text-muted); opacity: 1; }
+.arrow { flex: none; width: 14px; text-align: center; color: var(--nu-text); font: 700 18px/1 var(--font-ui); transition: transform 180ms var(--ease-out); }
+.tile[data-active] .arrow:first-child { transform: translateX(-1px) scale(1.25); }
+.tile[data-active] .arrow:last-child { transform: translateX(1px) scale(1.25); }
+.unit { font-size: 12px; font-weight: 600; color: var(--nu-text); }
+.hint { display: flex; align-items: center; justify-content: center; min-height: 30px; margin: 6px 0 0; text-align: center; font-size: 13px; line-height: 1.4; color: var(--text); }
+.note { margin: 0 0 8px; text-align: center; font-size: 14px; font-weight: 600; color: var(--text); }
+.link { min-height: 44px; padding: 0 8px; border: 0; background: none; font: 600 14px/1.2 var(--font-ui); color: var(--text); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.link:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; border-radius: 6px; }
+.error { margin: 0; padding: 10px 14px; border-radius: 16px; border: 1px solid color-mix(in srgb, var(--warn) 45%, transparent); background: color-mix(in srgb, var(--warn) 10%, var(--surface-solid)); font-size: 14px; font-weight: 600; line-height: 1.45; color: var(--text); }
+.actions { display: flex; flex-direction: column; gap: 8px; scroll-margin-bottom: 16px; }
+
+/* ---- card e anelli ---- */
+/* Opache: sopra la tinta del pasto i testi tenui scenderebbero sotto 4,5. */
+.card { padding: 14px 14px 16px; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--surface-fill), var(--bg); box-shadow: var(--card-shadow); }
+.root :global(.ui-top .t-lbl) { color: var(--text); }
+.rings { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; margin-top: 10px; }
+.ringBtn { display: flex; flex-direction: column; align-items: center; gap: 8px; min-width: 0; padding: 8px 2px; border: 1.5px solid transparent; border-radius: 20px; background: none; color: var(--text); font: inherit; cursor: pointer; transition: background-color 180ms var(--ease-out), border-color 180ms var(--ease-out); }
+.ringBtn[data-active] { background: var(--nu-soft); border-color: color-mix(in srgb, var(--nu) 45%, transparent); }
+.ringBtn:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
+.ringName { display: flex; align-items: center; gap: 5px; color: var(--nu-text); font: 700 14px/1.2 var(--font-ui); }
+.ring { position: relative; display: block; width: 124px; max-width: 100%; aspect-ratio: 1; }
+.ring svg { display: block; width: 100%; height: 100%; overflow: visible; transform: rotate(-90deg); }
+.track { fill: none; stroke: var(--track); }
+.arc { fill: none; stroke: var(--nu); transition: opacity 180ms var(--ease-out), stroke-width 180ms var(--ease-out); }
+.arc[data-tone="before"] { stroke: color-mix(in srgb, var(--nu) 40%, var(--surface-solid)); }
+.ringBtn[data-active] .arc { stroke-width: 16px; }
+.ringBtn[data-dim] .arc { opacity: 0.35; }
+.ringValue { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 36px; }
+.ringValue small { margin-left: 2px; font: 600 14px/1 var(--font-ui); color: var(--text-muted); }
+.ringLine { max-width: 17ch; text-align: center; font-size: 13px; line-height: 1.4; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.ringLine b { display: block; color: var(--text); font-size: 15px; }
+.missing { margin: 10px 0 0; padding-top: 10px; border-top: 1px solid var(--border); text-align: center; font-size: 14px; line-height: 1.45; }
+
+/* ---- salvato ---- */
+.saved { display: flex; flex-direction: column; gap: 14px; width: 100%; max-width: 480px; margin: 0 auto; padding: 4px 16px 0; }
+.savedFiato { --mood: var(--mood-facile); display: grid; place-items: center; min-height: 214px; }
+
+/* ---- righe: diario e foglio ---- */
+.list { padding: 2px 14px; }
+.row.row { gap: 10px; }
+.badge { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 14px; background: var(--atm-fill); color: var(--atm-ink); transition: transform 220ms var(--ease-out); }
+@media (hover: hover) and (pointer: fine) { .row:hover .badge { transform: scale(1.12); } }
+a.row:active .badge { transform: scale(1.12); }
+.value { display: flex; align-items: center; justify-content: flex-end; gap: 5px; max-width: 42%; text-align: right; font-weight: 700; font-size: 14px; line-height: 1.3; font-variant-numeric: tabular-nums; }
+/* Nel foglio, due righe scelte: «40 g» sopra, il nutriente sotto, mai a capo a caso. */
+.qty { flex: none; flex-direction: column; align-items: flex-end; gap: 0; max-width: 46%; }
+.amount { display: flex; align-items: center; gap: 5px; white-space: nowrap; font-size: 16px; }
+.word { font-size: 12px; font-weight: 600; white-space: nowrap; }
+.value[data-nu] { color: var(--nu-text); }
+.empty { margin: 0; padding: 14px 0; font-size: 14px; color: var(--text-muted); }
+
+/* ---- 14 giorni ---- */
+.reading { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: 6px 0 10px; color: var(--nu-text); font-size: 14px; }
+.reading b { font-size: 26px; color: var(--text); }
+.reading span { color: var(--text-muted); }
+.bars { position: relative; display: flex; align-items: flex-end; gap: 3px; height: 108px; border-radius: 8px; touch-action: pan-y; cursor: crosshair; user-select: none; -webkit-user-select: none; }
+.bars:focus-visible { outline: 2px solid var(--focus); outline-offset: 4px; }
+.bar { flex: 1; min-width: 0; border-radius: 6px 6px 3px 3px; background: color-mix(in srgb, var(--nu) 48%, var(--surface-solid)); transition: background-color 150ms var(--ease-out), transform 150ms var(--ease-out); transform-origin: bottom; }
+.bar[data-today] { background: repeating-linear-gradient(135deg, var(--nu) 0 3px, color-mix(in srgb, var(--nu) 45%, var(--surface-solid)) 3px 6px); }
+.bar[data-on] { background: var(--nu); transform: scaleY(1.05); }
+.goal { position: absolute; left: 0; right: 0; z-index: 1; border-top: 1.5px dashed var(--text); opacity: 0.55; pointer-events: none; }
+.axis { display: flex; justify-content: space-between; gap: 8px; margin-top: 6px; font-size: 12px; color: var(--text-muted); }
+
+/* ---- foglio «Cibo di oggi» ---- */
+.sheetHead { display: flex; flex-direction: column; gap: 10px; margin-right: -46px; padding-top: 30px; }
+.sheetHead .head { text-align: left; }
+.sheet { display: flex; flex-direction: column; gap: 10px; padding-top: 6px; }
+.lead { margin: 0; font-size: 14px; line-height: 1.45; color: var(--text); }
+:global(.ui-sheet):has(.sheet[data-meal="colazione"]) { background-image: linear-gradient(180deg, color-mix(in srgb, var(--mood-giusta) 24%, var(--sheet)), var(--sheet) 60%); }
+:global(.ui-sheet):has(.sheet[data-meal="pranzo"]) { background-image: linear-gradient(180deg, color-mix(in srgb, var(--mood-facile) 24%, var(--sheet)), var(--sheet) 60%); }
+:global(.ui-sheet):has(.sheet[data-meal="spuntino"]) { background-image: linear-gradient(180deg, color-mix(in srgb, var(--mood-dura) 20%, var(--sheet)), var(--sheet) 60%); }
+:global(.ui-sheet):has(.sheet[data-meal="cena"]) { background-image: linear-gradient(180deg, color-mix(in srgb, var(--phase-taper) 24%, var(--sheet)), var(--sheet) 60%); }
+
+@media (max-width: 359px) {
+  .stage { --stage-h: 204px; }
+  .number { font-size: 30px; }
+  .ring { width: 108px; }
+  .tileLabel { font-size: 12px; }
+  .meal { font-size: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sky, .stage, .disc, .meal, .meal svg, .tile, .arrow, .arc, .badge, .bar, .ringBtn, .camera { transition: none; }
+}
